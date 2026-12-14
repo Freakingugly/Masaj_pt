@@ -354,7 +354,8 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       return {
         appointment: { id: L.a.id, status: L.a.status, date: L.a.appointment_date, start_time: hhmm(L.a.start_time),
           service_title: L.service?.title ?? L.a.service_title_snapshot, specialist_name: L.specialist?.display_name,
-          patient_name: L.a.patient_full_name },
+          patient_name: L.a.patient_full_name, is_patient: L.a.patient_user_id === user.id,
+          is_specialist: L.specialist?.user_id === user.id },
         messages: (data ?? []).map((m: Any) => ({ ...m, sender_name: names.get(m.sender_user_id) ?? "Користувач", mine: m.sender_user_id === user.id })),
       };
     }
@@ -362,7 +363,10 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     case "POST /chat/send": {
       const appointmentId = uuid(body.appointment_id);
       const L = await chatAppointment(user, appointmentId);
-      if (user.role === "admin" || user.role === "moderator") throw new HttpError(403, "Адміністратор може переглядати чат, але писати можуть лише учасники запису");
+      const isAppointmentParticipant = L.a.patient_user_id === user.id || L.specialist?.user_id === user.id;
+      if ((user.role === "admin" || user.role === "moderator") && !isAppointmentParticipant) {
+        throw new HttpError(403, "Адміністратор може писати лише в чатах записів, учасником яких він є");
+      }
       const message = str(body.message, 2000, "Повідомлення", true)?.trim();
       if (!message) throw bad("Напишіть повідомлення");
       if (message.length > 2000) throw bad("Повідомлення має бути не довше 2000 символів");
