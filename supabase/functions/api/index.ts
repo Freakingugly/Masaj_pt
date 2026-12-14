@@ -654,8 +654,11 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       } else if (user.role !== "admin") {
         throw new HttpError(403, "Недостатньо прав для зміни статусу");
       }
-      if (L.a.status !== "confirmed") throw bad("Змінювати статус можна лише підтвердженого запису");
-      const { data, error } = await sb.from("appointments").update({ status }).eq("id", id).eq("status", "confirmed").select("id,status").maybeSingle();
+      const allowed = status === "completed"
+        ? L.a.status === "confirmed"
+        : ["confirmed", "completed"].includes(L.a.status) && (L.a.status !== "completed" || L.a.appointment_date >= addDays(kyivNow().date, -1));
+      if (!allowed) throw bad("Цей запис уже не можна змінити");
+      const { data, error } = await sb.from("appointments").update({ status }).eq("id", id).eq("status", L.a.status).select("id,status").maybeSingle();
       if (error) throw dbError(error);
       if (!data) throw bad("Статус запису вже змінився");
       await audit(user.telegram_id, status === "completed" ? "appointment_completed" : "appointment_no_show", id, {});
