@@ -825,6 +825,48 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       };
     }
 
+    case "GET /support/tickets": {
+      const { data, error } = await sb.from("support_tickets").select("*").eq("user_id", user.id).order("created_at", {ascending:false}).limit(50);
+      if (error) throw dbError(error);
+      return { tickets: data ?? [] };
+    }
+    case "POST /support/tickets": {
+      const category = str(body.category, 30, "Категорія", true)!;
+      if (!["complaint","bug","booking","payment","account","other"].includes(category)) throw bad("Оберіть коректну категорію");
+      const subject = str(body.subject, 120, "Тема", true)!;
+      const message = str(body.message, 5000, "Опис", true)!;
+      if (subject.length < 3 || message.length < 10) throw bad("Тема має містити від 3 символів, опис — від 10");
+      const { data, error } = await sb.from("support_tickets").insert({user_id:user.id,category,subject,message}).select("*").single();
+      if (error) throw dbError(error);
+      await audit(user.telegram_id, "support_ticket_created", data.id, {category,subject});
+      return { ticket:data };
+    }
+    case "GET /admin/support": {
+      need(user, ["admin"]);
+      const status=q.get("status");
+      let query=sb.from("support_tickets").select("*").order("created_at", {ascending:false}).limit(300);
+      if(status&&["open","in_progress","resolved","closed"].includes(status))query=query.eq("status",status);
+      const {data,error}=await query;
+      if(error)throw dbError(error);
+      const rows=data??[], ids=[...new Set(rows.map((r:Any)=>r.user_id))];
+      const usersResult=ids.length?await sb.from("users").select("id,full_name,username,telegram_id,phone").in("id",ids):{data:[],error:null};
+      if(usersResult.error)throw dbError(usersResult.error);
+      const users=new Map((usersResult.data??[]).map((u:Any)=>[u.id,u]));
+      return {tickets:rows.map((r:Any)=>({...r,author:users.get(r.user_id)?.full_name||users.get(r.user_id)?.username||"Користувач",telegram_id:users.get(r.user_id)?.telegram_id,phone:users.get(r.user_id)?.phone}))};
+    }
+    case "POST /admin/support/reply": {
+      need(user, ["admin"]);
+      const id=uuid(body.id), status=str(body.status,20,"Статус",true)!;
+      if(!["open","in_progress","resolved","closed"].includes(status))throw bad("Некоректний статус звернення");
+      const reply=str(body.admin_reply,5000,"Відповідь");
+      const now=new Date().toISOString();
+      const {data,error}=await sb.from("support_tickets").update({status,updated_at:now,admin_reply:reply||null,replied_by:reply?user.id:null,replied_at:reply?now:null}).eq("id",id).select("*").maybeSingle();
+      if(error)throw dbError(error);
+      if(!data)throw new HttpError(404,"Звернення не знайдено");
+      await audit(user.telegram_id,"support_ticket_updated",id,{status,has_reply:!!reply});
+      return {ticket:data};
+    }
+
     // ----- admin -----
     case "GET /admin/analytics": {
       need(user, ["admin"]);
