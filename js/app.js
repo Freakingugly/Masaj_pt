@@ -134,7 +134,7 @@ function rescheduleControls(a){
   const role=S.me?.user?.role;
   const startsAt=new Date(`${a.date}T${String(a.start_time).slice(0,5)}:00`);
   const patientHasTime=Number.isFinite(startsAt.getTime())&&(startsAt.getTime()-Date.now())>=120*60*1000;
-  const staffCanPropose=['specialist','admin','moderator'].includes(role);
+  const staffCanPropose=role==='specialist'||(['admin','moderator'].includes(role)&&a.can_request_reschedule===true);
   const patientCanPropose=role==='patient'&&patientHasTime;
   const allowed=staffCanPropose||patientCanPropose||a.can_request_reschedule===true;
   const notice=r?.status==='accepted'?'<small class="hint">Останню пропозицію щодо перенесення погоджено.</small>':r?.status==='rejected'?'<small class="hint">Попередню пропозицію щодо перенесення відхилено. Можна надіслати нову.</small>':'';
