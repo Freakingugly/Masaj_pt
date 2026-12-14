@@ -11,7 +11,6 @@ const MIN_LEAD = 30;        // minutes before the slot start when booking is sti
 const MAX_DAYS = 60;         // how far ahead patients may book
 const CANCEL_MIN_HOURS = 2; // patient may cancel at least N hours before start
 const MAX_PENDING = 2;
-const MAX_PER_DAY = 5;
 
 class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -307,11 +306,6 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const { count: pend } = await sb.from("appointments").select("id", { count: "exact", head: true })
         .eq("patient_user_id", user.id).eq("status", "pending");
       if ((pend ?? 0) >= MAX_PENDING) throw new HttpError(429, `Можна мати не більше ${MAX_PENDING} заявок, що очікують підтвердження`);
-      const since = new Date(Date.now() - 86400000).toISOString();
-      const { count: day } = await sb.from("appointments").select("id", { count: "exact", head: true })
-        .eq("patient_user_id", user.id).gte("created_at", since);
-      if ((day ?? 0) >= MAX_PER_DAY) throw new HttpError(429, `Ліміт: не більше ${MAX_PER_DAY} заявок на добу`);
-
       const data = await loadAvailability(specialist.id, date, date);
       const free = slotsFor(date, data, specialist.slot_step_minutes || 30, service.duration_minutes);
       if (!free.includes(start)) throw new HttpError(409, "Цей час уже недоступний, оберіть інший");
