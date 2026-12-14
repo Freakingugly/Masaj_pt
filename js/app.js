@@ -130,8 +130,14 @@ function rescheduleControls(a){
     if(r.is_recipient)return proposal+`<div class="row"><button class="btn" data-a="reschedule-respond" data-id="${a.id}" data-v="accept">Погодити</button><button class="btn r" data-a="reschedule-respond" data-id="${a.id}" data-v="reject">Відхилити</button></div></div>`;
     return proposal+`<small>Очікуємо відповідь іншої сторони. Поточний запис не змінено.</small></div>`;
   }
+  if(!['pending','confirmed'].includes(a.status))return '';
+  const role=S.me?.user?.role;
+  const startsAt=new Date(`${a.date}T${String(a.start_time).slice(0,5)}:00`);
+  const patientHasTime=Number.isFinite(startsAt.getTime())&&(startsAt.getTime()-Date.now())>=120*60*1000;
+  const allowed=role==='specialist'||(role==='patient'&&patientHasTime);
   const notice=r?.status==='accepted'?'<small class="hint">Останнє перенесення погоджено.</small>':r?.status==='rejected'?'<small class="hint">Останню пропозицію щодо перенесення відхилено.</small>':'';
-  return notice+(a.can_request_reschedule?`<button class="btn g" data-a="reschedule-propose" data-id="${a.id}">Запропонувати перенесення</button>`:(['pending','confirmed'].includes(a.status)?'<small class="hint">Перенесення доступне, якщо до початку запису залишилося щонайменше 2 години.</small>':''));
+  if(allowed)return notice+`<button class="btn g" data-a="reschedule-propose" data-id="${a.id}">Запропонувати перенесення</button>`;
+  return notice+'<small class="hint">Пацієнт може запропонувати перенесення не пізніше ніж за 2 години до початку запису.</small>';
 }
 function openRescheduleRequestModal(id){
   const a=[...(S.mine||[]),...(S.reqs||[]),...(S.staffCalendar||[]),...(S.adminApps||[])].find(x=>x.id===id);
