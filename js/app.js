@@ -81,11 +81,42 @@ function main(){
 }
 
 // ---------- my appointments ----------
+function chatMessagesHtml(){
+  if(!S.chatData)return '<div class="empty">Завантаження чату…</div>';
+  if(!S.chatData.messages.length)return '<div class="chat-empty">Почніть розмову. Можна уточнити деталі запису ще до його підтвердження.</div>';
+  return S.chatData.messages.map(m=>'<div class="chat-line '+(m.mine?'mine':'theirs')+'"><div class="chat-bubble">'+esc(m.body)+'</div><small>'+esc(m.mine?'Ви':m.sender_name)+' · '+new Date(m.created_at).toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit'})+'</small></div>').join('');
+}
+function viewChat(){
+  if(!S.chatData)return '<div class="chat-head"><button class="chip" data-a="chat-close">← Назад</button><b>Чат запису</b></div><div class="empty">Завантаження чату…</div>';
+  const a=S.chatData.appointment;
+  return '<section class="chat-shell"><header class="chat-head"><button class="chip" data-a="chat-close">← Назад</button><div><b>'+(S.me.user.role==='patient'?'Чат зі спеціалістом':'Чат із пацієнтом')+'</b><small>'+esc(S.me.user.role==='patient'?a.specialist_name:a.patient_name)+'</small></div><span class="st '+a.status+'">'+(ST[a.status]||a.status)+'</span></header><div class="chat-context"><b>'+esc(a.service_title||'Запис на масаж')+'</b><small>'+fd(a.date)+' · '+a.start_time+'</small><small>Можна листуватися ще до підтвердження заявки.</small></div><div class="chat-messages" id="chat-messages">'+chatMessagesHtml()+'</div><form class="chat-compose" id="chat-form"><textarea id="chat-input" rows="1" maxlength="2000" placeholder="Напишіть повідомлення…">'+esc(S.chatDraft)+'</textarea><button class="chat-send" type="submit" aria-label="Надіслати">➤</button></form><small class="chat-footnote">Повідомлення зберігаються в історії цього запису.</small></section>';
+}
+async function openChat(id){
+  stopChatPolling();S.chatId=id;S.chatData=null;S.chatDraft='';
+  S.chatData=await api('/chat?appointment_id='+encodeURIComponent(id));
+  render();startChatPolling();
+}
+function stopChatPolling(){if(chatPollTimer){clearInterval(chatPollTimer);chatPollTimer=null}}
+function startChatPolling(){
+  stopChatPolling();
+  chatPollTimer=setInterval(async()=>{
+    if(!S.chatId)return;
+    try{
+      const fresh=await api('/chat?appointment_id='+encodeURIComponent(S.chatId));
+      if(!S.chatData||fresh.messages.length!==S.chatData.messages.length||fresh.messages.at(-1)?.id!==S.chatData.messages.at(-1)?.id){
+        S.chatData=fresh;
+        const box=$('#chat-messages'),nearBottom=box?box.scrollHeight-box.scrollTop-box.clientHeight<90:true;
+        if(box){box.innerHTML=chatMessagesHtml();if(nearBottom)box.scrollTop=box.scrollHeight}
+      }
+    }catch(e){console.warn('chat refresh',e)}
+  },4000);
+}
+
 function loadMine(){return run(async()=>{S.mine=(await api('/appointments/mine')).appointments})}
 function viewMine(){
   if(!S.mine)return '<div class="empty">Завантаження…</div>';
   if(!S.mine.length)return '<div class="empty">У вас ще немає записів.<br>Оберіть майстра на вкладці «Запис».</div>';
-  return '<h3>Мої записи</h3>'+S.mine.map(a=>`<div class="card col"><div class="top"><b>${esc(a.service_title)}</b><span class="st ${a.status}">${ST[a.status]}</span></div><small>${esc(a.specialist_name)} · ${fd(a.date)} о ${a.start_time}</small>${a.rejection_reason?`<small>Причина: ${esc(a.rejection_reason)}</small>`:''}${a.can_cancel?`<button class="btn g" data-a="cancel" data-id="${a.id}">Скасувати запис</button>`:''}</div>`).join('');
+  return '<h3>Мої записи</h3>'+S.mine.map(a=>`<div class="card col"><div class="top"><b>${esc(a.service_title)}</b><span class="st ${a.status}">${ST[a.status]}</span></div><small>${esc(a.specialist_name)} · ${fd(a.date)} о ${a.start_time}</small>${a.rejection_reason?`<small>Причина: ${esc(a.rejection_reason)}</small>`:''}<button class="btn chat-open-btn" data-a="chat-open" data-id="${a.id}">💬 Чат зі спеціалістом ${a.chat_unread?`<span class="chat-unread">${a.chat_unread}</span>`:''}</button>${a.can_cancel?`<button class="btn g" data-a="cancel" data-id="${a.id}">Скасувати запис</button>`:''}</div>`).join('');
 }
 
 // ---------- staff cabinet ----------
@@ -104,7 +135,7 @@ function viewCab(){
   if(S.ct==='req'){
     if(!S.reqs)return tabs+'<div class="empty">Завантаження…</div>';
     if(!S.reqs.length)return tabs+'<div class="empty">Немає майбутніх записів</div>';
-    return tabs+S.reqs.map(a=>`<div class="card col"><div class="top appointment-head"><b class="appointment-time">${fd(a.date)} · ${a.start_time}–${a.end_time}</b><span class="st ${a.status}">${ST[a.status]}</span></div><div>${esc(a.patient_full_name)} · <a href="tel:${esc(a.patient_phone)}" style="color:var(--ac)">${esc(a.patient_phone)}</a></div><small>${esc(a.service_title)} · ${esc(a.specialist_name)}</small>${a.comment?`<small>«${esc(a.comment)}»</small>`:''}${a.status=='pending'?`<div class="row"><button class="btn" data-a="ok" data-id="${a.id}">Підтвердити</button><button class="btn r" data-a="no" data-id="${a.id}">Відхилити</button></div>`:''}</div>`).join('');
+    return tabs+S.reqs.map(a=>`<div class="card col"><div class="top appointment-head"><b class="appointment-time">${fd(a.date)} · ${a.start_time}–${a.end_time}</b><span class="st ${a.status}">${ST[a.status]}</span></div><div>${esc(a.patient_full_name)} · <a href="tel:${esc(a.patient_phone)}" style="color:var(--ac)">${esc(a.patient_phone)}</a></div><small>${esc(a.service_title)} · ${esc(a.specialist_name)}</small>${a.comment?`<small>«${esc(a.comment)}»</small>`:''}<button class="btn chat-open-btn" data-a="chat-open" data-id="${a.id}">💬 Чат із пацієнтом ${a.chat_unread?`<span class="chat-unread">${a.chat_unread}</span>`:''}</button>${a.status=='pending'?`<div class="row"><button class="btn" data-a="ok" data-id="${a.id}">Підтвердити</button><button class="btn r" data-a="no" data-id="${a.id}">Відхилити</button></div>`:''}</div>`).join('');
   }
   const sel=S.me.user.role==='specialist'?'':`<label class="field-label">Спеціаліст</label><select data-a="tsp">${S.cat.specialists.map(p=>`<option value="${p.id}" ${p.id==S.tsp?'selected':''}>${esc(p.display_name)}</option>`).join('')}</select>`;
   if(S.ct==='services'){
@@ -216,13 +247,14 @@ function viewAdmin(){
 }
 
 // ---------- shell ----------
+let chatPollTimer=null;
 function render(){
   if(!tg||!tg.initData){$('#app').innerHTML='<div class="empty">Відкрийте застосунок через Telegram-бота.</div>';$('#nav').innerHTML='';return}
   if(!S.cat||!S.me){$('#app').innerHTML='<div class="empty">Завантаження…</div>';return}
   const keep=document.activeElement&&document.activeElement.id;
   const hero='';
   const prog=S.tab=='book'?`<div class="prog">${[1,2,3,4].map(i=>`<i class="${i<=S.step?'on':''}"></i>`).join('')}</div>`:'';
-  $('#app').innerHTML=hero+prog+(S.tab=='book'?[viewStep1,viewStep2,viewStep3,viewStep4][S.step-1]():S.tab=='mine'?viewMine():S.tab=='admin'?viewAdmin():viewCab());
+  $('#app').innerHTML=S.chatId?viewChat():hero+prog+(S.tab=='book'?[viewStep1,viewStep2,viewStep3,viewStep4][S.step-1]():S.tab=='mine'?viewMine():S.tab=='admin'?viewAdmin():viewCab());
   if(S.tab!='book')$('#app').style.paddingTop='16px';else $('#app').style.paddingTop='';
   $('#nav').innerHTML=[['book','Запис'],['mine','Мої записи'],...(isStaff()?[['cab','Кабінет']]:[]),...(isAdmin()?[['admin','Адмін']]:[])].map(([k,t])=>`<button class="${S.tab==k?'on':''}" data-a="tab" data-v="${k}">${t}</button>`).join('');
   if(keep){const e=document.getElementById(keep);e&&e.focus()}
@@ -237,7 +269,7 @@ function render(){
 }
 function act(a,d,el){
   hap();
-  if(a=='tab'){S.tab=d.v;if(S.tab=='mine')loadMine();else if(S.tab=='cab')loadCab();else if(S.tab=='admin'){S.at='overview';S.editSpec=undefined;S.editSvc=undefined;loadAdmin()}else render()}
+  if(a=='tab'){if(S.chatId){S.chatId=null;S.chatData=null;stopChatPolling()}S.tab=d.v;if(S.tab=='mine')loadMine();else if(S.tab=='cab')loadCab();else if(S.tab=='admin'){S.at='overview';S.editSpec=undefined;S.editSvc=undefined;loadAdmin()}else render()}
   else if(a=='atab'){S.at=d.v;S.editSpec=undefined;S.editSvc=undefined;S.adminServiceRows=null;S.adminApps=null;loadAdmin()}
   else if(a=='admin-when'){S.adminWhen=d.v;S.adminApps=null;loadAdmin()}
   else if(a=='admin-sched-add'){const day=+d.day;S.adminScheduleDraft[day]=S.adminScheduleDraft[day]||[];if(S.adminScheduleDraft[day].length<5){const prev=S.adminScheduleDraft[day].at(-1);let start=prev?prev.end_time:'09:00';let [h,m]=start.split(':').map(Number);m+=30;h+=Math.floor(m/60);m%=60;start=String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');let eh=Math.min(23,h+2);let end=String(eh).padStart(2,'0')+':00';if(end<=start)return say('На цей день більше немає вільного часу для інтервалу');S.adminScheduleDraft[day].push({start_time:start,end_time:end});render()}}
@@ -269,6 +301,9 @@ function act(a,d,el){
   else if(a=='spec-scroll'){const track=$('#specialist-carousel');if(track)track.scrollBy({left:track.clientWidth*.86*Number(d.v),behavior:'smooth'})}
   else if(a=='date')run(async()=>{S.date=d.v;S.slot=null;S.slots=(await api(`/slots?specialist_id=${S.spec.id}&service_id=${S.svc.id}&date=${d.v}`)).slots});
   else if(a=='slot'){S.slot=d.v;render()}
+  else if(a=='chat-open')run(async()=>{await openChat(d.id)});
+  else if(a=='chat-close'){const wasStaff=S.me.user.role!=='patient';S.chatId=null;S.chatData=null;S.chatDraft='';stopChatPolling();if(wasStaff)loadCab();else loadMine()}
+  else if(a=='chat-send')run(async()=>{const message=S.chatDraft.trim();if(!message)return;const id=S.chatId;await api('/chat/send',{appointment_id:id,message});S.chatDraft='';S.chatData=await api('/chat?appointment_id='+encodeURIComponent(id));render();const box=$('#chat-messages');if(box)box.scrollTop=box.scrollHeight});
   else if(a=='cancel')tg.showConfirm('Скасувати цей запис?',ok=>ok&&run(async()=>{await api('/appointments/cancel',{id:d.id});S.mine=(await api('/appointments/mine')).appointments}));
   else if(a=='ct'){S.ct=d.v;S.reqs=null;S.sch=null;S.staffServices=null;S.serviceForm=false;loadCab()}
   else if(a=='service-form-open'){S.serviceForm=true;render()}
@@ -288,10 +323,13 @@ function act(a,d,el){
   else if(a=='off-hours')run(async()=>{const v=$('#od').value,start_time=$('#od-start').value,end_time=$('#od-end').value;if(!v)throw new Error('Оберіть дату');if(!start_time||!end_time||end_time<=start_time)throw new Error('Перевірте час початку та завершення');const r=await api('/staff/override',{specialist_id:spId()||undefined,date:v,is_day_off:false,intervals:[{start_time,end_time}]});S.sch=await api('/staff/schedule'+(spId()?'?specialist_id='+spId():''));if(r.existing_active_appointments)say(`Увага: на цю дату вже є активних записів: ${r.existing_active_appointments}. Їх потрібно обробити вручну.`)});
   else if(a=='deloff')run(async()=>{await api('/staff/override/delete',{specialist_id:spId()||undefined,date:d.v});S.sch=await api('/staff/schedule'+(spId()?'?specialist_id='+spId():''))});
 }
+document.addEventListener('submit',e=>{if(e.target.id==='chat-form'){e.preventDefault();act('chat-send',{},e.target)}});
+document.addEventListener('keydown',e=>{if(e.target.id==='chat-input'&&e.key==='Enter'&&!e.shiftKey){e.preventDefault();act('chat-send',{},e.target)}});
 document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(t&&t.tagName!=='SELECT')act(t.dataset.a,t.dataset,t)});
 document.addEventListener('change',e=>{if(e.target.dataset.a=='tsp'){S.tsp=e.target.value;S.sch=null;S.staffServices=null;loadCab()}else if(e.target.dataset.a==='admin-service-specialist'){S.adminSpecId=e.target.value;S.adminServiceRows=null;loadAdmin()}else if(e.target.dataset.a==='admin-schedule-specialist'){S.adminScheduleId=e.target.value;S.adminSch=null;loadAdmin()}});
 document.addEventListener('input',e=>{const t=e.target;if(t.dataset.sched){const d=+t.dataset.day,i=+t.dataset.index;if(!S.scheduleDraft[d])return;S.scheduleDraft[d][i][t.dataset.sched==='start'?'start_time':'end_time']=t.value}if(t.dataset.adminSched){const d=+t.dataset.day,i=+t.dataset.index;if(!S.adminScheduleDraft?.[d]?.[i])return;S.adminScheduleDraft[d][i][t.dataset.adminSched==='start'?'start_time':'end_time']=t.value}});
 document.addEventListener('input',e=>{
+  if(e.target.id==='chat-input')S.chatDraft=e.target.value;
   if(e.target.id=='fn')S.f.name=e.target.value;
   if(e.target.id=='fc')S.f.comment=e.target.value;
   if(e.target.id=='fp'){S.f.phone=mask(e.target.value);e.target.value=S.f.phone}
