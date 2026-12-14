@@ -186,6 +186,26 @@ async function enrich(rows: Any[]): Promise<Any[]> {
   }));
 }
 
+async function unreadChatCounts(appointmentIds: string[], userId: string): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  if (!appointmentIds.length) return counts;
+  const { data, error } = await sb.from("appointment_messages").select("appointment_id")
+    .in("appointment_id", appointmentIds).neq("sender_user_id", userId).is("read_at", null);
+  if (error) throw dbError(error);
+  for (const row of data ?? []) counts.set(row.appointment_id, (counts.get(row.appointment_id) ?? 0) + 1);
+  return counts;
+}
+
+async function chatAppointment(user: Any, id: string): Promise<Any> {
+  const L = await loadAppointment(id);
+  if (!L) throw new HttpError(404, "Запис не знайдено");
+  const patientAccess = user.role === "patient" && L.a.patient_user_id === user.id;
+  const specialistAccess = user.role === "specialist" && L.specialist?.user_id === user.id;
+  const adminAccess = user.role === "admin" || user.role === "moderator";
+  if (!patientAccess && !specialistAccess && !adminAccess) throw new HttpError(403, "Немає доступу до цього чату");
+  return L;
+}
+
 function minutesUntil(date: string, startTime: string): number {
   const now = kyivNow();
   const dayDiff = (Date.parse(date + "T00:00:00Z") - Date.parse(now.date + "T00:00:00Z")) / 86400000;
@@ -316,17 +336,66 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       return { ok: true, id: created.id };
     }
 
+    case "GET /chat": {
+      const appointmentId = uuid(q.get("appointment_id"));
+      const L = await chatAppointment(user, appointmentId);
+      const { data, error } = await sb.from("appointment_messages").select("id,appointment_id,sender_user_id,body,created_at,read_at")
+        .eq("appointment_id", appointmentId).order("created_at", { ascending: true }).limit(300);
+      if (error) throw dbError(error);
+      const { error: readError } = await sb.from("appointment_messages").update({ read_at: new Date().toISOString() })
+        .eq("appointment_id", appointmentId).neq("sender_user_id", user.id).is("read_at", null);
+      if (readError) throw dbError(readError);
+      const userIds = [...new Set((data ?? []).map((m: Any) => m.sender_user_id))];
+      const { data: senders, error: senderError } = userIds.length
+        ? await sb.from("users").select("id,full_name,role").in("id", userIds)
+        : { data: [], error: null };
+      if (senderError) throw dbError(senderError);
+      const names = new Map((senders ?? []).map((u: Any) => [u.id, u.full_name || (u.role === "specialist" ? "Спеціаліст" : "Пацієнт")]));
+      return {
+        appointment: { id: L.a.id, status: L.a.status, date: L.a.appointment_date, start_time: hhmm(L.a.start_time),
+          service_title: L.service?.title ?? L.a.service_title_snapshot, specialist_name: L.specialist?.display_name,
+          patient_name: L.a.patient_full_name },
+        messages: (data ?? []).map((m: Any) => ({ ...m, sender_name: names.get(m.sender_user_id) ?? "Користувач", mine: m.sender_user_id === user.id })),
+      };
+    }
+
+    case "POST /chat/send": {
+      const appointmentId = uuid(body.appointment_id);
+      const L = await chatAppointment(user, appointmentId);
+      if (user.role === "admin" || user.role === "moderator") throw new HttpError(403, "Адміністратор може переглядати чат, але писати можуть лише учасники запису");
+      const message = str(body.message, 2000, "Повідомлення", true)?.trim();
+      if (!message) throw bad("Напишіть повідомлення");
+      if (message.length > 2000) throw bad("Повідомлення має бути не довше 2000 символів");
+      const since = new Date(Date.now() - 60000).toISOString();
+      const { count } = await sb.from("appointment_messages").select("id", { count: "exact", head: true })
+        .eq("sender_user_id", user.id).gte("created_at", since);
+      if ((count ?? 0) >= 30) throw new HttpError(429, "Зачекайте хвилину перед наступними повідомленнями");
+      const { data, error } = await sb.from("appointment_messages")
+        .insert({ appointment_id: appointmentId, sender_user_id: user.id, body: message })
+        .select("id,appointment_id,sender_user_id,body,created_at,read_at").single();
+      if (error) throw dbError(error);
+      const patientSending = user.role === "patient";
+      const recipientTelegram = patientSending ? L.specialistUser?.telegram_id : L.patient?.telegram_id;
+      if (recipientTelegram && recipientTelegram > 0) {
+        const recipientPlace = patientSending ? "Кабінет → Заявки" : "Мої записи";
+        await tg("sendMessage", { chat_id: recipientTelegram, text: `💬 Нове повідомлення щодо запису на ${fmtDate(L.a.appointment_date)} о ${hhmm(L.a.start_time)}. Відкрийте Massaj.reestr → ${recipientPlace} → Чат.` });
+      }
+      await audit(user.telegram_id, "appointment_chat_message_sent", appointmentId, { message_length: message.length });
+      return { message: { ...data, sender_name: user.full_name || (patientSending ? "Пацієнт" : "Спеціаліст"), mine: true } };
+    }
+
     case "GET /appointments/mine": {
       const { data, error } = await sb.from("appointments").select("*").eq("patient_user_id", user.id)
         .order("appointment_date", { ascending: false }).order("start_time", { ascending: false }).limit(50);
       if (error) throw dbError(error);
       const rows = await enrich(data ?? []);
+      const unread = await unreadChatCounts(rows.map((r) => r.id), user.id);
       return {
         appointments: rows.map((r) => ({
           id: r.id, status: r.status, rejection_reason: r.rejection_reason,
           date: r.appointment_date, start_time: hhmm(r.start_time), end_time: hhmm(r.end_time),
           service_title: r.service_title, price: r.service_price, specialist_name: r.specialist_name,
-          comment: r.comment,
+          comment: r.comment, chat_unread: unread.get(r.id) ?? 0,
           can_cancel: ["pending", "confirmed"].includes(r.status) && minutesUntil(r.appointment_date, r.start_time) >= CANCEL_MIN_HOURS * 60,
         })),
       };
@@ -374,11 +443,13 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const { data, error } = await qb.order("appointment_date", { ascending: !past }).order("start_time", { ascending: !past }).limit(200);
       if (error) throw dbError(error);
       const rows = await enrich(data ?? []);
+      const unread = await unreadChatCounts(rows.map((r) => r.id), user.id);
       return {
         appointments: rows.map((r) => ({
           id: r.id, status: r.status, date: r.appointment_date, start_time: hhmm(r.start_time), end_time: hhmm(r.end_time),
           patient_full_name: r.patient_full_name, patient_phone: r.patient_phone, comment: r.comment,
           rejection_reason: r.rejection_reason, service_title: r.service_title, specialist_name: r.specialist_name,
+          chat_unread: unread.get(r.id) ?? 0,
         })),
       };
     }
