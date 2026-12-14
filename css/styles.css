@@ -53,3 +53,5 @@ nav{left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));padding
 nav button{border-radius:19px;padding:11px 4px}nav .on{background:color-mix(in srgb,var(--ac) 15%,transparent);color:var(--ac)}
 .box{border-radius:28px 28px 0 0}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.admin-tabs{overflow-x:auto}.admin-tabs button{font-size:12px;padding:8px 4px;white-space:nowrap}.admin-form{margin-top:10px}.admin-form h3{margin:2px 0 8px}.admin-form label{display:flex;align-items:center;gap:8px}.admin-form input[type=checkbox],.admin-check input{width:20px;height:20px;margin:4px}.admin-check{padding:5px 0;color:var(--tx)}.admin-stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.admin-stats .card{margin:0;padding:10px;text-align:center}.admin-stats b{font-size:22px}.hint{color:var(--hint);font-size:13px;margin:8px 0 12px}.admin-form .row>*{min-width:0}
