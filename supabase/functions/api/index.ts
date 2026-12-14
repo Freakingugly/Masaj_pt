@@ -237,7 +237,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
 
     case "GET /catalog": {
       const [sp, sv, ss] = await Promise.all([
-        sb.from("specialists").select("id,display_name,bio,experience_years,photo_url,credentials").eq("is_active", true).order("display_name"),
+        sb.from("specialists").select("id,display_name,bio,experience_years,photo_url,credentials,credentials_media").eq("is_active", true).order("display_name"),
         sb.from("services").select("id,title,description,duration_minutes,price").eq("is_active", true).order("title"),
         sb.from("specialist_services").select("specialist_id,service_id,is_active,custom_price,custom_duration_minutes").eq("is_active", true),
       ]);
@@ -592,6 +592,67 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       await sb.from("schedule_overrides").delete().eq("specialist_id", sid).eq("override_date", body.date);
       await sb.from("schedule_override_intervals").delete().eq("specialist_id", sid).eq("override_date", body.date);
       await audit(user.telegram_id, "schedule_override_deleted", sid, { date: body.date });
+      return { ok: true };
+    }
+
+    case "GET /staff/profile": {
+      need(user, ["specialist"]);
+      const sp = await mySpecialist(user);
+      if (!sp) throw new HttpError(404, "Профіль спеціаліста не знайдено");
+      const media = Array.isArray(sp.credentials_media) ? sp.credentials_media : [];
+      return { profile: { id: sp.id, display_name: sp.display_name, bio: sp.bio ?? "", experience_years: sp.experience_years, photo_url: sp.photo_url, credentials: sp.credentials ?? [], credentials_media: media.map((x: Any) => ({ ...x, url: sb.storage.from("specialist-assets").getPublicUrl(x.path).data.publicUrl })) } };
+    }
+
+    case "POST /staff/profile/upload": {
+      need(user, ["specialist"]);
+      const sp = await mySpecialist(user);
+      if (!sp) throw new HttpError(404, "Профіль спеціаліста не знайдено");
+      const kind = body.kind === "photo" ? "photo" : body.kind === "certificate" ? "certificate" : null;
+      if (!kind) throw bad("Невідомий тип файлу");
+      const mime = str(body.mime_type, 80, "Формат файлу", true);
+      const allowed = kind === "photo" ? ["image/jpeg", "image/png", "image/webp"] : ["image/jpeg", "image/png", "image/webp", "application/pdf"];
+      if (!allowed.includes(mime)) throw bad("Підтримуються JPG, PNG, WEBP та PDF для сертифікатів");
+      const encoded = str(body.file_base64, 7200000, "Файл", true);
+      const raw = encoded.includes(",") ? encoded.slice(encoded.indexOf(",") + 1) : encoded;
+      if (raw.length > 6990500) throw bad("Файл завеликий. Максимум 5 МБ");
+      let binary: string;
+      try { binary = atob(raw); } catch { throw bad("Не вдалося прочитати файл"); }
+      if (binary.length > 5 * 1024 * 1024) throw bad("Файл завеликий. Максимум 5 МБ");
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      const ext = mime === "image/jpeg" ? "jpg" : mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "pdf";
+      const original = str(body.file_name ?? (kind === "photo" ? "profile" : "certificate"), 120, "Назва файлу");
+      const path = sp.id + "/" + kind + "/" + crypto.randomUUID() + "." + ext;
+      const { error: uploadError } = await sb.storage.from("specialist-assets").upload(path, bytes, { contentType: mime, upsert: false, cacheControl: "3600" });
+      if (uploadError) throw dbError(uploadError);
+      const url = sb.storage.from("specialist-assets").getPublicUrl(path).data.publicUrl;
+      if (kind === "photo") {
+        const { error } = await sb.from("specialists").update({ photo_url: url }).eq("id", sp.id);
+        if (error) throw dbError(error);
+      } else {
+        const current = Array.isArray(sp.credentials_media) ? sp.credentials_media : [];
+        const item = { path, name: original || "Сертифікат", mime_type: mime };
+        const { error } = await sb.from("specialists").update({ credentials_media: [...current, item].slice(-20) }).eq("id", sp.id);
+        if (error) throw dbError(error);
+      }
+      await audit(user.telegram_id, kind === "photo" ? "specialist_photo_uploaded" : "specialist_document_uploaded", sp.id, { mime_type: mime });
+      return { ok: true, kind, url, name: original };
+    }
+
+    case "POST /staff/profile/media-delete": {
+      need(user, ["specialist"]);
+      const sp = await mySpecialist(user);
+      if (!sp) throw new HttpError(404, "Профіль спеціаліста не знайдено");
+      const path = str(body.path, 500, "Файл", true);
+      if (!path.startsWith(sp.id + "/certificate/")) throw new HttpError(403, "Не можна видалити цей файл");
+      const current = Array.isArray(sp.credentials_media) ? sp.credentials_media : [];
+      const target = current.find((x: Any) => x.path === path);
+      if (!target) throw new HttpError(404, "Файл не знайдено");
+      const { error: storageError } = await sb.storage.from("specialist-assets").remove([path]);
+      if (storageError) throw dbError(storageError);
+      const { error } = await sb.from("specialists").update({ credentials_media: current.filter((x: Any) => x.path !== path) }).eq("id", sp.id);
+      if (error) throw dbError(error);
+      await audit(user.telegram_id, "specialist_document_deleted", sp.id, {});
       return { ok: true };
     }
 
