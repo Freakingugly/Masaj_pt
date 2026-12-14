@@ -358,3 +358,5 @@ nav button.on{background:linear-gradient(145deg,#e8eef5,#b7c4d2);color:#172334}
 .reviews-pagination span{font-size:11px;color:var(--muted);white-space:nowrap}
 .reviews-pagination .btn{min-width:90px;padding:9px 12px}
 .reviews-pagination .btn:disabled{opacity:.35;pointer-events:none}
+
+.chat-closed-notice{margin-top:9px;padding:10px 12px;border:1px solid rgba(240,204,120,.25);border-radius:12px;background:rgba(240,204,120,.07);color:#e8cf91;font-size:12px;line-height:1.45}
