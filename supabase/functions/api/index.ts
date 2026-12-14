@@ -824,6 +824,17 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
   throw new HttpError(404, "Маршрут не знайдено");
 }
 
+async function autoCompleteExpiredAppointments() {
+  const now = kyivNow();
+  const time = String(Math.floor(now.minutes / 60)).padStart(2, "0") + ":" + String(now.minutes % 60).padStart(2, "0");
+  const { error: oldError } = await sb.from("appointments").update({ status: "completed" })
+    .eq("status", "confirmed").lt("appointment_date", now.date);
+  if (oldError) throw dbError(oldError);
+  const { error: todayError } = await sb.from("appointments").update({ status: "completed" })
+    .eq("status", "confirmed").eq("appointment_date", now.date).lte("end_time", time);
+  if (todayError) throw dbError(todayError);
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   try {
