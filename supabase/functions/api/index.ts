@@ -236,17 +236,25 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "GET /catalog": {
-      const [sp, sv, ss] = await Promise.all([
+      const [sp, sv, ss, reviewRows] = await Promise.all([
         sb.from("specialists").select("id,display_name,bio,experience_years,photo_url,credentials,credentials_media").eq("is_active", true).order("display_name"),
         sb.from("services").select("id,title,description,duration_minutes,price").eq("is_active", true).order("title"),
         sb.from("specialist_services").select("specialist_id,service_id,is_active,custom_price,custom_duration_minutes").eq("is_active", true),
+        sb.from("specialist_reviews").select("specialist_id,rating").eq("is_published", true),
       ]);
       const linkedIds = new Set((ss.data ?? []).map((l: Any) => l.service_id));
       const visibleServices = (sv.data ?? []).filter((s: Any) => linkedIds.has(s.id));
       const activeServices = new Map(visibleServices.map((s: Any) => [s.id, s]));
+      const ratingMap = new Map<string, {sum:number,count:number}>();
+      for (const review of reviewRows.data ?? []) {
+        const row = ratingMap.get(review.specialist_id) ?? {sum:0,count:0};
+        row.sum += Number(review.rating); row.count++;
+        ratingMap.set(review.specialist_id,row);
+      }
       const specialists = (sp.data ?? []).map((s: Any) => {
         const links = (ss.data ?? []).filter((l: Any) => l.specialist_id === s.id && activeServices.has(l.service_id));
-        return { ...s,
+        const rating = ratingMap.get(s.id) ?? {sum:0,count:0};
+        return { ...s, rating_average: rating.count ? Math.round(rating.sum / rating.count * 10) / 10 : null, rating_count: rating.count,
           credentials_media: (Array.isArray(s.credentials_media) ? s.credentials_media : []).map((x: Any) => ({ ...x, url: sb.storage.from("specialist-assets").getPublicUrl(x.path).data.publicUrl })),
           service_ids: links.map((l: Any) => l.service_id),
           service_options: links.map((l: Any) => {
@@ -396,12 +404,16 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (error) throw dbError(error);
       const rows = await enrich(data ?? []);
       const unread = await unreadChatCounts(rows.map((r) => r.id), user.id);
+      const { data: reviews } = await sb.from("specialist_reviews").select("appointment_id,rating,comment").eq("patient_user_id", user.id);
+      const reviewMap = new Map((reviews ?? []).map((r: Any) => [r.appointment_id,r]));
       return {
         appointments: rows.map((r) => ({
           id: r.id, status: r.status, rejection_reason: r.rejection_reason,
           date: r.appointment_date, start_time: hhmm(r.start_time), end_time: hhmm(r.end_time),
           service_title: r.service_title, price: r.service_price, specialist_name: r.specialist_name,
           comment: r.comment, chat_unread: unread.get(r.id) ?? 0,
+          review: reviewMap.get(r.id) ?? null,
+          can_review: r.status === "completed" && !reviewMap.has(r.id),
           can_cancel: ["pending", "confirmed"].includes(r.status) && minutesUntil(r.appointment_date, r.start_time) >= CANCEL_MIN_HOURS * 60,
         })),
       };
@@ -728,7 +740,72 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       return { ok: true, status };
     }
 
+    case "POST /reviews": {
+      need(user, ["patient"]);
+      const appointmentId = uuid(body.appointment_id);
+      const rating = intIn(body.rating, 1, 5, "Оцінка");
+      const comment = str(body.comment, 1000, "Відгук");
+      const { data: appointment, error: appointmentError } = await sb.from("appointments")
+        .select("id,patient_user_id,specialist_id,status").eq("id", appointmentId).maybeSingle();
+      if (appointmentError) throw dbError(appointmentError);
+      if (!appointment || appointment.patient_user_id !== user.id) throw new HttpError(404, "Запис не знайдено");
+      if (appointment.status !== "completed") throw bad("Оцінити можна лише завершений запис");
+      const { data, error } = await sb.from("specialist_reviews").insert({
+        appointment_id: appointment.id, specialist_id: appointment.specialist_id,
+        patient_user_id: user.id, rating, comment, is_published: true,
+      }).select("id,rating,comment,created_at").single();
+      if (error) throw dbError(error);
+      await audit(user.telegram_id, "specialist_review_created", data.id, { specialist_id: appointment.specialist_id, rating });
+      return { ok: true, review: data };
+    }
+
+    case "GET /reviews": {
+      const specialistId = uuid(q.get("specialist_id"));
+      const { data, error } = await sb.from("specialist_reviews")
+        .select("id,rating,comment,created_at,patient_user_id")
+        .eq("specialist_id", specialistId).eq("is_published", true)
+        .order("created_at", { ascending: false }).limit(30);
+      if (error) throw dbError(error);
+      return { reviews: (data ?? []).map((r: Any) => ({ id:r.id,rating:r.rating,comment:r.comment,created_at:r.created_at,author:"Клієнт" })) };
+    }
+
     // ----- admin -----
+    case "GET /admin/analytics": {
+      need(user, ["admin"]);
+      const from = q.get("from") || addDays(kyivNow().date, -29);
+      const to = q.get("to") || kyivNow().date;
+      if (!isDate(from) || !isDate(to) || from > to) throw bad("Перевірте діапазон дат");
+      const { data, error } = await sb.from("appointments")
+        .select("id,appointment_date,status,specialist_id,service_id,service_title_snapshot,service_price_snapshot,specialist:specialists(display_name),service:services(title,price)")
+        .gte("appointment_date", from).lte("appointment_date", to)
+        .order("appointment_date", {ascending:true}).limit(10000);
+      if (error) throw dbError(error);
+      const rows = data ?? [];
+      const status: Record<string,number> = {pending:0,confirmed:0,completed:0,no_show:0,rejected:0,cancelled:0};
+      const byDay = new Map<string,{date:string,appointments:number,revenue:number}>();
+      const bySpecialist = new Map<string,{name:string,appointments:number,completed:number,revenue:number}>();
+      const byService = new Map<string,{name:string,appointments:number,revenue:number}>();
+      let revenue=0;
+      for (const r of rows) {
+        status[r.status]=(status[r.status]??0)+1;
+        const amount=Number(r.service_price_snapshot ?? (r.service as Any)?.price ?? 0);
+        const earned=r.status==="completed"?amount:0;
+        revenue+=earned;
+        const day=byDay.get(r.appointment_date)??{date:r.appointment_date,appointments:0,revenue:0};
+        day.appointments++;day.revenue+=earned;byDay.set(r.appointment_date,day);
+        const spec=bySpecialist.get(r.specialist_id)??{name:(r.specialist as Any)?.display_name??"Спеціаліст",appointments:0,completed:0,revenue:0};
+        spec.appointments++;if(r.status==="completed"){spec.completed++;spec.revenue+=amount;}bySpecialist.set(r.specialist_id,spec);
+        const serviceName=r.service_title_snapshot??(r.service as Any)?.title??"Послуга";
+        const svc=byService.get(r.service_id)??{name:serviceName,appointments:0,revenue:0};
+        svc.appointments++;svc.revenue+=earned;byService.set(r.service_id,svc);
+      }
+      return {from,to,total:rows.length,revenue,status,
+        cancellation_rate:rows.length?Math.round((status.cancelled/rows.length)*1000)/10:0,
+        no_show_rate:rows.length?Math.round((status.no_show/rows.length)*1000)/10:0,
+        by_day:[...byDay.values()],by_specialist:[...bySpecialist.values()].sort((a,b)=>b.revenue-a.revenue),
+        by_service:[...byService.values()].sort((a,b)=>b.appointments-a.appointments)};
+    }
+
     case "GET /admin/overview": {
       need(user, ["admin"]);
       const [sp, sv, ss, us] = await Promise.all([
