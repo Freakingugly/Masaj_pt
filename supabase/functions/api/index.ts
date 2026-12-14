@@ -477,9 +477,10 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (!isDate(date)) throw bad("Некоректна дата");
       const L = await loadAppointment(id);
       if (!L) throw new HttpError(404, "Запис не знайдено");
-      const patientAccess = user.role !== "specialist" && L.a.patient_user_id === user.id;
+      const patientAccess = user.role !== "specialist" && !["admin", "moderator"].includes(user.role) && L.a.patient_user_id === user.id;
       const specialistAccess = user.role === "specialist" && L.specialist?.user_id === user.id;
-      if (!patientAccess && !specialistAccess) throw new HttpError(403, "Немає доступу до цього запису");
+      const managerAccess = ["admin", "moderator"].includes(user.role);
+      if (!patientAccess && !specialistAccess && !managerAccess) throw new HttpError(403, "Немає доступу до цього запису");
       if (!["pending", "confirmed"].includes(L.a.status)) throw bad("Цей запис уже не можна переносити");
       if (patientAccess && minutesUntil(L.a.appointment_date, L.a.start_time) < CANCEL_MIN_HOURS * 60) throw bad("Пацієнт може запропонувати перенесення не пізніше ніж за 2 години до початку");
       const { data: specialist, error: specialistError } = await sb.from("specialists").select("id,slot_step_minutes").eq("id", L.a.specialist_id).eq("is_active", true).maybeSingle();
@@ -503,9 +504,10 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const start = timeStr(body.start_time, "початок");
       const L = await loadAppointment(id);
       if (!L) throw new HttpError(404, "Запис не знайдено");
-      const patientAccess = user.role !== "specialist" && L.a.patient_user_id === user.id;
+      const patientAccess = user.role !== "specialist" && !["admin", "moderator"].includes(user.role) && L.a.patient_user_id === user.id;
       const specialistAccess = user.role === "specialist" && L.specialist?.user_id === user.id;
-      if (!patientAccess && !specialistAccess) throw new HttpError(403, "Немає доступу до цього запису");
+      const managerAccess = ["admin", "moderator"].includes(user.role);
+      if (!patientAccess && !specialistAccess && !managerAccess) throw new HttpError(403, "Немає доступу до цього запису");
       if (!["pending", "confirmed"].includes(L.a.status)) throw bad("Цей запис уже не можна переносити");
       if (patientAccess && minutesUntil(L.a.appointment_date, L.a.start_time) < CANCEL_MIN_HOURS * 60) throw bad("Пацієнт може запропонувати перенесення не пізніше ніж за 2 години до початку");
       if (L.a.reschedule_status === "pending") throw new HttpError(409, "За цим записом уже очікує відповідь на запит про перенесення");
@@ -663,7 +665,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
           patient_full_name: r.patient_full_name, patient_phone: r.patient_phone, comment: r.comment,
           rejection_reason: r.rejection_reason, service_title: r.service_title, specialist_name: r.specialist_name,
           chat_closed_at: r.chat_closed_at ?? null, has_review: reviewed.has(r.id), chat_unread: unread.get(r.id) ?? 0,
-          can_request_reschedule: user.role === "specialist" && ["pending", "confirmed"].includes(r.status) && r.reschedule_status !== "pending",
+          can_request_reschedule: ["specialist", "admin", "moderator"].includes(user.role) && ["pending", "confirmed"].includes(r.status) && r.reschedule_status !== "pending",
           reschedule_request: ["pending", "confirmed"].includes(r.status) && r.reschedule_status ? {
             status: r.reschedule_status, requested_by: r.reschedule_requested_by,
             proposed_date: r.reschedule_proposed_date,
