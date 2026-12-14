@@ -196,9 +196,12 @@ function act(a,d,el){
   else if(a=='mode'){S.mode=d.v;render()}
   else if(a=='spec'){const p=S.cat.specialists.find(x=>x.id==d.id);
     if(!okSpec(p)){const names=S.cat.specialists.filter(okSpec).map(x=>x.display_name).join(', ');return say('Цей спеціаліст не проводить обраний вид масажу. Доступні майстри: '+names)}
-    S.spec=S.spec?.id==p.id?null:p;render()}
-  else if(a=='svc'){const s=S.cat.services.find(x=>x.id==d.id);
-    if(!okSvc(s))return say('Цей майстер не проводить такий масаж. Оберіть позначені послуги.');
+    S.spec=S.spec?.id==p.id?null:p;
+    if(S.spec&&S.svc)S.svc=S.spec.service_options?.find(x=>x.id===S.svc.id)||S.svc;
+    render()}
+  else if(a=='svc'){const base=S.cat.services.find(x=>x.id==d.id);
+    if(!okSvc(base))return say('Цей майстер не проводить такий масаж. Оберіть позначені послуги.');
+    const s=S.spec?.service_options?.find(x=>x.id===base.id)||base;
     S.svc=S.svc?.id==s.id?null:s;render()}
   else if(a=='month'){S.off=+d.v;S.date=null;S.slot=null;S.slots=[];run(loadDays)}
   else if(a=='date')run(async()=>{S.date=d.v;S.slot=null;S.slots=(await api(`/slots?specialist_id=${S.spec.id}&service_id=${S.svc.id}&date=${d.v}`)).slots});
