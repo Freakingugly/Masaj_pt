@@ -134,10 +134,12 @@ function rescheduleControls(a){
   const role=S.me?.user?.role;
   const startsAt=new Date(`${a.date}T${String(a.start_time).slice(0,5)}:00`);
   const patientHasTime=Number.isFinite(startsAt.getTime())&&(startsAt.getTime()-Date.now())>=120*60*1000;
-  const allowed=role==='specialist'||(['patient','admin','moderator'].includes(role)&&patientHasTime);
-  const notice=r?.status==='accepted'?'<small class="hint">Останнє перенесення погоджено.</small>':r?.status==='rejected'?'<small class="hint">Останню пропозицію щодо перенесення відхилено.</small>':'';
+  const staffCanPropose=['specialist','admin','moderator'].includes(role);
+  const patientCanPropose=role==='patient'&&patientHasTime;
+  const allowed=staffCanPropose||patientCanPropose||a.can_request_reschedule===true;
+  const notice=r?.status==='accepted'?'<small class="hint">Останню пропозицію щодо перенесення погоджено.</small>':r?.status==='rejected'?'<small class="hint">Попередню пропозицію щодо перенесення відхилено. Можна надіслати нову.</small>':'';
   if(allowed)return notice+`<button class="btn g" data-a="reschedule-propose" data-id="${a.id}">Запропонувати перенесення</button>`;
-  return notice+'<small class="hint">Пацієнт може перенести запис не пізніше ніж за 2 години до початку. В останні 2 години перенесення доступне лише спеціалісту.</small>';
+  return notice+'<small class="hint">Пацієнт може запропонувати новий час, якщо до початку запису залишилося щонайменше 2 години. В останні 2 години нову пропозицію може надіслати лише спеціаліст.</small>';
 }
 function openRescheduleRequestModal(id){
   const a=[...(S.mine||[]),...(S.reqs||[]),...(S.staffCalendar||[]),...(S.adminApps||[])].find(x=>x.id===id);
@@ -311,7 +313,7 @@ function viewAdminAppointments(){
   if(!S.adminApps)return '<div class="empty">Завантаження записів…</div>';
   const filter='<div class="seg"><button class="'+(S.adminWhen!=='past'?'on':'')+'" data-a="admin-when" data-v="future">Майбутні</button><button class="'+(S.adminWhen==='past'?'on':'')+'" data-a="admin-when" data-v="past">Минулі</button></div>';
   if(!S.adminApps.length)return filter+'<div class="empty">Записів у цьому періоді немає.</div>';
-  return filter+S.adminApps.map(a=>'<div class="card col"><div class="top appointment-head"><b class="appointment-time">'+fd(a.date)+' · '+a.start_time+'–'+a.end_time+'</b><span class="st '+a.status+'">'+ST[a.status]+'</span></div><b>'+esc(a.patient_full_name)+'</b><small>'+esc(a.patient_phone)+'</small><small>'+esc(a.specialist_name)+' · '+esc(a.service_title)+'</small>'+(a.comment?'<small>Побажання: '+esc(a.comment)+'</small>':'')+(a.status==='pending'?'<div class="row"><button class="btn" data-a="admin-ok" data-id="'+a.id+'">Підтвердити</button><button class="btn r" data-a="admin-no" data-id="'+a.id+'">Відхилити</button></div>':'')+'</div>').join('');
+  return filter+S.adminApps.map(a=>'<div class="card col"><div class="top appointment-head"><b class="appointment-time">'+fd(a.date)+' · '+a.start_time+'–'+a.end_time+'</b><span class="st '+a.status+'">'+ST[a.status]+'</span></div><b>'+esc(a.patient_full_name)+'</b><small>'+esc(a.patient_phone)+'</small><small>'+esc(a.specialist_name)+' · '+esc(a.service_title)+'</small>'+(a.comment?'<small>Побажання: '+esc(a.comment)+'</small>':'')+rescheduleControls(a)+(a.status==='pending'?'<div class="row"><button class="btn" data-a="admin-ok" data-id="'+a.id+'">Підтвердити</button><button class="btn r" data-a="admin-no" data-id="'+a.id+'">Відхилити</button></div>':'')+'</div>').join('');
 }
 function viewAdminSpecialistServices(){
   const specs=S.admin.specialists;
