@@ -129,10 +129,11 @@ function loadCab(){return run(async()=>{
     S.sch=await api('/staff/schedule'+(spId()?'?specialist_id='+spId():''));
     S.scheduleDraft={};for(let d=0;d<7;d++)S.scheduleDraft[d]=S.sch.weekly.filter(x=>x.day_of_week===d).map(x=>({start_time:x.start_time.slice(0,5),end_time:x.end_time.slice(0,5)}));
   } else if(S.ct==='cal')S.staffCalendar=(await api('/staff/appointments')).appointments;
-  } else if(S.ct==='services')S.staffServices=(await api('/staff/services'+(spId()?'?specialist_id='+spId():''))).services;
+  else if(S.ct==='services')S.staffServices=(await api('/staff/services'+(spId()?'?specialist_id='+spId():''))).services;
 })}
 function viewCab(){
   const tabs=`<div class="seg staff-tabs"><button class="${S.ct=='req'?'on':''}" data-a="ct" data-v="req">Заявки</button><button class="${S.ct=='cal'?'on':''}" data-a="ct" data-v="cal">Календар</button><button class="${S.ct=='sch'?'on':''}" data-a="ct" data-v="sch">Графік</button><button class="${S.ct=='services'?'on':''}" data-a="ct" data-v="services">Мої послуги</button></div>`;
+  const sel=S.me.user.role==='specialist'?'':`<label class="field-label">Спеціаліст</label><select data-a="tsp">${S.cat.specialists.map(p=>`<option value="${p.id}" ${p.id==S.tsp?'selected':''}>${esc(p.display_name)}</option>`).join('')}</select>`;
   if(S.ct==='cal'){
     if(!S.staffCalendar)return tabs+sel+'<div class="empty">Завантаження календаря…</div>';
     const base=new Date(),month=new Date(base.getFullYear(),base.getMonth()+(S.staffCalOff||0),1),yy=month.getFullYear(),mm=month.getMonth(),first=(month.getDay()+6)%7,total=new Date(yy,mm+1,0).getDate();
@@ -150,7 +151,6 @@ function viewCab(){
     if(!S.reqs.length)return tabs+'<div class="empty">Немає майбутніх записів</div>';
     return tabs+S.reqs.map(a=>`<div class="card col"><div class="top appointment-head"><b class="appointment-time">${fd(a.date)} · ${a.start_time}–${a.end_time}</b><span class="st ${a.status}">${ST[a.status]}</span></div><div>${esc(a.patient_full_name)} · <a href="tel:${esc(a.patient_phone)}" style="color:var(--ac)">${esc(a.patient_phone)}</a></div><small>${esc(a.service_title)} · ${esc(a.specialist_name)}</small>${a.comment?`<small>«${esc(a.comment)}»</small>`:''}<button class="btn chat-open-btn" data-a="chat-open" data-id="${a.id}">💬 Чат із пацієнтом ${a.chat_unread?`<span class="chat-unread">${a.chat_unread}</span>`:''}</button>${a.status=='pending'?`<div class="row"><button class="btn" data-a="ok" data-id="${a.id}">Підтвердити</button><button class="btn r" data-a="no" data-id="${a.id}">Відхилити</button></div>`:''}</div>`).join('');
   }
-  const sel=S.me.user.role==='specialist'?'':`<label class="field-label">Спеціаліст</label><select data-a="tsp">${S.cat.specialists.map(p=>`<option value="${p.id}" ${p.id==S.tsp?'selected':''}>${esc(p.display_name)}</option>`).join('')}</select>`;
   if(S.ct==='services'){
     if(!S.staffServices)return tabs+sel+'<div class="empty">Завантаження послуг…</div>';
     const form=S.serviceForm?'<div class="card col service-editor"><div class="section-head"><b>Нова послуга</b><button class="chip" data-a="service-form-close">Закрити</button></div><label>Назва послуги</label><input id="ss-title" maxlength="120" placeholder="Наприклад, масаж спини"><label>Опис</label><textarea id="ss-desc" rows="2" maxlength="1000" placeholder="Коротко про послугу"></textarea><div class="row"><div><label>Тривалість, хв</label><input id="ss-duration" type="number" min="5" max="480" value="60"></div><div><label>Ціна, грн</label><input id="ss-price" type="number" min="0" max="1000000" value="500"></div></div><button class="btn" data-a="service-create">Додати послугу</button></div>':'<button class="btn" data-a="service-form-open">＋ Додати власну послугу</button>';
