@@ -109,13 +109,13 @@ function viewCab(){
   const weekly=days.map(d=>{const intervals=S.scheduleDraft?.[d]||[];return `<div class="schedule-day"><div class="schedule-day-head"><b>${names[d]}</b><span class="hint-inline">${intervals.length?intervals.length+' інтерв.':'Вихідний'}</span></div>${intervals.map((x,i)=>`<div class="interval-row"><input type="time" data-sched="start" data-day="${d}" data-index="${i}" value="${x.start_time}"><span>—</span><input type="time" data-sched="end" data-day="${d}" data-index="${i}" value="${x.end_time}"><button class="icon-btn" title="Видалити інтервал" data-a="sched-del" data-day="${d}" data-index="${i}">×</button></div>`).join('')}<button class="add-interval" data-a="sched-add" data-day="${d}" ${intervals.length>=5?'disabled':''}>＋ Додати проміжок</button></div>`}).join('');
   return tabs+sel+'<div class="section-head"><div><h3>Щотижневий графік</h3><small>Додавай кілька проміжків, наприклад до та після обідньої перерви.</small></div></div>'+weekly+`<button class="btn" data-a="save">Зберегти графік</button><h3>Особливі дати</h3><div class="card col"><label>Дата</label><input type="date" id="od" min="${new Date().toISOString().slice(0,10)}"><div class="row"><button class="btn g" data-a="off">Зробити вихідним</button></div><div class="row"><div><label>Початок прийому</label><input type="time" id="od-start" value="09:00"></div><div><label>Кінець прийому</label><input type="time" id="od-end" value="18:00"></div></div><button class="btn" data-a="off-hours">Задати особливий графік</button></div>`+S.sch.overrides.map(o=>`<div class="card top"><span>${fd(o.override_date)} — ${o.is_day_off?'вихідний':(o.intervals||[]).map(x=>x.start_time.slice(0,5)+'–'+x.end_time.slice(0,5)).join(', ')||((o.custom_start||'').slice(0,5)+'–'+(o.custom_end||'').slice(0,5))}</span><button class="chip" data-a="deloff" data-v="${o.override_date}">Скасувати</button></div>`).join('');
 }
-function rejectModal(id){
+function rejectModal(id,admin=false){
   const m=document.createElement('div');m.className='mod';
   m.innerHTML=`<div class="box"><b>Причина відмови</b><input id="rr" placeholder="Необов’язково" maxlength="300"><div class="row">${['Зайнятий час','Потрібне перенесення'].map(t=>`<button class="chip">${t}</button>`).join('')}</div><button class="btn r" id="go">Відхилити заявку</button><button class="btn g" id="x">Назад</button></div>`;
   document.body.append(m);
   m.querySelectorAll('.chip').forEach(b=>b.onclick=()=>m.querySelector('#rr').value=b.textContent);
   m.querySelector('#x').onclick=()=>m.remove();
-  m.querySelector('#go').onclick=()=>{const reason=m.querySelector('#rr').value;m.remove();run(async()=>{await api('/staff/decide',{id,decision:'reject',reason});S.reqs=(await api('/staff/appointments')).appointments})};
+  m.querySelector('#go').onclick=()=>{const reason=m.querySelector('#rr').value;m.remove();run(async()=>{await api('/staff/decide',{id,decision:'reject',reason});if(admin)S.adminApps=(await api('/staff/appointments'+(S.adminWhen==='past'?'?when=past':''))).appointments;else S.reqs=(await api('/staff/appointments')).appointments})};
 }
 
 
@@ -124,9 +124,14 @@ const isAdmin=()=>S.me?.user?.role==='admin';
 function loadAdmin(){return run(async()=>{
   S.admin=await api('/admin/overview');
   if(S.at==='audit')S.audit=(await api('/admin/audit?limit=100')).logs;
+  if(S.at==='appointments')S.adminApps=(await api('/staff/appointments'+(S.adminWhen==='past'?'?when=past':''))).appointments;
+  if(S.at==='specialist-services'){
+    S.adminSpecId=S.adminSpecId||S.admin.specialists[0]?.id;
+    S.adminServiceRows=S.adminSpecId?(await api('/admin/specialist-services?specialist_id='+S.adminSpecId)).services:[];
+  }
 })}
 function adminTabs(){
-  return '<div class="seg admin-tabs">'+[['overview','Огляд'],['specialists','Майстри'],['services','Послуги'],['users','Користувачі'],['audit','Журнал']].map(([k,v])=>'<button class="'+(S.at===k?'on':'')+'" data-a="atab" data-v="'+k+'">'+v+'</button>').join('')+'</div>';
+  return '<div class="seg admin-tabs">'+[['overview','Огляд'],['appointments','Усі записи'],['specialists','Майстри'],['specialist-services','Послуги майстрів'],['services','Каталог'],['users','Користувачі'],['audit','Журнал']].map(([k,v])=>'<button class="'+(S.at===k?'on':'')+'" data-a="atab" data-v="'+k+'">'+v+'</button>').join('')+'</div>';
 }
 function specialistForm(p={}){
   const ids=p.service_ids||[];
@@ -150,10 +155,31 @@ function serviceForm(s={}){
     '<label><input id="av-active" type="checkbox" '+(s.is_active!==false?'checked':'')+'> Активна послуга</label>'+
     '<div class="row"><button class="btn" data-a="save-service" data-id="'+(s.id||'')+'">Зберегти</button><button class="btn g" data-a="cancel-edit">Назад</button></div></div>';
 }
+function viewAdminAppointments(){
+  if(!S.adminApps)return '<div class="empty">Завантаження записів…</div>';
+  const filter='<div class="seg"><button class="'+(S.adminWhen!=='past'?'on':'')+'" data-a="admin-when" data-v="future">Майбутні</button><button class="'+(S.adminWhen==='past'?'on':'')+'" data-a="admin-when" data-v="past">Минулі</button></div>';
+  if(!S.adminApps.length)return filter+'<div class="empty">Записів у цьому періоді немає.</div>';
+  return filter+S.adminApps.map(a=>'<div class="card col"><div class="top"><b>'+fd(a.date)+' · '+a.start_time+'–'+a.end_time+'</b><span class="st '+a.status+'">'+ST[a.status]+'</span></div><b>'+esc(a.patient_full_name)+'</b><small>'+esc(a.patient_phone)+'</small><small>'+esc(a.specialist_name)+' · '+esc(a.service_title)+'</small>'+(a.comment?'<small>Побажання: '+esc(a.comment)+'</small>':'')+(a.status==='pending'?'<div class="row"><button class="btn" data-a="admin-ok" data-id="'+a.id+'">Підтвердити</button><button class="btn r" data-a="admin-no" data-id="'+a.id+'">Відхилити</button></div>':'')+'</div>').join('');
+}
+function viewAdminSpecialistServices(){
+  const specs=S.admin.specialists;
+  if(!specs.length)return '<div class="empty">Спочатку додай спеціалістів.</div>';
+  const selector='<label>Спеціаліст</label><select data-a="admin-service-specialist">'+specs.map(p=>'<option value="'+p.id+'" '+(p.id===S.adminSpecId?'selected':'')+'>'+esc(p.display_name)+'</option>').join('')+'</select>';
+  if(!S.adminServiceRows)return selector+'<div class="empty">Завантаження послуг…</div>';
+  const linked=new Map(S.adminServiceRows.map(x=>[x.service_id,x]));
+  const cards=S.admin.services.map(s=>{
+    const x=linked.get(s.id);
+    if(!x)return '<div class="card service-row"><div class="service-info"><b>'+esc(s.title)+'</b><small>'+s.duration_minutes+' хв · '+money(s.price)+' · у каталозі</small></div><button class="chip" data-a="admin-service-add" data-id="'+s.id+'">Призначити</button></div>';
+    return '<div class="card col"><div class="top"><div><b>'+esc(s.title)+'</b><small>'+(x.is_active?'Запис відкритий':'Запис призупинено')+'</small></div><span class="availability '+(x.is_active?'available':'paused')+'">'+(x.is_active?'Активна':'Пауза')+'</span></div><div class="row"><div><label>Ціна для майстра, грн</label><input id="asp-price-'+s.id+'" type="number" min="0" max="1000000" placeholder="'+s.price+'" value="'+(x.custom_price??'')+'"></div><div><label>Тривалість, хв</label><input id="asp-duration-'+s.id+'" type="number" min="5" max="480" placeholder="'+s.duration_minutes+'" value="'+(x.custom_duration_minutes??'')+'"></div></div><div class="row"><button class="btn" data-a="admin-service-save" data-id="'+s.id+'" data-active="'+(x.is_active?'1':'0')+'">Зберегти</button><button class="chip" data-a="admin-service-toggle" data-id="'+s.id+'" data-active="'+(x.is_active?'1':'0')+'">'+(x.is_active?'Призупинити':'Увімкнути')+'</button><button class="chip danger-text" data-a="admin-service-remove" data-id="'+s.id+'">Відв’язати</button></div></div>';
+  }).join('');
+  return selector+'<p class="hint">Можна задати окрему ціну й тривалість. Якщо поля залишити порожніми, використовуватимуться стандартні значення каталогу.</p>'+cards;
+}
 function viewAdmin(){
   if(!isAdmin())return '<div class="empty">Недостатньо прав.</div>';
   const a=S.admin;if(!a)return '<div class="empty">Завантаження адмін-панелі…</div>';
   let body='';
+  if(S.at==='appointments')body=viewAdminAppointments();
+  if(S.at==='specialist-services')body=viewAdminSpecialistServices();
   if(S.at==='overview')body='<div class="grid admin-stats"><div class="card col"><b>'+a.specialists.length+'</b><small>Майстрів</small></div><div class="card col"><b>'+a.services.length+'</b><small>Послуг</small></div><div class="card col"><b>'+a.users.length+'</b><small>Користувачів</small></div></div><p class="hint">Дані оновлюються із сервера. Доступ до змін контролюється сервером.</p>';
   if(S.at==='specialists')body=(S.editSpec!==undefined?specialistForm(S.editSpec||{}):'<button class="btn" data-a="new-spec">+ Додати майстра</button>')+a.specialists.map(p=>'<div class="card top"><div><b>'+esc(p.display_name)+'</b><small>'+(p.is_active?'Активний':'Вимкнений')+' · '+(p.telegram_id?'TG '+esc(p.telegram_id):'без Telegram ID')+'</small><small>'+p.service_ids.length+' послуг</small></div><button class="chip" data-a="edit-spec" data-id="'+p.id+'">Змінити</button></div>').join('');
   if(S.at==='services')body=(S.editSvc!==undefined?serviceForm(S.editSvc||{}):'<button class="btn" data-a="new-service">+ Додати послугу</button>')+a.services.map(s=>'<div class="card top"><div><b>'+esc(s.title)+'</b><small>'+s.duration_minutes+' хв · '+money(s.price)+' · '+(s.is_active?'Активна':'Вимкнена')+'</small></div><button class="chip" data-a="edit-service" data-id="'+s.id+'">Змінити</button></div>').join('');
@@ -184,7 +210,14 @@ function render(){
 function act(a,d,el){
   hap();
   if(a=='tab'){S.tab=d.v;if(S.tab=='mine')loadMine();else if(S.tab=='cab')loadCab();else if(S.tab=='admin'){S.at='overview';S.editSpec=undefined;S.editSvc=undefined;loadAdmin()}else render()}
-  else if(a=='atab'){S.at=d.v;S.editSpec=undefined;S.editSvc=undefined;loadAdmin()}
+  else if(a=='atab'){S.at=d.v;S.editSpec=undefined;S.editSvc=undefined;S.adminServiceRows=null;S.adminApps=null;loadAdmin()}
+  else if(a=='admin-when'){S.adminWhen=d.v;S.adminApps=null;loadAdmin()}
+  else if(a=='admin-service-add')run(async()=>{await api('/admin/specialist-service/update',{specialist_id:S.adminSpecId,service_id:d.id,is_active:true});S.adminServiceRows=(await api('/admin/specialist-services?specialist_id='+S.adminSpecId)).services})
+  else if(a=='admin-service-save')run(async()=>{const price=$('#asp-price-'+d.id).value,duration_minutes=$('#asp-duration-'+d.id).value;await api('/admin/specialist-service/update',{specialist_id:S.adminSpecId,service_id:d.id,is_active:d.active==='1',price,duration_minutes});S.adminServiceRows=(await api('/admin/specialist-services?specialist_id='+S.adminSpecId)).services;say('Налаштування послуги збережено')})
+  else if(a=='admin-service-toggle')run(async()=>{const price=$('#asp-price-'+d.id).value,duration_minutes=$('#asp-duration-'+d.id).value;await api('/admin/specialist-service/update',{specialist_id:S.adminSpecId,service_id:d.id,is_active:d.active!=='1',price,duration_minutes});S.adminServiceRows=(await api('/admin/specialist-services?specialist_id='+S.adminSpecId)).services})
+  else if(a=='admin-service-remove')tg.showConfirm('Відв’язати послугу від цього спеціаліста? Історія записів залишиться.',ok=>ok&&run(async()=>{await api('/admin/specialist-service/delete',{specialist_id:S.adminSpecId,service_id:d.id});S.adminServiceRows=(await api('/admin/specialist-services?specialist_id='+S.adminSpecId)).services}))
+  else if(a=='admin-ok')run(async()=>{await api('/staff/decide',{id:d.id,decision:'confirm'});S.adminApps=(await api('/staff/appointments'+(S.adminWhen==='past'?'?when=past':''))).appointments})
+  else if(a=='admin-no')rejectModal(d.id,true)
   else if(a=='new-spec'){S.editSpec=null;render()}
   else if(a=='edit-spec'){S.editSpec=S.admin.specialists.find(x=>x.id===d.id);render()}
   else if(a=='new-service'){S.editSvc=null;render()}
@@ -226,7 +259,7 @@ function act(a,d,el){
   else if(a=='deloff')run(async()=>{await api('/staff/override/delete',{specialist_id:spId()||undefined,date:d.v});S.sch=await api('/staff/schedule'+(spId()?'?specialist_id='+spId():''))});
 }
 document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(t&&t.tagName!=='SELECT')act(t.dataset.a,t.dataset,t)});
-document.addEventListener('change',e=>{if(e.target.dataset.a=='tsp'){S.tsp=e.target.value;S.sch=null;S.staffServices=null;loadCab()}});
+document.addEventListener('change',e=>{if(e.target.dataset.a=='tsp'){S.tsp=e.target.value;S.sch=null;S.staffServices=null;loadCab()}else if(e.target.dataset.a==='admin-service-specialist'){S.adminSpecId=e.target.value;S.adminServiceRows=null;loadAdmin()}});
 document.addEventListener('input',e=>{const t=e.target;if(t.dataset.sched){const d=+t.dataset.day,i=+t.dataset.index;if(!S.scheduleDraft[d])return;S.scheduleDraft[d][i][t.dataset.sched==='start'?'start_time':'end_time']=t.value}});
 document.addEventListener('input',e=>{
   if(e.target.id=='fn')S.f.name=e.target.value;
