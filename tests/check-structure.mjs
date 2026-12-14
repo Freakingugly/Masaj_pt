@@ -111,3 +111,11 @@ for (const route of [
 }
 assert.ok(apiSource.includes('need(user, ["admin"])'), "Sensitive admin routes are role-gated");
 console.log("Patient, specialist, admin, rescheduling, and resumable-upload regression checks passed.");
+
+const reminderMigration = await readFile(new URL("../supabase/migrations/20261214220000_appointment_reminders.sql", import.meta.url), "utf8");
+const reminderSecurity = await readFile(new URL("../supabase/migrations/20261214221000_secure_reminder_cron_verification.sql", import.meta.url), "utf8");
+assert.ok(apiSource.includes("runScheduledReminders") && apiSource.includes("/internal/reminders"), "Scheduled reminder endpoint is present");
+assert.ok(apiSource.includes("reminder_24h_sent_at") && apiSource.includes("reminder_2h_sent_at"), "24-hour and 2-hour reminder deduplication is present");
+assert.ok(reminderMigration.includes("masaj-appointment-reminders") && reminderMigration.includes("*/5 * * * *"), "Appointment reminder cron schedule is tracked");
+assert.ok(reminderSecurity.includes("security definer") && reminderSecurity.includes("service_role"), "Reminder cron authorization is restricted to service role");
+console.log("Reminder scheduling regression checks passed.");
