@@ -286,3 +286,11 @@ nav button.on{background:linear-gradient(145deg,#e8eef5,#b7c4d2);color:#172334}
 .staff-agenda-item{margin:10px 0}
 .staff-agenda-item .appointment-time{font-size:17px;color:var(--ac)}
 @media(max-width:480px){.staff-calendar-panel .calendar-day{min-height:48px;padding:4px 0}.staff-calendar-panel .calendar-toolbar small{font-size:10px}.staff-agenda-item{padding:14px}}
+
+
+.earnings-own{display:flex;flex-direction:column;gap:5px;padding:16px;border:1px solid rgba(160,180,205,.2);border-radius:16px;background:rgba(160,180,205,.07)}
+.earnings-own small,.privacy-toggle+.hint{color:var(--muted)}
+.earnings-own strong{font-size:26px;color:var(--ac);font-weight:800}
+.privacy-toggle{display:flex;align-items:center;gap:10px;padding:12px 0;font-weight:650}
+.earnings-peer{justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--line)}
+.earnings-peer strong{color:var(--ac)}
