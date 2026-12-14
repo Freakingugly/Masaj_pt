@@ -144,7 +144,7 @@ function viewCab(){
     if(!S.staffCalendar)return tabs+sel+'<div class="empty">Завантаження календаря…</div>';
     const base=new Date(),month=new Date(base.getFullYear(),base.getMonth()+(S.staffCalOff||0),1),yy=month.getFullYear(),mm=month.getMonth(),first=(month.getDay()+6)%7,total=new Date(yy,mm+1,0).getDate();
     const key=d=>yy+'-'+String(mm+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');
-    const active=S.staffCalendar.filter(x=>['pending','confirmed'].includes(x.status));
+    const active=S.staffCalendar.filter(x=>['pending','confirmed','completed','no_show'].includes(x.status));
     const byDay={};active.forEach(x=>(byDay[x.date]??=[]).push(x));
     let cells='';for(let i=0;i<first;i++)cells+='<span class="calendar-empty"></span>';
     for(let d=1;d<=total;d++){const k=key(d),count=(byDay[k]||[]).length,selected=(S.staffCalDate||base.toISOString().slice(0,10))===k,today=k===base.getFullYear()+'-'+String(base.getMonth()+1).padStart(2,'0')+'-'+String(base.getDate()).padStart(2,'0');cells+='<button class="calendar-day '+(count?'available':'unavailable')+(selected?' selected':'')+(today?' today':'')+'" data-a="staff-cal-date" data-v="'+k+'"><span>'+d+'</span>'+(count?'<i></i><small class="cal-count">'+count+'</small>':'')+'</button>'}
