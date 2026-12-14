@@ -44,3 +44,8 @@ assert.ok(js.includes("sched-add") && js.includes("sched-del"), "Multiple schedu
 assert.ok(css.includes(".schedule-day") && css.includes(".service-row"), "Specialist settings are styled");
 assert.ok(migration.includes("create table if not exists public.work_schedule_intervals"), "Schedule migration is tracked");
 assert.ok(migration.includes("add column if not exists is_active"), "Per-specialist service availability is tracked");
+
+const snapshots = await readFile(new URL("../supabase/migrations/20261214171000_appointment_service_snapshots.sql", import.meta.url), "utf8");
+assert.ok(apiSource.includes("service_price_snapshot"), "Appointments preserve specialist-specific prices");
+assert.ok(apiSource.includes("service_duration_snapshot"), "Appointments preserve booked service duration");
+assert.ok(snapshots.includes("service_title_snapshot"), "Appointment snapshot migration is tracked");
