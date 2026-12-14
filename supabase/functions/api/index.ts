@@ -761,13 +761,38 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "GET /reviews": {
-      const specialistId = uuid(q.get("specialist_id"));
-      const { data, error } = await sb.from("specialist_reviews")
-        .select("id,rating,comment,created_at,patient_user_id")
-        .eq("specialist_id", specialistId).eq("is_published", true)
-        .order("created_at", { ascending: false }).limit(30);
+      const specialistId = q.get("specialist_id");
+      const page = Math.max(1, Number(q.get("page") || 1));
+      const pageSize = 5;
+      let query = sb.from("specialist_reviews")
+        .select("id,rating,comment,created_at,patient_user_id,specialist_id", {count:"exact"})
+        .eq("is_published", true);
+      if (specialistId) query = query.eq("specialist_id", uuid(specialistId));
+      const from = (page - 1) * pageSize;
+      const { data, error, count } = await query
+        .order("created_at", {ascending:false})
+        .range(from, from + pageSize - 1);
       if (error) throw dbError(error);
-      return { reviews: (data ?? []).map((r: Any) => ({ id:r.id,rating:r.rating,comment:r.comment,created_at:r.created_at,author:"Клієнт" })) };
+      const rows = data ?? [];
+      const userIds = [...new Set(rows.map((r: Any) => r.patient_user_id))];
+      const specialistIds = [...new Set(rows.map((r: Any) => r.specialist_id))];
+      const [usersResult, specialistsResult] = await Promise.all([
+        userIds.length ? sb.from("users").select("id,full_name,username").in("id",userIds) : Promise.resolve({data:[],error:null}),
+        specialistIds.length ? sb.from("specialists").select("id,display_name").in("id",specialistIds) : Promise.resolve({data:[],error:null}),
+      ]);
+      if (usersResult.error) throw dbError(usersResult.error);
+      if (specialistsResult.error) throw dbError(specialistsResult.error);
+      const users = new Map((usersResult.data ?? []).map((u: Any) => [u.id,u]));
+      const specialists = new Map((specialistsResult.data ?? []).map((x: Any) => [x.id,x]));
+      const total = count ?? 0;
+      return {
+        reviews: rows.map((r: Any) => ({
+          id:r.id, rating:r.rating, comment:r.comment, created_at:r.created_at,
+          author:users.get(r.patient_user_id)?.full_name || (users.get(r.patient_user_id)?.username ? "@"+users.get(r.patient_user_id).username : "Клієнт"),
+          specialist_name:specialists.get(r.specialist_id)?.display_name || "Спеціаліст",
+        })),
+        page, page_size:pageSize, total, pages:Math.ceil(total/pageSize),
+      };
     }
 
     // ----- admin -----
