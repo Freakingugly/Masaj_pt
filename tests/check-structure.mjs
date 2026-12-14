@@ -26,7 +26,21 @@ assert.ok(css.includes("prefers-reduced-motion"), "Reduced-motion support is pre
 
 console.log("Structure checks passed.");
 
-assert.ok(css.includes("max-width:1040px"), "Responsive layout rules: centered max width");
+assert.ok(css.includes("max-width:1100px"), "Responsive layout rules: centered max width");
 assert.ok(css.includes("@media(min-width:700px)"), "Responsive layout rules: desktop breakpoint");
-assert.ok(css.includes("@media(max-width:380px)"), "Responsive layout rules: small-phone breakpoint");
+assert.ok(css.includes("@media(max-width:390px)"), "Responsive layout rules: small-phone breakpoint");
 assert.ok(css.includes("overflow-x:hidden"), "Responsive layout rules: prevent horizontal page overflow");
+
+const apiSource = await readFile(new URL("../supabase/functions/api/index.ts", import.meta.url), "utf8");
+const migration = await readFile(new URL("../supabase/migrations/20261214170000_specialist_flexible_services_and_schedule.sql", import.meta.url), "utf8");
+for (const route of ["/staff/services", "/staff/service/update", "/staff/service/delete", "/staff/schedule"]) {
+  assert.ok(apiSource.includes(route), `Expected specialist management route: ${route}`);
+}
+assert.ok(apiSource.includes("work_schedule_intervals"), "Flexible weekly schedule storage is used");
+assert.ok(apiSource.includes("custom_duration_minutes"), "Per-specialist duration overrides are supported");
+assert.ok(apiSource.includes("custom_price"), "Per-specialist price overrides are supported");
+assert.ok(js.includes("function viewCab()") && js.includes("service-create"), "Specialist self-service UI is present");
+assert.ok(js.includes("sched-add") && js.includes("sched-del"), "Multiple schedule intervals can be edited");
+assert.ok(css.includes(".schedule-day") && css.includes(".service-row"), "Specialist settings are styled");
+assert.ok(migration.includes("create table if not exists public.work_schedule_intervals"), "Schedule migration is tracked");
+assert.ok(migration.includes("add column if not exists is_active"), "Per-specialist service availability is tracked");
