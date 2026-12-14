@@ -189,6 +189,7 @@ const isAdmin=()=>S.me?.user?.role==='admin';
 function loadAdmin(){return run(async()=>{
   S.admin=await api('/admin/overview');
   if(S.at==='audit')S.audit=(await api('/admin/audit?limit=100')).logs;
+  if(S.at==='reviews')S.adminReviews=(await api('/admin/reviews')).reviews;
   if(S.at==='analytics'){
     const from=S.analyticsFrom||new Date(Date.now()-29*86400000).toISOString().slice(0,10);
     const to=S.analyticsTo||new Date().toISOString().slice(0,10);
@@ -209,7 +210,7 @@ function loadAdmin(){return run(async()=>{
   }
 })}
 function adminTabs(){
-  return '<div class="seg admin-tabs">'+[['overview','Огляд'],['analytics','Аналітика'],['appointments','Усі записи'],['specialists','Майстри'],['schedules','Графіки майстрів'],['specialist-services','Послуги майстрів'],['services','Каталог'],['users','Користувачі'],['audit','Журнал']].map(([k,v])=>'<button class="'+(S.at===k?'on':'')+'" data-a="atab" data-v="'+k+'">'+v+'</button>').join('')+'</div>';
+  return '<div class="seg admin-tabs">'+[['overview','Огляд'],['analytics','Аналітика'],['reviews','Відгуки'],['appointments','Усі записи'],['specialists','Майстри'],['schedules','Графіки майстрів'],['specialist-services','Послуги майстрів'],['services','Каталог'],['users','Користувачі'],['audit','Журнал']].map(([k,v])=>'<button class="'+(S.at===k?'on':'')+'" data-a="atab" data-v="'+k+'">'+v+'</button>').join('')+'</div>';
 }
 function specialistForm(p={}){
   const ids=p.service_ids||[];
@@ -280,6 +281,7 @@ function viewAdmin(){
   if(S.at==='schedules')body=viewAdminSchedule();
   if(S.at==='specialist-services')body=viewAdminSpecialistServices();
   if(S.at==='analytics')body=viewAdminAnalytics();
+  if(S.at==='reviews')body=(S.adminReviews||[]).map(r=>'<div class="card col"><div class="top"><b>'+esc(r.specialists?.display_name||'Спеціаліст')+'</b><span class="specialist-rating">'+('★'.repeat(r.rating))+'</span></div><small>'+new Date(r.created_at).toLocaleString('uk-UA')+' · '+(r.is_published?'Опублікований':'Прихований')+'</small><p>'+esc(r.comment||'Без текстового коментаря')+'</p><button class="chip" data-a="review-visibility" data-id="'+r.id+'" data-published="'+(r.is_published?'1':'0')+'">'+(r.is_published?'Приховати':'Опублікувати')+'</button></div>').join('')||'<div class="empty">Відгуків поки немає.</div>';
   if(S.at==='overview')body='<div class="grid admin-stats"><div class="card col"><b>'+a.specialists.length+'</b><small>Майстрів</small></div><div class="card col"><b>'+a.services.length+'</b><small>Послуг</small></div><div class="card col"><b>'+a.users.length+'</b><small>Користувачів</small></div></div><p class="hint">Дані оновлюються із сервера. Доступ до змін контролюється сервером.</p>';
   if(S.at==='specialists')body=(S.editSpec!==undefined?specialistForm(S.editSpec||{}):'<button class="btn" data-a="new-spec">+ Додати майстра</button>')+a.specialists.map(p=>'<div class="card top"><div><b>'+esc(p.display_name)+'</b><small>'+(p.is_active?'Активний':'Вимкнений')+' · '+(p.telegram_id?'TG '+esc(p.telegram_id):'без Telegram ID')+'</small><small>'+p.service_ids.length+' послуг</small></div><button class="chip" data-a="edit-spec" data-id="'+p.id+'">Змінити</button></div>').join('');
   if(S.at==='services')body=(S.editSvc!==undefined?serviceForm(S.editSvc||{}):'<button class="btn" data-a="new-service">+ Додати послугу</button>')+a.services.map(s=>'<div class="card top"><div><b>'+esc(s.title)+'</b><small>'+s.duration_minutes+' хв · '+money(s.price)+' · '+(s.is_active?'Активна':'Вимкнена')+'</small></div><button class="chip" data-a="edit-service" data-id="'+s.id+'">Змінити</button></div>').join('');
@@ -317,6 +319,7 @@ function act(a,d,el){
   else if(a==='analytics-apply'){const from=$('#analytics-from').value,to=$('#analytics-to').value;if(!from||!to||from>to)return say('Перевірте дати');S.analyticsFrom=from;S.analyticsTo=to;S.analytics=null;loadAdmin()}
   else if(a==='analytics-csv'){const a=S.analytics;if(!a)return;const rows=[['Тип','Назва','Записів','Завершено','Дохід, грн'],...a.by_specialist.map(x=>['Спеціаліст',x.name,x.appointments,x.completed,x.revenue]),...a.by_service.map(x=>['Послуга',x.name,x.appointments,'',x.revenue])];const csv='\\ufeff'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\\r\\n');const blob=new Blob([csv],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='masaj-analytics-'+a.from+'-'+a.to+'.csv';link.click();URL.revokeObjectURL(url)}
   else if(a==='review-submit')run(async()=>{const rating=Number($('#review-rating-'+d.id).value),comment=$('#review-comment-'+d.id).value;await api('/reviews',{appointment_id:d.id,rating,comment});S.mine=(await api('/appointments/mine')).appointments;say('Дякуємо за ваш відгук!')})
+  else if(a==='review-visibility')run(async()=>{await api('/admin/review/visibility',{id:d.id,is_published:d.published!=='1'});S.adminReviews=(await api('/admin/reviews')).reviews})
   else if(a=='admin-sched-add'){const day=+d.day;S.adminScheduleDraft[day]=S.adminScheduleDraft[day]||[];if(S.adminScheduleDraft[day].length<5){const prev=S.adminScheduleDraft[day].at(-1);let start=prev?prev.end_time:'09:00';let [h,m]=start.split(':').map(Number);m+=30;h+=Math.floor(m/60);m%=60;start=String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');let eh=Math.min(23,h+2);let end=String(eh).padStart(2,'0')+':00';if(end<=start)return say('На цей день більше немає вільного часу для інтервалу');S.adminScheduleDraft[day].push({start_time:start,end_time:end});render()}}
   else if(a=='admin-sched-del'){S.adminScheduleDraft[+d.day].splice(+d.index,1);render()}
   else if(a=='admin-sched-save')run(async()=>{const weekly=Object.keys(S.adminScheduleDraft).map(i=>({day_of_week:Number(i),intervals:S.adminScheduleDraft[i]}));await api('/staff/schedule',{specialist_id:S.adminScheduleId,weekly});S.adminSch=await api('/staff/schedule?specialist_id='+S.adminScheduleId);say('Графік спеціаліста збережено')})
