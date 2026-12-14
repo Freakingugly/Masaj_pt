@@ -132,3 +132,15 @@ assert.ok(apiSource.includes("reminder_24h_sent_at") && apiSource.includes("remi
 assert.ok(reminderMigration.includes("masaj-appointment-reminders") && reminderMigration.includes("*/5 * * * *"), "Appointment reminder cron schedule is tracked");
 assert.ok(reminderSecurity.includes("security definer") && reminderSecurity.includes("service_role"), "Reminder cron authorization is restricted to service role");
 console.log("Reminder scheduling regression checks passed.");
+
+const bookingBufferMigration = await readFile(new URL("../supabase/migrations/20261214220259_enforce_ten_minute_booking_buffer.sql", import.meta.url), "utf8");
+assert.ok(bookingBufferMigration.includes("end_time + interval '10 minutes'") && bookingBufferMigration.includes("appointments_no_overlap_excl"), "Database constraint enforces the 10-minute booking buffer against concurrent requests");
+
+const dedupeMigration = await readFile(new URL("../supabase/migrations/20261214220147_deduplicate_appointment_overlap_and_index_foreign_keys.sql", import.meta.url), "utf8");
+assert.ok(dedupeMigration.includes("DROP CONSTRAINT IF EXISTS appointments_no_overlap") && dedupeMigration.includes("idx_support_tickets_replied_by"), "Database migration removes duplicate overlap protection and adds missing foreign-key indexes");
+
+const telegramBot = await readFile(new URL("../supabase/functions/telegram-bot/index.ts", import.meta.url), "utf8");
+const telegramBotShared = await readFile(new URL("../supabase/functions/telegram-bot/shared.ts", import.meta.url), "utf8");
+assert.ok(telegramBot.includes("TELEGRAM_WEBHOOK_SECRET") && telegramBot.includes("x-telegram-bot-api-secret-token"), "Telegram webhook validates its secret token");
+assert.ok(telegramBotShared.includes("ensureUser") && telegramBotShared.includes("canManage"), "Telegram bot authorization helpers are tracked in the repository");
+console.log("Database concurrency and Telegram bot source regression checks passed.");
