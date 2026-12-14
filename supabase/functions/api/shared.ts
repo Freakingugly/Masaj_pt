@@ -1,0 +1,132 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+export const sb = createClient(
+  Deno.env.get("SUPABASE_URL")!,
+  Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+  { auth: { persistSession: false, autoRefreshToken: false } },
+);
+
+export const BOT_TOKEN = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
+export const ADMIN_ID = Number(Deno.env.get("ADMIN_TELEGRAM_ID") ?? "0");
+export const MINI_APP_URL = Deno.env.get("MINI_APP_URL") ?? "https://freakingugly.github.io/Masaj_pt/";
+export const TZ = "Europe/Kyiv";
+
+// deno-lint-ignore no-explicit-any
+type Any = any;
+
+export async function tg(method: string, body: Record<string, unknown>): Promise<Any> {
+  if (!BOT_TOKEN) return { ok: false, description: "TELEGRAM_BOT_TOKEN is not set" };
+  try {
+    const r = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/${method}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const j = await r.json();
+    if (!j.ok) console.error("telegram", method, j.description);
+    return j;
+  } catch (e) {
+    console.error("telegram fetch error", method, e);
+    return { ok: false, description: String(e) };
+  }
+}
+
+export const esc = (s: unknown) =>
+  String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+export const hhmm = (t: string) => String(t).slice(0, 5);
+export const fmtDate = (d: string) => String(d).split("-").reverse().join(".");
+
+export async function audit(actor: number | null, action: string, target: string | null, details: Record<string, unknown> = {}) {
+  const { error } = await sb.from("audit_logs").insert({ actor_telegram_id: actor, action, target_id: target, details });
+  if (error) console.error("audit error", error);
+}
+
+/** Find or create the user row for a Telegram user; the ADMIN_TELEGRAM_ID always gets role admin. */
+export async function ensureUser(tgUser: Any): Promise<Any> {
+  const isAdmin = ADMIN_ID !== 0 && tgUser.id === ADMIN_ID;
+  const fullName = [tgUser.first_name, tgUser.last_name].filter(Boolean).join(" ") || null;
+  const { data: existing } = await sb.from("users").select("*").eq("telegram_id", tgUser.id).maybeSingle();
+  if (!existing) {
+    const { data, error } = await sb.from("users")
+      .insert({ telegram_id: tgUser.id, username: tgUser.username ?? null, full_name: fullName, role: isAdmin ? "admin" : "patient" })
+      .select().single();
+    if (!error) return data;
+    const { data: again } = await sb.from("users").select("*").eq("telegram_id", tgUser.id).single();
+    return again;
+  }
+  const patch: Record<string, unknown> = {};
+  if ((existing.username ?? null) !== (tgUser.username ?? null)) patch.username = tgUser.username ?? null;
+  if (!existing.full_name && fullName) patch.full_name = fullName;
+  if (isAdmin && existing.role !== "admin") patch.role = "admin";
+  if (Object.keys(patch).length) {
+    await sb.from("users").update(patch).eq("id", existing.id);
+    return { ...existing, ...patch };
+  }
+  return existing;
+}
+
+export async function loadAppointment(id: string): Promise<Any | null> {
+  const { data: a } = await sb.from("appointments").select("*").eq("id", id).maybeSingle();
+  if (!a) return null;
+  const [svc, spec, pat] = await Promise.all([
+    sb.from("services").select("title,price,duration_minutes").eq("id", a.service_id).maybeSingle(),
+    sb.from("specialists").select("id,display_name,user_id").eq("id", a.specialist_id).maybeSingle(),
+    sb.from("users").select("id,telegram_id,username").eq("id", a.patient_user_id).maybeSingle(),
+  ]);
+  const specUser = spec.data
+    ? (await sb.from("users").select("id,telegram_id").eq("id", spec.data.user_id).maybeSingle()).data
+    : null;
+  return { a, service: svc.data, specialist: spec.data, patient: pat.data, specialistUser: specUser };
+}
+
+export function appointmentBody(L: Any): string {
+  const { a, service, specialist } = L;
+  return `👤 Пацієнт: <b>${esc(a.patient_full_name)}</b>\n` +
+    `📞 Тел: ${esc(a.patient_phone)}\n` +
+    `💆 Послуга: ${esc(service?.title)} (${service?.duration_minutes} хв, ${Number(service?.price ?? 0)} грн)\n` +
+    `🧑‍⚕️ Майстер: ${esc(specialist?.display_name)}\n` +
+    `📅 Дата/час: ${fmtDate(a.appointment_date)}, ${hhmm(a.start_time)}–${hhmm(a.end_time)}` +
+    (a.comment ? `\n💬 Побажання: ${esc(a.comment)}` : "");
+}
+
+export function staffKeyboard(id: string) {
+  return {
+    inline_keyboard: [
+      [{ text: "✅ Підтвердити", callback_data: `ap:c:${id}` }, { text: "❌ Відхилити", callback_data: `ap:r:${id}` }],
+      [{ text: "💬 Написати пацієнту", callback_data: `ap:w:${id}` }],
+    ],
+  };
+}
+
+export function canManage(actor: Any, L: Any): boolean {
+  if (actor.role === "admin" || actor.role === "moderator") return true;
+  if (actor.role === "specialist") return L.specialist?.user_id === actor.id;
+  return false;
+}
+
+/** Confirm or reject a pending appointment (used by both the Mini App API and the bot). */
+export async function decideAppointment(actor: Any, id: string, decision: "confirm" | "reject", reason?: string | null): Promise<Any> {
+  const L = await loadAppointment(id);
+  if (!L) return { ok: false, error: "Заявку не знайдено" };
+  if (!canManage(actor, L)) return { ok: false, error: "Немає доступу до цієї заявки" };
+  if (L.a.status !== "pending") return { ok: false, error: "Заявку вже оброблено" };
+
+  const status = decision === "confirm" ? "confirmed" : "rejected";
+  const { data, error } = await sb.from("appointments")
+    .update({ status, rejection_reason: decision === "reject" ? (reason || null) : null, decided_by: actor.id })
+    .eq("id", id).eq("status", "pending").select().maybeSingle();
+  if (error || !data) return { ok: false, error: "Заявку вже оброблено" };
+
+  L.a = data;
+  await audit(actor.telegram_id, decision === "confirm" ? "appointment_confirmed" : "appointment_rejected", id, { reason: reason ?? null });
+
+  const pt = L.patient?.telegram_id;
+  if (pt && pt > 0) {
+    const when = `${fmtDate(data.appointment_date)} о ${hhmm(data.start_time)}`;
+    const text = decision === "confirm"
+      ? `✅ <b>Ваш запис підтверджено!</b>\nЧекаємо на вас ${when}.\n💆 ${esc(L.service?.title)} · ${esc(L.specialist?.display_name)}`
+      : `❌ На жаль, ваш запис на ${when} відхилено.` + (reason ? `\nПричина: ${esc(reason)}` : "");
+    await tg("sendMessage", { chat_id: pt, text, parse_mode: "HTML" });
+  }
+  return { ok: true, L };
+}
