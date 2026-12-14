@@ -72,3 +72,9 @@ assert.ok(apiSource.includes('GET /chat') && apiSource.includes('POST /chat/send
 assert.ok(apiSource.includes('chatAppointment') && apiSource.includes('appointment_messages') && apiSource.includes('unreadChatCounts'), "Appointment chat is private to booking participants and tracks unread messages");
 assert.ok(js.includes("function viewChat()") && js.includes("chat-open") && js.includes("chat-send"), "Patients and specialists can open and use the appointment chat");
 assert.ok(js.includes("Чат зі спеціалістом") && js.includes("Чат із пацієнтом") && js.includes("startChatPolling"), "Chat is available in both patient and specialist booking views with live refresh");
+
+
+assert.ok(apiSource.includes('case "GET /staff/profile"') && apiSource.includes('case "POST /staff/profile/upload"'), "Specialists can edit their own profiles and upload a photo");
+assert.ok(apiSource.includes('case "POST /staff/profile/media-delete"') && apiSource.includes("credentials_media"), "Specialists can manage certificate and diploma files");
+assert.ok(js.includes("profile-photo-file") && js.includes("profile-certificate-files") && js.includes("profile-save"), "Specialist cabinet includes profile editor and uploads");
+assert.ok(css.includes(".specialist-profile-editor") && css.includes(".profile-document-row"), "Specialist profile editor and document list are styled");
