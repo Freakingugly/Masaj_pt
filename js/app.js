@@ -111,6 +111,50 @@ function rejectModal(id){
   m.querySelector('#go').onclick=()=>{const reason=m.querySelector('#rr').value;m.remove();run(async()=>{await api('/staff/decide',{id,decision:'reject',reason});S.reqs=(await api('/staff/appointments')).appointments})};
 }
 
+
+/* ---------- admin panel ---------- */
+const isAdmin=()=>S.me?.user?.role==='admin';
+function loadAdmin(){return run(async()=>{
+  S.admin=await api('/admin/overview');
+  if(S.at==='audit')S.audit=(await api('/admin/audit?limit=100')).logs;
+})}
+function adminTabs(){
+  return '<div class="seg admin-tabs">'+[['overview','Огляд'],['specialists','Майстри'],['services','Послуги'],['users','Користувачі'],['audit','Журнал']].map(([k,v])=>'<button class="'+(S.at===k?'on':'')+'" data-a="atab" data-v="'+k+'">'+v+'</button>').join('')+'</div>';
+}
+function specialistForm(p={}){
+  const ids=p.service_ids||[];
+  return '<div class="card col admin-form"><h3>'+(p.id?'Редагувати майстра':'Новий майстер')+'</h3>'+
+    '<input id="as-name" placeholder="Ім’я майстра" maxlength="100" value="'+esc(p.display_name||'')+'">'+
+    '<input id="as-tg" inputmode="numeric" placeholder="Telegram ID (обов’язково для нового)" value="'+esc(p.telegram_id||'')+'">'+
+    '<textarea id="as-bio" rows="2" maxlength="1000" placeholder="Опис">'+esc(p.bio||'')+'</textarea>'+
+    '<input id="as-exp" type="number" min="0" max="80" placeholder="Досвід, років" value="'+(p.experience_years??'')+'">'+
+    '<input id="as-photo" placeholder="Посилання на фото" value="'+esc(p.photo_url||'')+'">'+
+    '<label>Крок запису, хвилин</label><input id="as-step" type="number" min="5" max="240" value="'+(p.slot_step_minutes||30)+'">'+
+    '<label><input id="as-active" type="checkbox" '+(p.is_active!==false?'checked':'')+'> Активний майстер</label>'+
+    '<b>Послуги майстра</b>'+S.admin.services.map(s=>'<label class="admin-check"><input type="checkbox" data-service="'+s.id+'" '+(ids.includes(s.id)?'checked':'')+'> '+esc(s.title)+'</label>').join('')+
+    '<div class="row"><button class="btn" data-a="save-spec" data-id="'+(p.id||'')+'">Зберегти</button><button class="btn g" data-a="cancel-edit">Назад</button></div></div>';
+}
+function serviceForm(s={}){
+  return '<div class="card col admin-form"><h3>'+(s.id?'Редагувати послугу':'Нова послуга')+'</h3>'+
+    '<input id="av-title" maxlength="120" placeholder="Назва" value="'+esc(s.title||'')+'">'+
+    '<textarea id="av-desc" rows="2" maxlength="1000" placeholder="Опис">'+esc(s.description||'')+'</textarea>'+
+    '<div class="row"><input id="av-duration" type="number" min="5" max="480" placeholder="Тривалість, хв" value="'+(s.duration_minutes||60)+'">'+
+    '<input id="av-price" type="number" min="0" max="1000000" step="1" placeholder="Ціна, грн" value="'+(s.price??'')+'"></div>'+
+    '<label><input id="av-active" type="checkbox" '+(s.is_active!==false?'checked':'')+'> Активна послуга</label>'+
+    '<div class="row"><button class="btn" data-a="save-service" data-id="'+(s.id||'')+'">Зберегти</button><button class="btn g" data-a="cancel-edit">Назад</button></div></div>';
+}
+function viewAdmin(){
+  if(!isAdmin())return '<div class="empty">Недостатньо прав.</div>';
+  const a=S.admin;if(!a)return '<div class="empty">Завантаження адмін-панелі…</div>';
+  let body='';
+  if(S.at==='overview')body='<div class="grid admin-stats"><div class="card col"><b>'+a.specialists.length+'</b><small>Майстрів</small></div><div class="card col"><b>'+a.services.length+'</b><small>Послуг</small></div><div class="card col"><b>'+a.users.length+'</b><small>Користувачів</small></div></div><p class="hint">Дані оновлюються із сервера. Доступ до змін контролюється сервером.</p>';
+  if(S.at==='specialists')body=(S.editSpec!==undefined?specialistForm(S.editSpec||{}):'<button class="btn" data-a="new-spec">+ Додати майстра</button>')+a.specialists.map(p=>'<div class="card top"><div><b>'+esc(p.display_name)+'</b><small>'+(p.is_active?'Активний':'Вимкнений')+' · '+(p.telegram_id?'TG '+esc(p.telegram_id):'без Telegram ID')+'</small><small>'+p.service_ids.length+' послуг</small></div><button class="chip" data-a="edit-spec" data-id="'+p.id+'">Змінити</button></div>').join('');
+  if(S.at==='services')body=(S.editSvc!==undefined?serviceForm(S.editSvc||{}):'<button class="btn" data-a="new-service">+ Додати послугу</button>')+a.services.map(s=>'<div class="card top"><div><b>'+esc(s.title)+'</b><small>'+s.duration_minutes+' хв · '+money(s.price)+' · '+(s.is_active?'Активна':'Вимкнена')+'</small></div><button class="chip" data-a="edit-service" data-id="'+s.id+'">Змінити</button></div>').join('');
+  if(S.at==='users')body='<div class="hint">Показано до 300 останніх користувачів.</div>'+a.users.map(u=>'<div class="card col"><b>'+esc(u.full_name||u.username||('Telegram '+u.telegram_id))+'</b><small>TG ID: '+esc(u.telegram_id)+' · '+esc(u.phone||'телефон не вказано')+'</small><div class="row"><select data-role-user="'+u.telegram_id+'">'+[['patient','Клієнт'],['specialist','Майстер'],['moderator','Модератор'],['admin','Адміністратор']].map(([v,t])=>'<option value="'+v+'" '+(u.role===v?'selected':'')+'>'+t+'</option>').join('')+'</select><button class="chip" data-a="save-role" data-id="'+u.telegram_id+'">Зберегти роль</button></div></div>').join('');
+  if(S.at==='audit')body=(S.audit||[]).map(x=>'<div class="card col"><b>'+esc(x.action)+'</b><small>'+new Date(x.created_at).toLocaleString('uk-UA')+' · TG '+esc(x.actor_telegram_id||'—')+'</small><small>'+esc(x.target_id||'')+' · '+esc(JSON.stringify(x.details||{}))+'</small></div>').join('')||'<div class="empty">Журнал порожній.</div>';
+  return '<h2>Адміністрування</h2>'+adminTabs()+body;
+}
+
 // ---------- shell ----------
 function render(){
   if(!tg||!tg.initData){$('#app').innerHTML='<div class="empty">Відкрийте застосунок через Telegram-бота.</div>';$('#nav').innerHTML='';return}
@@ -118,9 +162,9 @@ function render(){
   const keep=document.activeElement&&document.activeElement.id;
   const hero=S.tab=='book'&&S.step==1?'<div class="hero"><h1>Запис на масаж</h1><p>Оберіть майстра, послугу й зручний час за три кроки</p></div>':'';
   const prog=S.tab=='book'?`<div class="prog">${[1,2,3].map(i=>`<i class="${i<=S.step?'on':''}"></i>`).join('')}</div>`:'';
-  $('#app').innerHTML=hero+prog+(S.tab=='book'?[viewStep1,viewStep2,viewStep3][S.step-1]():S.tab=='mine'?viewMine():viewCab());
+  $('#app').innerHTML=hero+prog+(S.tab=='book'?[viewStep1,viewStep2,viewStep3][S.step-1]():S.tab=='mine'?viewMine():S.tab=='admin'?viewAdmin():viewCab());
   if(S.tab!='book')$('#app').style.paddingTop='16px';else $('#app').style.paddingTop='';
-  $('#nav').innerHTML=[['book','Запис'],['mine','Мої записи'],...(isStaff()?[['cab','Кабінет']]:[])].map(([k,t])=>`<button class="${S.tab==k?'on':''}" data-a="tab" data-v="${k}">${t}</button>`).join('');
+  $('#nav').innerHTML=[['book','Запис'],['mine','Мої записи'],...(isStaff()?[['cab','Кабінет']]:[]),...(isAdmin()?[['admin','Адмін']]:[])].map(([k,t])=>`<button class="${S.tab==k?'on':''}" data-a="tab" data-v="${k}">${t}</button>`).join('');
   if(keep){const e=document.getElementById(keep);e&&e.focus()}
   const mb=tg.MainButton,bk=tg.BackButton;
   if(S.tab=='book'){
@@ -132,7 +176,16 @@ function render(){
 }
 function act(a,d,el){
   hap();
-  if(a=='tab'){S.tab=d.v;S.step=S.tab=='book'?S.step:S.step;if(S.tab=='mine')loadMine();else if(S.tab=='cab')loadCab();else render()}
+  if(a=='tab'){S.tab=d.v;if(S.tab=='mine')loadMine();else if(S.tab=='cab')loadCab();else if(S.tab=='admin'){S.at='overview';S.editSpec=undefined;S.editSvc=undefined;loadAdmin()}else render()}
+  else if(a=='atab'){S.at=d.v;S.editSpec=undefined;S.editSvc=undefined;loadAdmin()}
+  else if(a=='new-spec'){S.editSpec=null;render()}
+  else if(a=='edit-spec'){S.editSpec=S.admin.specialists.find(x=>x.id===d.id);render()}
+  else if(a=='new-service'){S.editSvc=null;render()}
+  else if(a=='edit-service'){S.editSvc=S.admin.services.find(x=>x.id===d.id);render()}
+  else if(a=='cancel-edit'){S.editSpec=undefined;S.editSvc=undefined;render()}
+  else if(a=='save-spec')run(async()=>{const service_ids=$('input[data-service]:checked').map(x=>x.dataset.service);await api('/admin/specialist',{id:d.id||undefined,display_name:$('#as-name').value,telegram_id:$('#as-tg').value||undefined,bio:$('#as-bio').value,experience_years:$('#as-exp').value||null,photo_url:$('#as-photo').value,slot_step_minutes:$('#as-step').value,is_active:$('#as-active').checked,service_ids});S.editSpec=undefined;S.admin=await api('/admin/overview');say('Дані майстра збережено')})
+  else if(a=='save-service')run(async()=>{await api('/admin/service',{id:d.id||undefined,title:$('#av-title').value,description:$('#av-desc').value,duration_minutes:$('#av-duration').value,price:$('#av-price').value,is_active:$('#av-active').checked});S.editSvc=undefined;S.admin=await api('/admin/overview');say('Послугу збережено')})
+  else if(a=='save-role')run(async()=>{const role=$('select[data-role-user="'+d.id+'"]').value;await api('/admin/role',{telegram_id:d.id,role});S.admin=await api('/admin/overview');say('Роль користувача оновлено')})
   else if(a=='mode'){S.mode=d.v;render()}
   else if(a=='spec'){const p=S.cat.specialists.find(x=>x.id==d.id);
     if(!okSpec(p)){const names=S.cat.specialists.filter(okSpec).map(x=>x.display_name).join(', ');return say('Цей спеціаліст не проводить обраний вид масажу. Доступні майстри: '+names)}
