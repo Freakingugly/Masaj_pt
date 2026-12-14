@@ -742,7 +742,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "POST /reviews": {
-      need(user, ["patient"]);
+      // The authenticated user must own the completed appointment; patient role is not required.
       const appointmentId = uuid(body.appointment_id);
       const rating = intIn(body.rating, 1, 5, "Оцінка");
       const comment = str(body.comment, 1000, "Відгук");
