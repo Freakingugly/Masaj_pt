@@ -15,6 +15,12 @@ assert.ok(js.includes("functions/v1/api"), "API endpoint is configured");
 for (const route of ["/me", "/catalog", "/days", "/slots", "/appointments", "/staff/schedule"]) {
   assert.ok(js.includes(route), `Expected API flow: ${route}`);
 }
+assert.ok(js.includes("function viewAdmin()"), "Admin panel view is present");
+assert.ok(js.includes("isAdmin()?[['admin','Адмін']]"), "Admin navigation is role-gated");
+for (const route of ["/admin/overview", "/admin/specialist", "/admin/service", "/admin/role", "/admin/audit"]) {
+  assert.ok(js.includes(route), `Expected admin API flow: ${route}`);
+}
+assert.ok(css.includes(".admin-tabs"), "Admin panel styles are present");
 assert.ok(css.includes(".hero"), "Booking UI styles are present");
 assert.ok(css.includes("prefers-reduced-motion"), "Reduced-motion support is present");
 
