@@ -91,6 +91,8 @@ for (const route of [
 ]) {
   assert.ok(patientApi.includes(route), `Patient flow route is present: ${route}`);
 }
+assert.ok(!patientApi.includes("MAX_PER_DAY") && !patientApi.includes("Ліміт: не більше"), "There is no daily five-appointment request limit");
+assert.ok(!patientApi.includes("const since = new Date(Date.now() - 86400000)"), "Appointment creation does not count requests over the last 24 hours");
 assert.ok(patientApi.includes('can_request_reschedule:'), "Reschedule request eligibility is calculated server-side");
 assert.ok(patientApi.includes('can_request_reschedule: user.role === "specialist" && ["pending", "confirmed"].includes(r.status) && r.reschedule_status !== "pending"'), "Specialists can propose rescheduling at any time");
 assert.ok(patientApi.includes('if (patientAccess && minutesUntil(L.a.appointment_date, L.a.start_time) < CANCEL_MIN_HOURS * 60)'), "Patients are restricted from proposing reschedules within two hours");
