@@ -375,6 +375,29 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       };
     }
 
+    case "POST /chat/delete": {
+      const appointmentId = uuid(body.appointment_id);
+      const L = await chatAppointment(user, appointmentId);
+      if (!["patient","specialist"].includes(user.role) ||
+          (L.a.patient_user_id !== user.id && L.specialist?.user_id !== user.id)) {
+        throw new HttpError(403, "Немає доступу до цього чату");
+      }
+      if (L.a.status !== "rejected") {
+        throw bad("Видалити чат одразу можна лише після відхилення запису спеціалістом");
+      }
+      const { error: messageError } = await sb.from("appointment_messages").delete().eq("appointment_id", appointmentId);
+      if (messageError) throw dbError(messageError);
+      const now = new Date().toISOString();
+      const { error: updateError } = await sb.from("appointments").update({
+        chat_closed_at: L.a.chat_closed_at ?? now,
+        chat_delete_at: now,
+        chat_closed_by: user.id,
+      }).eq("id", appointmentId);
+      if (updateError) throw dbError(updateError);
+      await audit(user.telegram_id, "appointment_chat_deleted_immediately", appointmentId, {status:L.a.status});
+      return {ok:true,deleted:true};
+    }
+
     case "POST /chat/close": {
       if (user.role !== "specialist") throw new HttpError(403, "Закрити чат може лише спеціаліст");
       const appointmentId = uuid(body.appointment_id);
