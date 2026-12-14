@@ -25,24 +25,30 @@ const okSpec=p=>!S.svc||p.service_ids.includes(S.svc.id);
 const okSvc=s=>!S.spec||S.spec.service_ids.includes(s.id);
 function viewStep1(){
   const c=S.cat;
-  const specs='<h3>Спеціаліст</h3>'+c.specialists.map(p=>`<div class="card ${S.spec?.id==p.id?'on':''} ${okSpec(p)?'':'dis'}" data-a="spec" data-id="${p.id}">${p.photo_url?`<img src="${esc(p.photo_url)}" alt="">`:`<div class="av">${esc(p.display_name[0])}</div>`}<div><b>${esc(p.display_name)}</b><small>${p.experience_years?'Досвід '+p.experience_years+' р. ':''}${esc(p.bio||'')}</small><div class="tags">${p.service_ids.map(id=>`<i>${esc(c.services.find(s=>s.id==id)?.title||'')}</i>`).join('')}</div></div></div>`).join('');
-  const svcs='<h3>Вид масажу</h3>'+c.services.map(s=>{const p=S.spec?.service_options?.find(x=>x.id===s.id)||s;return `<div class="card ${S.svc?.id==s.id?'on':''} ${okSvc(s)?'':'dis'}" data-a="svc" data-id="${s.id}"><div><b>${esc(s.title)}</b><small>${esc(p.description||'')}</small><small>${p.duration_minutes} хв · ${money(p.price)}</small></div></div>`}).join('');
-  return `<div class="seg"><button class="${S.mode=='spec'?'on':''}" data-a="mode" data-v="spec">Обрати спеціаліста</button><button class="${S.mode=='svc'?'on':''}" data-a="mode" data-v="svc">Обрати масаж</button></div>`+(S.mode=='spec'?specs+svcs:svcs+specs);
+  const cards=c.specialists.map((p,i)=>{
+    const docs=(p.credentials||[]).filter(Boolean);
+    return '<article class="specialist-slide" data-a="spec" data-id="'+p.id+'"><div class="specialist-portrait">'+(p.photo_url?'<img class="specialist-photo" src="'+esc(p.photo_url)+'" alt="'+esc(p.display_name)+'">':'<div class="specialist-placeholder">'+esc((p.display_name||'М').slice(0,1))+'</div>')+'</div><div class="specialist-details"><div class="specialist-kicker">СПЕЦІАЛІСТ '+String(i+1).padStart(2,'0')+'</div><h2>'+esc(p.display_name)+'</h2>'+(p.experience_years!==null&&p.experience_years!==undefined?'<p class="specialist-experience">Досвід '+p.experience_years+' років</p>':'')+(p.bio?'<p class="specialist-bio">'+esc(p.bio)+'</p>':'')+(docs.length?'<div class="credential-list">'+docs.map(x=>'<span class="credential">'+esc(x)+'</span>').join('')+'</div>':'')+'<div class="specialist-bottom"><span>Переглянути послуги</span><span class="specialist-arrow">→</span></div></div></article>';
+  }).join('');
+  return '<section class="booking-intro"><span class="eyebrow">MASSAGE · REESTR</span><h1>Наші спеціалісти</h1><p>Оберіть майстра, щоб переглянути послуги та вільний час.</p></section><div class="specialist-carousel-wrap"><div class="specialist-carousel" id="specialist-carousel">'+(cards||'<div class="empty">Наразі немає доступних спеціалістів.</div>')+'</div></div><div class="carousel-hint"><span>Гортайте, щоб переглянути майстрів</span><span class="carousel-controls"><button data-a="spec-scroll" data-v="-1" aria-label="Попередній спеціаліст">‹</button><button data-a="spec-scroll" data-v="1" aria-label="Наступний спеціаліст">›</button></span></div>';
 }
 function viewStep2(){
-  const n=new Date(),m=new Date(n.getFullYear(),n.getMonth()+S.off,1),y=m.getFullYear(),mo=m.getMonth();
-  const lead=(m.getDay()+6)%7,len=new Date(y,mo+1,0).getDate();
-  let cells='';for(let i=0;i<lead;i++)cells+='<i></i>';
-  for(let d=1;d<=len;d++){const k=`${y}-${String(mo+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
-    cells+=`<button class="d ${S.date==k?'on':''}" data-a="date" data-v="${k}" ${S.days.includes(k)?'':'disabled'}>${d}</button>`}
-  const title=m.toLocaleDateString('uk-UA',{month:'long',year:'numeric'});
-  return `<div class="card col"><b>${esc(S.spec.display_name)}</b><small>${esc(S.svc.title)} · ${S.svc.duration_minutes} хв</small></div>
-  <div class="cal"><button data-a="month" data-v="0" ${S.off?'':'disabled'}>‹</button><b>${title}</b><button data-a="month" data-v="1" ${S.off?'disabled':''}>›</button></div>
-  <div class="grid">${['Пн','Вт','Ср','Чт','Пт','Сб','Нд'].map(d=>`<b>${d}</b>`).join('')}${cells}</div>
-  <h3>Вільний час</h3>`+(S.date?(S.slots.length?`<div class="slots">${S.slots.map(t=>`<button class="s ${S.slot==t?'on':''}" data-a="slot" data-v="${t}">${t}</button>`).join('')}</div>`:'<div class="empty">На цю дату немає вільних годин</div>'):'<div class="empty">Оберіть дату в календарі</div>');
+  const services=S.spec?.service_options||[];
+  return '<div class="booking-step-head"><span class="eyebrow">КРОК 2 З 4</span><h1>Оберіть масаж</h1><p>Послуги спеціаліста '+esc(S.spec.display_name)+'</p></div><div class="selected-specialist-mini">'+(S.spec.photo_url?'<img src="'+esc(S.spec.photo_url)+'" alt="">':'<span class="mini-avatar">'+esc(S.spec.display_name.slice(0,1))+'</span>')+'<b>'+esc(S.spec.display_name)+'</b><button data-a="back-spec">Змінити</button></div>'+services.map(s=>'<article class="service-choice '+(S.svc?.id===s.id?'selected':'')+'" data-a="svc" data-id="'+s.id+'"><div class="service-choice-mark">'+(S.svc?.id===s.id?'✓':'＋')+'</div><div class="service-choice-copy"><b>'+esc(s.title)+'</b>'+(s.description?'<p>'+esc(s.description)+'</p>':'')+'<small>'+s.duration_minutes+' хвилин</small></div><strong>'+money(s.price)+'</strong></article>').join('')+(services.length?'':'<div class="empty">Для цього спеціаліста поки не додано послуг.</div>');
 }
 function viewStep3(){
-  return `<div class="card col"><b>${esc(S.svc.title)} · ${money(S.svc.price)}</b><small>Майстер: ${esc(S.spec.display_name)}</small><small>${fd(S.date)} о ${S.slot}, ${S.svc.duration_minutes} хв</small></div>
+  const n=new Date(),m=new Date(n.getFullYear(),n.getMonth()+S.off,1),y=m.getFullYear(),mo=m.getMonth();
+  const lead=(m.getDay()+6)%7,len=new Date(y,mo+1,0).getDate();
+  let cells='';for(let i=0;i<lead;i++)cells+='<span class="calendar-empty"></span>';
+  for(let d=1;d<=len;d++){
+    const k=y+'-'+String(mo+1).padStart(2,'0')+'-'+String(d).padStart(2,'0'),available=S.days.includes(k);
+    const today=k===new Date().toLocaleDateString('en-CA');
+    cells+='<button class="calendar-day '+(S.date===k?'selected':'')+' '+(available?'available':'unavailable')+' '+(today?'today':'')+'" data-a="date" data-v="'+k+'" '+(available?'':'disabled')+'><span>'+d+'</span>'+(available?'<i></i>':'')+'</button>';
+  }
+  const title=m.toLocaleDateString('uk-UA',{month:'long',year:'numeric'});
+  return '<div class="booking-step-head"><span class="eyebrow">КРОК 3 З 4</span><h1>Оберіть дату та час</h1><p>Заплануйте візит до '+esc(S.spec.display_name)+'</p></div><div class="calendar-summary"><div><small>ОБРАНА ПОСЛУГА</small><b>'+esc(S.svc.title)+'</b><span>'+S.svc.duration_minutes+' хв · '+money(S.svc.price)+'</span></div><button data-a="back-service">Змінити</button></div><section class="calendar-panel"><div class="calendar-toolbar"><button class="calendar-nav" data-a="month" data-v="-1" '+(S.off<=0?'disabled':'')+' aria-label="Попередній місяць">‹</button><div><b>'+title+'</b><small>Доступні дні позначені крапкою</small></div><button class="calendar-nav" data-a="month" data-v="1" aria-label="Наступний місяць">›</button></div><div class="calendar-weekdays">'+['Пн','Вт','Ср','Чт','Пт','Сб','Нд'].map(d=>'<span>'+d+'</span>').join('')+'</div><div class="calendar-days">'+cells+'</div></section><section class="time-section"><div class="section-head"><div><h3>Вільний час</h3><small>'+(S.date?fd(S.date):'Спочатку оберіть доступну дату')+'</small></div>'+(S.date?'<span class="selected-date-pill">'+new Date(S.date+'T12:00:00').toLocaleDateString('uk-UA',{day:'numeric',month:'short'})+'</span>':'')+'</div>'+(S.date?(S.slots.length?'<div class="slots">'+S.slots.map(t=>'<button class="time-slot '+(S.slot===t?'selected':'')+'" data-a="slot" data-v="'+t+'"><span>'+t+'</span><i>'+(S.slot===t?'✓':'')+'</i></button>').join('')+'</div>':'<div class="calendar-empty-state">На цю дату вільного часу немає. Спробуйте інший день.</div>'):'<div class="calendar-empty-state">Оберіть день із позначкою доступності.</div>')+'</section>';
+}
+function viewStep4(){
+  return `<div class="booking-step-head"><span class="eyebrow">КРОК 4 З 4</span><h1>Ваші контакти</h1><p>Залишилось підтвердити заявку</p></div><div class="card col"><b>${esc(S.svc.title)} · ${money(S.svc.price)}</b><small>Майстер: ${esc(S.spec.display_name)}</small><small>${fd(S.date)} о ${S.slot}, ${S.svc.duration_minutes} хв</small></div>
   <label>ПІБ</label><input id="fn" value="${esc(S.f.name)}" autocomplete="name">
   <label>Телефон</label><input id="fp" value="${esc(S.f.phone)}" inputmode="tel">
   <label>Побажання / протипоказання (необов’язково)</label><textarea id="fc" rows="3" maxlength="500">${esc(S.f.comment)}</textarea>`;
@@ -64,8 +70,9 @@ async function submit(){
   finally{tg.MainButton.hideProgress();render()}
 }
 function main(){
-  if(S.step==1)return run(async()=>{S.step=2;S.off=0;S.date=null;S.slot=null;S.slots=[];await loadDays()});
-  if(S.step==2)return run(async()=>{S.step=3});
+  if(S.step===1)return;
+  if(S.step===2)return run(async()=>{if(!S.svc)return say('Оберіть вид масажу');S.step=3;S.off=0;S.date=null;S.slot=null;S.slots=[];await loadDays()});
+  if(S.step===3)return run(async()=>{if(!S.date||!S.slot)return say('Оберіть дату та час');S.step=4});
   if(!S.f.name.trim()||S.f.name.trim().length<2)return say('Вкажіть ПІБ');
   if(!phoneOk(S.f.phone))return say('Вкажіть номер телефону повністю: +380 XX XXX-XX-XX');
   submit();
@@ -148,6 +155,7 @@ function specialistForm(p={}){
     '<textarea id="as-bio" rows="2" maxlength="1000" placeholder="Опис">'+esc(p.bio||'')+'</textarea>'+
     '<input id="as-exp" type="number" min="0" max="80" placeholder="Досвід, років" value="'+(p.experience_years??'')+'">'+
     '<input id="as-photo" placeholder="Посилання на фото" value="'+esc(p.photo_url||'')+'">'+
+    '<label>Сертифікати та дипломи (кожен з нового рядка, необов’язково)</label><textarea id="as-credentials" rows="3" maxlength="3000" placeholder="Сертифікат з класичного масажу&#10;Диплом...">'+esc((p.credentials||[]).join('\n'))+'</textarea>'+
     '<label>Крок запису, хвилин</label><input id="as-step" type="number" min="5" max="240" value="'+(p.slot_step_minutes||30)+'">'+
     '<label><input id="as-active" type="checkbox" '+(p.is_active!==false?'checked':'')+'> Активний майстер</label>'+
     '<b>Послуги майстра</b>'+S.admin.services.map(s=>'<label class="admin-check"><input type="checkbox" data-service="'+s.id+'" '+(ids.includes(s.id)?'checked':'')+'> '+esc(s.title)+'</label>').join('')+
@@ -212,15 +220,16 @@ function render(){
   const keep=document.activeElement&&document.activeElement.id;
   const hero=S.tab=='book'&&S.step==1?'<div class="hero"><h1>Запис на масаж</h1><p>Оберіть майстра, послугу й зручний час за три кроки</p></div>':'';
   const prog=S.tab=='book'?`<div class="prog">${[1,2,3].map(i=>`<i class="${i<=S.step?'on':''}"></i>`).join('')}</div>`:'';
-  $('#app').innerHTML=hero+prog+(S.tab=='book'?[viewStep1,viewStep2,viewStep3][S.step-1]():S.tab=='mine'?viewMine():S.tab=='admin'?viewAdmin():viewCab());
+  $('#app').innerHTML=hero+prog+(S.tab=='book'?[viewStep1,viewStep2,viewStep3,viewStep4][S.step-1]():S.tab=='mine'?viewMine():S.tab=='admin'?viewAdmin():viewCab());
   if(S.tab!='book')$('#app').style.paddingTop='16px';else $('#app').style.paddingTop='';
   $('#nav').innerHTML=[['book','Запис'],['mine','Мої записи'],...(isStaff()?[['cab','Кабінет']]:[]),...(isAdmin()?[['admin','Адмін']]:[])].map(([k,t])=>`<button class="${S.tab==k?'on':''}" data-a="tab" data-v="${k}">${t}</button>`).join('');
   if(keep){const e=document.getElementById(keep);e&&e.focus()}
   const mb=tg.MainButton,bk=tg.BackButton;
   if(S.tab=='book'){
-    const ready=S.step==1?S.spec&&S.svc:S.step==2?S.slot:true;
-    mb.setText(['Обрати дату і час','Далі','Підтвердити запис'][S.step-1]);mb.show();ready?mb.enable():mb.disable();
-    mb.color=ready?'#2D6A4F':'#9aa7a0';mb.setParams({color:ready?'#2D6A4F':'#9aa7a0',text_color:'#ffffff'});
+    const ready=S.step===1?false:S.step===2?!!S.svc:S.step===3?!!(S.date&&S.slot):true;
+    mb.setText(S.step===2?'До календаря':S.step===3?'До контактів':'Підтвердити запис');
+    if(S.step===1)mb.hide();else{mb.show();ready?mb.enable():mb.disable()}
+    mb.color=ready?'#cbd5e1':'#65748a';mb.setParams({color:ready?'#cbd5e1':'#65748a',text_color:'#142033'});
     S.step>1?bk.show():bk.hide();
   }else{mb.hide();bk.hide()}
 }
@@ -246,20 +255,16 @@ function act(a,d,el){
   else if(a=='new-service'){S.editSvc=null;render()}
   else if(a=='edit-service'){S.editSvc=S.admin.services.find(x=>x.id===d.id);render()}
   else if(a=='cancel-edit'){S.editSpec=undefined;S.editSvc=undefined;render()}
-  else if(a=='save-spec')run(async()=>{const service_ids=$('input[data-service]:checked').map(x=>x.dataset.service);await api('/admin/specialist',{id:d.id||undefined,display_name:$('#as-name').value,telegram_id:$('#as-tg').value||undefined,bio:$('#as-bio').value,experience_years:$('#as-exp').value||null,photo_url:$('#as-photo').value,slot_step_minutes:$('#as-step').value,is_active:$('#as-active').checked,service_ids});S.editSpec=undefined;S.admin=await api('/admin/overview');say('Дані майстра збережено')})
+  else if(a=='save-spec')run(async()=>{const service_ids=$('input[data-service]:checked').map(x=>x.dataset.service);await api('/admin/specialist',{id:d.id||undefined,display_name:$('#as-name').value,telegram_id:$('#as-tg').value||undefined,bio:$('#as-bio').value,experience_years:$('#as-exp').value||null,photo_url:$('#as-photo').value,credentials:$('#as-credentials').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean),slot_step_minutes:$('#as-step').value,is_active:$('#as-active').checked,service_ids});S.editSpec=undefined;S.admin=await api('/admin/overview');say('Дані майстра збережено')})
   else if(a=='save-service')run(async()=>{await api('/admin/service',{id:d.id||undefined,title:$('#av-title').value,description:$('#av-desc').value,duration_minutes:$('#av-duration').value,price:$('#av-price').value,is_active:$('#av-active').checked});S.editSvc=undefined;S.admin=await api('/admin/overview');say('Послугу збережено')})
   else if(a=='save-role')run(async()=>{const role=$('select[data-role-user="'+d.id+'"]').value;await api('/admin/role',{telegram_id:d.id,role});S.admin=await api('/admin/overview');say('Роль користувача оновлено')})
   else if(a=='mode'){S.mode=d.v;render()}
-  else if(a=='spec'){const p=S.cat.specialists.find(x=>x.id==d.id);
-    if(!okSpec(p)){const names=S.cat.specialists.filter(okSpec).map(x=>x.display_name).join(', ');return say('Цей спеціаліст не проводить обраний вид масажу. Доступні майстри: '+names)}
-    S.spec=S.spec?.id==p.id?null:p;
-    if(S.spec&&S.svc)S.svc=S.spec.service_options?.find(x=>x.id===S.svc.id)||S.svc;
-    render()}
-  else if(a=='svc'){const base=S.cat.services.find(x=>x.id==d.id);
-    if(!okSvc(base))return say('Цей майстер не проводить такий масаж. Оберіть позначені послуги.');
-    const s=S.spec?.service_options?.find(x=>x.id===base.id)||base;
-    S.svc=S.svc?.id==s.id?null:s;render()}
-  else if(a=='month'){S.off=+d.v;S.date=null;S.slot=null;S.slots=[];run(loadDays)}
+  else if(a=='spec'){const p=S.cat.specialists.find(x=>x.id==d.id);if(!p)return;S.spec=p;S.svc=null;S.step=2;render()}
+  else if(a=='svc'){const s=S.spec?.service_options?.find(x=>x.id===d.id);if(!s)return;S.svc=s;S.date=null;S.slot=null;S.slots=[];render()}
+  else if(a=='back-spec'){S.step=1;S.svc=null;render()}
+  else if(a=='back-service'){S.step=2;S.date=null;S.slot=null;S.slots=[];render()}
+  else if(a=='month'){S.off=Math.max(0,S.off+Number(d.v));S.date=null;S.slot=null;S.slots=[];run(loadDays)}
+  else if(a=='spec-scroll'){const track=$('#specialist-carousel');if(track)track.scrollBy({left:track.clientWidth*.86*Number(d.v),behavior:'smooth'})}
   else if(a=='date')run(async()=>{S.date=d.v;S.slot=null;S.slots=(await api(`/slots?specialist_id=${S.spec.id}&service_id=${S.svc.id}&date=${d.v}`)).slots});
   else if(a=='slot'){S.slot=d.v;render()}
   else if(a=='cancel')tg.showConfirm('Скасувати цей запис?',ok=>ok&&run(async()=>{await api('/appointments/cancel',{id:d.id});S.mine=(await api('/appointments/mine')).appointments}));
