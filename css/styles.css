@@ -311,3 +311,25 @@ nav button.on{background:linear-gradient(145deg,#e8eef5,#b7c4d2);color:#172334}
 .credential-media-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .credential-media{display:inline-flex;align-items:center;gap:6px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;color:var(--ac);font-size:12px;text-decoration:none}
 @media(max-width:420px){.profile-photo-editor>img,.profile-photo-placeholder{width:84px;height:104px}.profile-document-row{gap:8px}.profile-document-row .chip{padding:7px}}
+
+
+/* Reviews and admin analytics */
+.specialist-rating{margin-top:7px;color:#f0cc78;font-size:14px;font-weight:850}
+.specialist-rating small{color:#aebdce;font-size:11px;font-weight:600}
+.specialist-rating.muted{color:#8998aa;font-size:11px;font-weight:600}
+.review-form,.review-done{display:flex;flex-direction:column;gap:8px;margin:10px 0;padding:13px;border:1px solid rgba(196,211,230,.18);border-radius:15px;background:rgba(160,180,205,.06)}
+.review-form>b,.review-done>b{color:#e7edf5;font-size:13px}
+.review-done>b{color:#f0cc78}
+.analytics-filter .row{align-items:end}
+.analytics-filter label{display:flex;flex:1;min-width:0;flex-direction:column;gap:5px}
+.analytics-filter input{min-width:0;width:100%}
+.analytics-row{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:12px}
+.analytics-row>div{display:flex;min-width:0;flex-direction:column;gap:4px}
+.analytics-row small{color:var(--muted);font-size:11px}
+.analytics-row strong{flex:none;color:var(--ac)}
+.analytics-bar-row{display:grid;grid-template-columns:74px minmax(0,1fr) 92px;gap:8px;align-items:center;margin:10px 0}
+.analytics-bar-row small{color:var(--muted);font-size:10px}
+.analytics-bar-row b{font-size:11px;text-align:right}
+.analytics-bar-track{height:10px;overflow:hidden;border-radius:99px;background:rgba(160,180,205,.12)}
+.analytics-bar-track i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#4d9b78,#8ed5aa)}
+@media(max-width:390px){.analytics-bar-row{grid-template-columns:60px minmax(0,1fr) 78px;gap:5px}.analytics-bar-row b{font-size:10px}}
