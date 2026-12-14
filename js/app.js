@@ -146,7 +146,7 @@ function openRescheduleRequestModal(id){
     const result=await api('/appointments/reschedule-slots?appointment_id='+encodeURIComponent(id)+'&date='+encodeURIComponent(date.value));
     time.innerHTML=result.slots.length?'<option value="">Оберіть час</option>'+result.slots.map(s=>'<option value="'+esc(s)+'">'+esc(s)+'</option>').join(''):'<option value="">На цю дату немає вільного часу</option>';
     time.disabled=!result.slots.length;
-  }).catch(()=>{time.innerHTML='<option value="">Не вдалося завантажити час</option>'})};
+  })};
   time.onchange=()=>{send.disabled=!time.value};
   send.onclick=()=>{if(!date.value||!time.value)return;send.disabled=true;run(async()=>{
     await api('/appointments/reschedule-request',{id,date:date.value,start_time:time.value});
