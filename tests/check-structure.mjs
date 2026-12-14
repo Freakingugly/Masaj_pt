@@ -60,3 +60,8 @@ assert.ok(js.includes("viewAdminSpecialistServices") && js.includes("admin-servi
 assert.ok(js.includes("viewAdminSchedule") && js.includes("admin-sched-save"), "Admin can edit specialist-specific schedules");
 assert.ok(js.includes("admin-schedule-specialist") && js.includes("admin-sched-off"), "Admin can select a specialist and manage special dates");
 assert.ok(apiSource.includes('case "GET /staff/schedule"') && apiSource.includes('need(user, ["moderator", "admin"])'), "Admin schedule API access is role-checked");
+
+assert.ok(js.includes("function viewStep1()") && js.includes("specialist-carousel"), "Booking starts with a swipeable specialist carousel");
+assert.ok(js.includes("function viewStep2()") && js.includes("service-choice"), "Massage selection follows specialist selection");
+assert.ok(js.includes("function viewStep3()") && js.includes("calendar-panel") && js.includes("calendar-day"), "Booking uses the interactive availability calendar");
+assert.ok(js.includes("credentials") && apiSource.includes("credentials"), "Optional specialist certificates and diplomas are supported");
