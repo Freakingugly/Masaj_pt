@@ -665,7 +665,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
           patient_full_name: r.patient_full_name, patient_phone: r.patient_phone, comment: r.comment,
           rejection_reason: r.rejection_reason, service_title: r.service_title, specialist_name: r.specialist_name,
           chat_closed_at: r.chat_closed_at ?? null, has_review: reviewed.has(r.id), chat_unread: unread.get(r.id) ?? 0,
-          can_request_reschedule: (user.role === "specialist" || (["admin", "moderator"].includes(user.role) && (r.patient_user_id !== user.id || minutesUntil(r.appointment_date, r.start_time) >= CANCEL_MIN_HOURS * 60))) && ["pending", "confirmed"].includes(r.status) && r.reschedule_status !== "pending",
+          can_request_reschedule: (user.role === "specialist" || (["admin", "moderator"].includes(user.role) && (r.patient_user_id !== user.id || minutesUntil(r.appointment_date, r.start_time) > CANCEL_MIN_HOURS * 60))) && ["pending", "confirmed"].includes(r.status) && r.reschedule_status !== "pending",
           reschedule_request: ["pending", "confirmed"].includes(r.status) && r.reschedule_status ? {
             status: r.reschedule_status, requested_by: r.reschedule_requested_by,
             proposed_date: r.reschedule_proposed_date,
