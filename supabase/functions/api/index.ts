@@ -477,7 +477,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (!isDate(date)) throw bad("Некоректна дата");
       const L = await loadAppointment(id);
       if (!L) throw new HttpError(404, "Запис не знайдено");
-      const patientAccess = user.role === "patient" && L.a.patient_user_id === user.id;
+      const patientAccess = user.role !== "specialist" && L.a.patient_user_id === user.id;
       const specialistAccess = user.role === "specialist" && L.specialist?.user_id === user.id;
       if (!patientAccess && !specialistAccess) throw new HttpError(403, "Немає доступу до цього запису");
       if (!["pending", "confirmed"].includes(L.a.status)) throw bad("Цей запис уже не можна переносити");
@@ -503,7 +503,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const start = timeStr(body.start_time, "початок");
       const L = await loadAppointment(id);
       if (!L) throw new HttpError(404, "Запис не знайдено");
-      const patientAccess = user.role === "patient" && L.a.patient_user_id === user.id;
+      const patientAccess = user.role !== "specialist" && L.a.patient_user_id === user.id;
       const specialistAccess = user.role === "specialist" && L.specialist?.user_id === user.id;
       if (!patientAccess && !specialistAccess) throw new HttpError(403, "Немає доступу до цього запису");
       if (!["pending", "confirmed"].includes(L.a.status)) throw bad("Цей запис уже не можна переносити");
@@ -565,7 +565,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (!row) throw new HttpError(404, "Запис не знайдено");
       const L = await loadAppointment(id);
       if (!L) throw new HttpError(404, "Запис не знайдено");
-      const patientAccess = user.role === "patient" && row.patient_user_id === user.id;
+      const patientAccess = user.role !== "specialist" && row.patient_user_id === user.id;
       const specialistAccess = user.role === "specialist" && L.specialist?.user_id === user.id;
       if (!patientAccess && !specialistAccess) throw new HttpError(403, "Немає доступу до цього запиту");
       if (row.reschedule_status !== "pending" || row.reschedule_recipient_user_id !== user.id) throw new HttpError(409, "Цей запит уже оброблено або він адресований іншому користувачу");
