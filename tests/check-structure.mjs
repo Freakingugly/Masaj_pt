@@ -67,3 +67,8 @@ assert.ok(js.includes("function viewStep3()") && js.includes("calendar-panel") &
 assert.ok(js.includes("credentials") && apiSource.includes("credentials"), "Optional specialist certificates and diplomas are supported");
 
 assert.ok(js.includes('specialist-massages') && js.includes('specialist-massage-tag') && js.includes('p.service_options'), 'Specialist cards display their own active massage services');
+
+assert.ok(apiSource.includes('GET /chat') && apiSource.includes('POST /chat/send'), "Appointment chat API supports reading and sending messages");
+assert.ok(apiSource.includes('chatAppointment') && apiSource.includes('appointment_messages') && apiSource.includes('unreadChatCounts'), "Appointment chat is private to booking participants and tracks unread messages");
+assert.ok(js.includes("function viewChat()") && js.includes("chat-open") && js.includes("chat-send"), "Patients and specialists can open and use the appointment chat");
+assert.ok(js.includes("Чат зі спеціалістом") && js.includes("Чат із пацієнтом") && js.includes("startChatPolling"), "Chat is available in both patient and specialist booking views with live refresh");
