@@ -6,7 +6,7 @@ const hap=t=>tg&&tg.HapticFeedback&&tg.HapticFeedback.selectionChanged();
 const fd=d=>d.split('-').reverse().join('.');
 const money=p=>Math.round(p)+' грн';
 const ST={pending:'Очікує підтвердження',confirmed:'Підтверджено',completed:'Завершено',no_show:'Не з’явився',rejected:'Відхилено',cancelled:'Скасовано'};
-const S={tab:'book',step:1,mode:'spec',spec:null,svc:null,off:0,days:[],date:null,slots:[],slot:null,f:{name:'',phone:'+380',comment:''},ct:'req',profile:null};
+const S={tab:'book',step:1,mode:'spec',spec:null,svc:null,off:0,days:[],date:null,slots:[],slot:null,f:{name:'',phone:'+380',comment:''},ct:'req',profile:null,publicReviews:[],reviewPage:1,reviewPages:1,reviewTotal:0};
 
 async function api(path,body){
   const r=await fetch(API+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json','X-Telegram-Init-Data':tg?tg.initData:''},body:body?JSON.stringify(body):undefined});
@@ -31,7 +31,17 @@ function viewStep1(){
     const massageList=offered.length?'<div class="specialist-massages"><div class="specialist-massages-label">МАСАЖІ, ЯКІ ПРОВОДИТЬ</div><div class="specialist-massage-tags">'+offered.map(s=>'<span class="specialist-massage-tag">'+esc(s.title)+'</span>').join('')+'</div></div>':'';
     return '<article class="specialist-slide" data-a="spec" data-id="'+p.id+'"><div class="specialist-portrait">'+(p.photo_url?'<img class="specialist-photo" src="'+esc(p.photo_url)+'" alt="'+esc(p.display_name)+'">':'<div class="specialist-placeholder">'+esc((p.display_name||'М').slice(0,1))+'</div>')+'</div><div class="specialist-details"><div class="specialist-kicker">СПЕЦІАЛІСТ '+String(i+1).padStart(2,'0')+'</div><h2>'+esc(p.display_name)+'</h2>'+(p.rating_count?'<div class="specialist-rating">★ '+Number(p.rating_average).toFixed(1)+' <small>· '+p.rating_count+' оцінок</small></div>':'<div class="specialist-rating muted">Ще немає оцінок</div>')+(p.review_preview||[]).map(r=>'<div class="review-preview"><span>'+'★'.repeat(r.rating)+'</span><small>'+esc(r.comment)+'</small></div>').join('')+(p.experience_years!==null&&p.experience_years!==undefined?'<p class="specialist-experience">Досвід '+p.experience_years+' років</p>':'')+(p.bio?'<p class="specialist-bio">'+esc(p.bio)+'</p>':'')+massageList+(docs.length?'<div class="credential-list">'+docs.map(x=>'<span class="credential">'+esc(x)+'</span>').join('')+'</div>':'')+(docsMedia.length?'<div class="credential-media-list">'+docsMedia.map(x=>'<a class="credential-media" href="'+esc(x.url)+'" target="_blank" rel="noopener">'+(x.mime_type==='application/pdf'?'📄':'🏅')+' '+esc(x.name||'Документ')+'</a>').join('')+'</div>':'')+'<div class="specialist-bottom"><span>Переглянути послуги</span><span class="specialist-arrow">→</span></div></div></article>';
   }).join('');
-  return '<section class="booking-intro"><span class="eyebrow">MASSAGE · REESTR</span><h1>Наші спеціалісти</h1><p>Оберіть майстра, щоб переглянути послуги та вільний час.</p></section><div class="specialist-carousel-wrap"><div class="specialist-carousel" id="specialist-carousel">'+(cards||'<div class="empty">Наразі немає доступних спеціалістів.</div>')+'</div></div><div class="carousel-hint"><span>Гортайте, щоб переглянути майстрів</span><span class="carousel-controls"><button data-a="spec-scroll" data-v="-1" aria-label="Попередній спеціаліст">‹</button><button data-a="spec-scroll" data-v="1" aria-label="Наступний спеціаліст">›</button></span></div>';
+  return '<section class="booking-intro"><span class="eyebrow">MASSAGE · REESTR</span><h1>Наші спеціалісти</h1><p>Оберіть майстра, щоб переглянути послуги та вільний час.</p></section><div class="specialist-carousel-wrap"><div class="specialist-carousel" id="specialist-carousel">'+(cards||'<div class="empty">Наразі немає доступних спеціалістів.</div>')+'</div></div><div class="carousel-hint"><span>Гортайте, щоб переглянути майстрів</span><span class="carousel-controls"><button data-a="spec-scroll" data-v="-1" aria-label="Попередній спеціаліст">‹</button><button data-a="spec-scroll" data-v="1" aria-label="Наступний спеціаліст">›</button></span></div>'+viewPublicReviews();
+}
+function viewPublicReviews(){
+  const rows=S.publicReviews||[];
+  const cards=rows.map(r=>'<article class="public-review-card"><div class="public-review-top"><b>'+esc(r.author||'Клієнт')+'</b><time>'+new Date(r.created_at).toLocaleDateString('uk-UA')+'</time></div><div class="public-review-rating">'+('★'.repeat(r.rating))+'<span>'+('☆'.repeat(5-r.rating))+'</span></div><div class="public-review-specialist">Спеціаліст: <b>'+esc(r.specialist_name||'Спеціаліст')+'</b></div><p>'+esc(r.comment||'Без текстового коментаря')+'</p></article>').join('');
+  const pages=S.reviewPages||1;
+  return '<section class="public-reviews"><div class="public-reviews-head"><div><span class="eyebrow">ВРАЖЕННЯ КЛІЄНТІВ</span><h2>Відгуки</h2></div><small>'+Number(S.reviewTotal||0)+' відгуків</small></div>'+(cards||'<div class="empty">Відгуків поки немає. Будьте першим, хто поділиться враженнями!</div>')+(pages>1?'<div class="reviews-pagination"><button class="btn g" data-a="reviews-page" data-v="-1" '+(S.reviewPage<=1?'disabled':'')+'>← Назад</button><span>Сторінка '+S.reviewPage+' з '+pages+'</span><button class="btn g" data-a="reviews-page" data-v="1" '+(S.reviewPage>=pages?'disabled':'')+'>Далі →</button></div>':'')+'</section>';
+}
+async function loadPublicReviews(page=1){
+  const result=await api('/reviews?page='+page);
+  S.publicReviews=result.reviews||[];S.reviewPage=result.page||1;S.reviewPages=result.pages||1;S.reviewTotal=result.total||0;
 }
 function viewStep2(){
   const services=S.spec?.service_options||[];
@@ -318,7 +328,8 @@ function act(a,d,el){
   else if(a=='admin-when'){S.adminWhen=d.v;S.adminApps=null;loadAdmin()}
   else if(a==='analytics-apply'){const from=$('#analytics-from').value,to=$('#analytics-to').value;if(!from||!to||from>to)return say('Перевірте дати');S.analyticsFrom=from;S.analyticsTo=to;S.analytics=null;loadAdmin()}
   else if(a==='analytics-csv'){const a=S.analytics;if(!a)return;const rows=[['Тип','Назва','Записів','Завершено','Дохід, грн'],...a.by_day.map(x=>['День',x.date,x.appointments,'',x.revenue]),...Object.entries(a.status).map(([k,v])=>['Статус',k,v,'','']),...a.by_specialist.map(x=>['Спеціаліст',x.name,x.appointments,x.completed,x.revenue]),...a.by_service.map(x=>['Послуга',x.name,x.appointments,'',x.revenue])];const csv='\\ufeff'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\\r\\n');const blob=new Blob([csv],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='masaj-analytics-'+a.from+'-'+a.to+'.csv';link.click();URL.revokeObjectURL(url)}
-  else if(a==='review-submit')run(async()=>{const rating=Number($('#review-rating-'+d.id).value),comment=$('#review-comment-'+d.id).value;await api('/reviews',{appointment_id:d.id,rating,comment});S.mine=(await api('/appointments/mine')).appointments;say('Дякуємо за ваш відгук!')})
+  else if(a==='reviews-page')run(async()=>{const next=Math.max(1,Math.min(S.reviewPages,S.reviewPage+Number(d.v)));if(next!==S.reviewPage){await loadPublicReviews(next);render();$('#app').scrollIntoView({behavior:'smooth',block:'end'})}})
+  else if(a==='review-submit')run(async()=>{const rating=Number($('#review-rating-'+d.id).value),comment=$('#review-comment-'+d.id).value;await api('/reviews',{appointment_id:d.id,rating,comment});S.mine=(await api('/appointments/mine')).appointments;await loadPublicReviews(1);say('Дякуємо за ваш відгук!')})
   else if(a==='review-visibility')run(async()=>{await api('/admin/review/visibility',{id:d.id,is_published:d.published!=='1'});S.adminReviews=(await api('/admin/reviews')).reviews})
   else if(a=='admin-sched-add'){const day=+d.day;S.adminScheduleDraft[day]=S.adminScheduleDraft[day]||[];if(S.adminScheduleDraft[day].length<5){const prev=S.adminScheduleDraft[day].at(-1);let start=prev?prev.end_time:'09:00';let [h,m]=start.split(':').map(Number);m+=30;h+=Math.floor(m/60);m%=60;start=String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');let eh=Math.min(23,h+2);let end=String(eh).padStart(2,'0')+':00';if(end<=start)return say('На цей день більше немає вільного часу для інтервалу');S.adminScheduleDraft[day].push({start_time:start,end_time:end});render()}}
   else if(a=='admin-sched-del'){S.adminScheduleDraft[+d.day].splice(+d.index,1);render()}
@@ -395,7 +406,7 @@ document.addEventListener('input',e=>{
   tg.MainButton.onClick(main);
   tg.BackButton.onClick(()=>{if(S.step>1){S.step--;render()}});
   try{
-    const [me,cat]=await Promise.all([api('/me'),api('/catalog')]);
+    const [me,cat]=await Promise.all([api('/me'),api('/catalog'),loadPublicReviews(1)]);
     S.me=me;S.cat=cat;S.f.name=me.user.full_name||'';if(me.user.phone)S.f.phone=mask(me.user.phone);
   }catch(e){$('#app').innerHTML=`<div class="empty">${esc(e.message)}</div>`;return}
   render();
