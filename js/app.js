@@ -6,7 +6,7 @@ const hap=t=>tg&&tg.HapticFeedback&&tg.HapticFeedback.selectionChanged();
 const fd=d=>d.split('-').reverse().join('.');
 const money=p=>Math.round(p)+' грн';
 const ST={pending:'Очікує підтвердження',confirmed:'Підтверджено',completed:'Завершено',no_show:'Не з’явився',rejected:'Відхилено',cancelled:'Скасовано'};
-const S={tab:'book',step:1,mode:'spec',spec:null,svc:null,off:0,days:[],date:null,slots:[],slot:null,f:{name:'',phone:'+380',comment:''},ct:'req',profile:null,publicReviews:[],reviewPage:1,reviewPages:1,reviewTotal:0,supportTickets:[],adminSupport:[],supportFilter:'all'};
+const S={tab:'book',step:1,mode:'spec',spec:null,svc:null,off:0,days:[],date:null,slots:[],slot:null,f:{name:'',phone:'+380',comment:''},ct:'req',profile:null,publicReviews:[],reviewPage:1,reviewPages:1,reviewTotal:0,supportTickets:[],adminSupport:[],supportFilter:'all',minePage:10};
 
 async function api(path,body){
   const r=await fetch(API+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json','X-Telegram-Init-Data':tg?tg.initData:''},body:body?JSON.stringify(body):undefined});
@@ -165,7 +165,9 @@ function openRescheduleRequestModal(id){
 function viewMine(){
   if(!S.mine)return '<div class="empty">Завантаження…</div>';
   if(!S.mine.length)return '<div class="empty">У вас ще немає записів.<br>Оберіть майстра на вкладці «Запис».</div>';
-  return '<h3>Мої записи</h3>'+S.mine.map(a=>`<div class="card col"><div class="top"><b>${esc(a.service_title)}</b><span class="st ${a.status}">${ST[a.status]}</span></div><small>${esc(a.specialist_name)} · ${fd(a.date)} о ${a.start_time}</small>${a.rejection_reason?`<small>Причина: ${esc(a.rejection_reason)}</small>`:''}${a.review?`<div class="review-done"><b>Ваша оцінка: ${'★'.repeat(a.review.rating)}${'☆'.repeat(5-a.review.rating)}</b>${a.review.comment?`<small>${esc(a.review.comment)}</small>`:''}</div>`:a.can_review?`<div class="review-form"><b>Оцініть візит</b><select id="review-rating-${a.id}"><option value="5">★★★★★ — Чудово</option><option value="4">★★★★☆ — Добре</option><option value="3">★★★☆☆ — Нормально</option><option value="2">★★☆☆☆ — Незадовільно</option><option value="1">★☆☆☆☆ — Погано</option></select><textarea id="review-comment-${a.id}" rows="2" maxlength="1000" placeholder="Ваш відгук (необов’язково)"></textarea><button class="btn" data-a="review-submit" data-id="${a.id}">Надіслати відгук</button></div>`:''}<button class="btn chat-open-btn" data-a="chat-open" data-id="${a.id}">${a.chat_closed_at?'🔒 Чат завершено':'💬 Чат зі спеціалістом'} ${a.chat_unread?`<span class="chat-unread">${a.chat_unread}</span>`:''}</button>${rescheduleControls(a)}${a.status==='rejected'&&!a.chat_closed_at?'<button class="btn r" data-a="chat-delete-rejected" data-id="'+a.id+'">🗑 Видалити чат зараз</button>':''}${a.can_cancel?`<button class="btn g" data-a="cancel" data-id="${a.id}">Скасувати запис</button>`:''}</div>`).join('');
+  const visible=S.mine.slice(0,S.minePage||10);
+  const cards=visible.map(a=>`<div class="card col"><div class="top"><b>${esc(a.service_title)}</b><span class="st ${a.status}">${ST[a.status]}</span></div><small>${esc(a.specialist_name)} · ${fd(a.date)} о ${a.start_time}</small>${a.rejection_reason?`<small>Причина: ${esc(a.rejection_reason)}</small>`:''}${a.review?`<div class="review-done"><b>Ваша оцінка: ${'★'.repeat(a.review.rating)}${'☆'.repeat(5-a.review.rating)}</b>${a.review.comment?`<small>${esc(a.review.comment)}</small>`:''}</div>`:a.can_review?`<div class="review-form"><b>Оцініть візит</b><select id="review-rating-${a.id}"><option value="5">★★★★★ — Чудово</option><option value="4">★★★★☆ — Добре</option><option value="3">★★★☆☆ — Нормально</option><option value="2">★★☆☆☆ — Незадовільно</option><option value="1">★☆☆☆☆ — Погано</option></select><textarea id="review-comment-${a.id}" rows="2" maxlength="1000" placeholder="Ваш відгук (необов’язково)"></textarea><button class="btn" data-a="review-submit" data-id="${a.id}">Надіслати відгук</button></div>`:''}<button class="btn chat-open-btn" data-a="chat-open" data-id="${a.id}">${a.chat_closed_at?'🔒 Чат завершено':'💬 Чат зі спеціалістом'} ${a.chat_unread?`<span class="chat-unread">${a.chat_unread}</span>`:''}</button>${rescheduleControls(a)}${a.status==='rejected'&&!a.chat_closed_at?'<button class="btn r" data-a="chat-delete-rejected" data-id="'+a.id+'">🗑 Видалити чат зараз</button>':''}${a.can_cancel?`<button class="btn g" data-a="cancel" data-id="${a.id}">Скасувати запис</button>`:''}</div>`).join('');
+  return '<h3>Мої записи</h3><small class="hint">Показано '+visible.length+' із '+S.mine.length+'</small>'+cards+(visible.length<S.mine.length?'<button class="btn g" data-a="mine-more">Показати ще</button>':'');
 }
 
 // ---------- staff cabinet ----------
@@ -385,7 +387,8 @@ function render(){
 }
 function act(a,d,el){
   hap();
-  if(a=='tab'){if(S.chatId){S.chatId=null;S.chatData=null;stopChatPolling()}S.tab=d.v;if(S.tab=='mine')loadMine();else if(S.tab=='cab')loadCab();else if(S.tab=='support'){S.supportTickets=null;run(async()=>{S.supportTickets=(await api('/support/tickets')).tickets})}else if(S.tab=='admin'){S.at='overview';S.editSpec=undefined;S.editSvc=undefined;loadAdmin()}else render()}
+  if(a==='mine-more'){S.minePage=(S.minePage||10)+10;render()}
+  else if(a=='tab'){if(S.chatId){S.chatId=null;S.chatData=null;stopChatPolling()}S.tab=d.v;if(S.tab=='mine')loadMine();else if(S.tab=='cab')loadCab();else if(S.tab=='support'){S.supportTickets=null;run(async()=>{S.supportTickets=(await api('/support/tickets')).tickets})}else if(S.tab=='admin'){S.at='overview';S.editSpec=undefined;S.editSvc=undefined;loadAdmin()}else render()}
   else if(a==='admin-menu-open'){S.adminMenuOpen=true;render()}
   else if(a==='admin-menu-close'){S.adminMenuOpen=false;render()}
   else if(a=='atab'){S.adminMenuOpen=false;S.at=d.v;S.editSpec=undefined;S.editSvc=undefined;S.adminServiceRows=null;S.adminApps=null;loadAdmin()}
