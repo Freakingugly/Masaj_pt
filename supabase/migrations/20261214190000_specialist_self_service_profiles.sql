@@ -7,10 +7,10 @@ values (
   'specialist-assets',
   'specialist-assets',
   true,
-  5242880,
+  52428800,
   array['image/jpeg','image/png','image/webp','application/pdf']
 )
 on conflict (id) do update
 set public = true,
-    file_size_limit = 5242880,
+    file_size_limit = 52428800,
     allowed_mime_types = array['image/jpeg','image/png','image/webp','application/pdf'];
