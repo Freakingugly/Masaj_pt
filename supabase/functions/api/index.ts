@@ -665,6 +665,46 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       return { ok: true };
     }
 
+    case "GET /admin/specialist-services": {
+      need(user, ["admin"]);
+      const specialistId = uuid(q.get("specialist_id"));
+      const { data, error } = await sb.from("specialist_services")
+        .select("specialist_id,service_id,is_active,custom_price,custom_duration_minutes")
+        .eq("specialist_id", specialistId).order("service_id");
+      if (error) throw dbError(error);
+      return { services: data ?? [] };
+    }
+
+    case "POST /admin/specialist-service/update": {
+      need(user, ["admin"]);
+      const specialistId = uuid(body.specialist_id), serviceId = uuid(body.service_id);
+      const active = body.is_active !== false;
+      const price = body.price === "" || body.price === null || body.price === undefined ? null : Number(body.price);
+      const duration = body.duration_minutes === "" || body.duration_minutes === null || body.duration_minutes === undefined ? null : intIn(body.duration_minutes, 5, 480, "Тривалість");
+      if (price !== null && (!Number.isFinite(price) || price < 0 || price > 1000000)) throw bad("Некоректна ціна");
+      const { data: existing, error: findError } = await sb.from("specialist_services")
+        .select("service_id").eq("specialist_id", specialistId).eq("service_id", serviceId).maybeSingle();
+      if (findError) throw dbError(findError);
+      const row = { specialist_id: specialistId, service_id: serviceId, is_active: active, custom_price: price, custom_duration_minutes: duration };
+      const result = existing
+        ? await sb.from("specialist_services").update({ is_active: active, custom_price: price, custom_duration_minutes: duration }).eq("specialist_id", specialistId).eq("service_id", serviceId)
+        : await sb.from("specialist_services").insert(row);
+      if (result.error) throw dbError(result.error);
+      await audit(user.telegram_id, existing ? "admin_specialist_service_updated" : "admin_specialist_service_assigned", serviceId, { specialist_id: specialistId, is_active: active, price, duration });
+      return { ok: true };
+    }
+
+    case "POST /admin/specialist-service/delete": {
+      need(user, ["admin"]);
+      const specialistId = uuid(body.specialist_id), serviceId = uuid(body.service_id);
+      const { data, error } = await sb.from("specialist_services").delete()
+        .eq("specialist_id", specialistId).eq("service_id", serviceId).select("service_id").maybeSingle();
+      if (error) throw dbError(error);
+      if (!data) throw new HttpError(404, "Послугу цього спеціаліста не знайдено");
+      await audit(user.telegram_id, "admin_specialist_service_removed", serviceId, { specialist_id: specialistId });
+      return { ok: true };
+    }
+
     case "GET /admin/audit": {
       need(user, ["admin"]);
       const limit = Math.min(Number(q.get("limit")) || 100, 300);
