@@ -119,7 +119,7 @@ async function loadAvailability(specialistId: string, from: string, to: string):
       .eq("specialist_id", specialistId).gte("override_date", from).lte("override_date", to),
     sb.from("schedule_override_intervals").select("override_date,start_time,end_time")
       .eq("specialist_id", specialistId).gte("override_date", from).lte("override_date", to),
-    sb.from("appointments").select("appointment_date,start_time,end_time")
+    sb.from("appointments").select("id,appointment_date,start_time,end_time")
       .eq("specialist_id", specialistId).gte("appointment_date", from).lte("appointment_date", to)
       .in("status", ["pending", "confirmed"]),
   ]);
