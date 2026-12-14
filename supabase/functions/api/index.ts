@@ -443,7 +443,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "GET /appointments/mine": {
-      const { data, error } = await sb.from("appointments").select("*").eq("patient_user_id", user.id)
+      const { data, error } = await sb.from("appointments").select("id,status,rejection_reason,chat_closed_at,appointment_date,start_time,service_id,specialist_id,service_title_snapshot,service_price_snapshot,comment,reschedule_status,reschedule_requested_by,reschedule_proposed_date,reschedule_proposed_start_time,reschedule_recipient_user_id").eq("patient_user_id", user.id)
         .order("appointment_date", { ascending: false }).order("start_time", { ascending: false }).limit(50);
       if (error) throw dbError(error);
       const rows = await enrich(data ?? []);
