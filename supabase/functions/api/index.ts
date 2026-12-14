@@ -467,7 +467,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
           can_review: r.status === "completed" && !reviewMap.has(r.id),
           can_cancel: ["pending", "confirmed"].includes(r.status) && minutesUntil(r.appointment_date, r.start_time) >= CANCEL_MIN_HOURS * 60,
           can_request_reschedule: ["pending", "confirmed"].includes(r.status) && minutesUntil(r.appointment_date, r.start_time) >= CANCEL_MIN_HOURS * 60 && r.reschedule_status !== "pending",
-          reschedule_request: r.reschedule_status ? {
+          reschedule_request: ["pending", "confirmed"].includes(r.status) && r.reschedule_status ? {
             status: r.reschedule_status, requested_by: r.reschedule_requested_by,
             proposed_date: r.reschedule_proposed_date,
             proposed_start_time: r.reschedule_proposed_start_time ? hhmm(r.reschedule_proposed_start_time) : null,
@@ -625,7 +625,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (minutesUntil(L.a.appointment_date, L.a.start_time) < CANCEL_MIN_HOURS * 60) {
         throw bad(`Скасувати можна не пізніше ніж за ${CANCEL_MIN_HOURS} год до початку. Зв'яжіться з майстром.`);
       }
-      const { data, error } = await sb.from("appointments").update({ status: "cancelled" })
+      const { data, error } = await sb.from("appointments").update({ status: "cancelled", reschedule_status: L.a.reschedule_status === "pending" ? "rejected" : L.a.reschedule_status, reschedule_responded_at: L.a.reschedule_status === "pending" ? new Date().toISOString() : L.a.reschedule_responded_at })
         .eq("id", id).in("status", ["pending", "confirmed"]).select().maybeSingle();
       if (error) throw dbError(error);
       if (!data) throw bad("Цей запис не можна скасувати");
@@ -670,7 +670,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
           rejection_reason: r.rejection_reason, service_title: r.service_title, specialist_name: r.specialist_name,
           chat_closed_at: r.chat_closed_at ?? null, has_review: reviewed.has(r.id), chat_unread: unread.get(r.id) ?? 0,
           can_request_reschedule: ["pending", "confirmed"].includes(r.status) && minutesUntil(r.appointment_date, r.start_time) >= CANCEL_MIN_HOURS * 60 && r.reschedule_status !== "pending",
-          reschedule_request: r.reschedule_status ? {
+          reschedule_request: ["pending", "confirmed"].includes(r.status) && r.reschedule_status ? {
             status: r.reschedule_status, requested_by: r.reschedule_requested_by,
             proposed_date: r.reschedule_proposed_date,
             proposed_start_time: r.reschedule_proposed_start_time ? hhmm(r.reschedule_proposed_start_time) : null,
