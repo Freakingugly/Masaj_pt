@@ -1,0 +1,691 @@
+import {
+  sb, tg, esc, hhmm, fmtDate, audit, ensureUser, loadAppointment, appointmentBody, staffKeyboard,
+  decideAppointment, BOT_TOKEN, ADMIN_ID, TZ,
+} from "./shared.ts";
+
+// deno-lint-ignore no-explicit-any
+type Any = any;
+
+const BUFFER = 10;          // minutes between clients
+const MIN_LEAD = 30;        // minutes before the slot start when booking is still allowed (today)
+const MAX_DAYS = 60;         // how far ahead patients may book
+const CANCEL_MIN_HOURS = 2; // patient may cancel at least N hours before start
+const MAX_PENDING = 2;
+const MAX_PER_DAY = 5;
+
+class HttpError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+const bad = (m: string) => new HttpError(400, m);
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "content-type, x-telegram-init-data, authorization, apikey, x-client-info",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json; charset=utf-8" } });
+
+// ---------- Telegram initData verification ----------
+async function hmac(key: Uint8Array, data: string): Promise<Uint8Array> {
+  const k = await crypto.subtle.importKey("raw", key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(data)));
+}
+const toHex = (u: Uint8Array) => [...u].map((b) => b.toString(16).padStart(2, "0")).join("");
+function safeEqual(a: string, b: string) {
+  if (a.length !== b.length) return false;
+  let r = 0;
+  for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return r === 0;
+}
+async function verifyInitData(raw: string): Promise<Any> {
+  if (!raw || !BOT_TOKEN) throw new HttpError(401, "Не авторизовано");
+  const params = new URLSearchParams(raw);
+  const hash = params.get("hash");
+  if (!hash) throw new HttpError(401, "Не авторизовано");
+  params.delete("hash");
+  const dcs = [...params.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([k, v]) => `${k}=${v}`).join("\n");
+  const secret = await hmac(new TextEncoder().encode("WebAppData"), BOT_TOKEN);
+  const calc = toHex(await hmac(secret, dcs));
+  if (!safeEqual(calc, hash)) throw new HttpError(401, "Недійсний підпис Telegram");
+  const authDate = Number(params.get("auth_date"));
+  if (!authDate || Date.now() / 1000 - authDate > 86400) throw new HttpError(401, "Сесія застаріла, відкрийте застосунок знову");
+  let user: Any = null;
+  try { user = JSON.parse(params.get("user") ?? "null"); } catch { /* ignore */ }
+  if (!user?.id) throw new HttpError(401, "Не авторизовано");
+  return user;
+}
+
+// ---------- helpers ----------
+const str = (v: unknown, max: number, field: string, required = false): string | null => {
+  const s = v === undefined || v === null ? "" : String(v).trim();
+  if (!s) { if (required) throw bad(`Поле «${field}» обовʼязкове`); return null; }
+  if (s.length > max) throw bad(`Поле «${field}» занадто довге`);
+  return s;
+};
+const uuid = (v: unknown): string => {
+  if (typeof v !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)) throw bad("Некоректний ідентифікатор");
+  return v;
+};
+const intIn = (v: unknown, min: number, max: number, field: string): number => {
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < min || n > max) throw bad(`Некоректне значення: ${field}`);
+  return n;
+};
+const timeStr = (v: unknown, field: string): string => {
+  if (typeof v !== "string" || !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(v)) throw bad(`Некоректний час: ${field}`);
+  return v.slice(0, 5);
+};
+const isDate = (s: unknown): s is string =>
+  typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(Date.parse(s + "T00:00:00Z"));
+const toMin = (t: string) => { const [h, m] = t.split(":"); return Number(h) * 60 + Number(m); };
+const toTime = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+const addDays = (d: string, n: number) => {
+  const x = new Date(d + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10);
+};
+function kyivNow() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(new Date());
+  const g = (t: string) => parts.find((p) => p.type === t)!.value;
+  return { date: `${g("year")}-${g("month")}-${g("day")}`, minutes: Number(g("hour")) * 60 + Number(g("minute")) };
+}
+function normalizePhone(raw: string): string | null {
+  const d = raw.replace(/\D/g, "");
+  if (/^0\d{9}$/.test(d)) return "+38" + d;
+  if (/^380\d{9}$/.test(d)) return "+" + d;
+  if (/^\d{10,15}$/.test(d)) return "+" + d;
+  return null;
+}
+function dbError(e: Any): HttpError {
+  if (e?.code === "23505") return new HttpError(409, "Такий запис уже існує");
+  if (e?.code === "23503") return new HttpError(400, "Повʼязаний запис не знайдено");
+  if (e?.code === "23514") return new HttpError(400, "Некоректні дані");
+  console.error("db error", e);
+  return new HttpError(500, "Помилка бази даних");
+}
+function need(user: Any, roles: string[]) {
+  if (!roles.includes(user.role)) throw new HttpError(403, "Недостатньо прав");
+}
+const STAFF = ["specialist", "moderator", "admin"];
+
+// ---------- availability ----------
+async function loadAvailability(specialistId: string, from: string, to: string): Promise<Any> {
+  const [sch, ovr, ovrBlocks, apps] = await Promise.all([
+    sb.from("work_schedule_intervals").select("day_of_week,start_time,end_time,is_active").eq("specialist_id", specialistId).eq("is_active", true),
+    sb.from("schedule_overrides").select("override_date,is_day_off,custom_start,custom_end")
+      .eq("specialist_id", specialistId).gte("override_date", from).lte("override_date", to),
+    sb.from("schedule_override_intervals").select("override_date,start_time,end_time")
+      .eq("specialist_id", specialistId).gte("override_date", from).lte("override_date", to),
+    sb.from("appointments").select("appointment_date,start_time,end_time")
+      .eq("specialist_id", specialistId).gte("appointment_date", from).lte("appointment_date", to)
+      .in("status", ["pending", "confirmed"]),
+  ]);
+  return { sch: sch.data ?? [], ovr: ovr.data ?? [], ovrBlocks: ovrBlocks.data ?? [], apps: apps.data ?? [] };
+}
+
+function slotsFor(date: string, data: Any, step: number, dur: number): string[] {
+  const now = kyivNow();
+  if (date < now.date || date > addDays(now.date, MAX_DAYS)) return [];
+  const ov = data.ovr.find((o: Any) => o.override_date === date);
+  let windows: { start: number; end: number }[] = [];
+  if (ov) {
+    if (!ov.is_day_off) {
+      const blocks = data.ovrBlocks.filter((x: Any) => x.override_date === date);
+      windows = blocks.length ? blocks.map((x: Any) => ({start:toMin(x.start_time),end:toMin(x.end_time)}))
+        : (ov.custom_start && ov.custom_end ? [{start:toMin(ov.custom_start),end:toMin(ov.custom_end)}] : []);
+    }
+  } else {
+    const dow = new Date(date + "T00:00:00Z").getUTCDay();
+    windows = data.sch.filter((x: Any) => x.day_of_week === dow && x.is_active !== false)
+      .map((x: Any) => ({start:toMin(x.start_time),end:toMin(x.end_time)}));
+  }
+  const busy = data.apps.filter((a: Any) => a.appointment_date === date)
+    .map((a: Any) => [toMin(a.start_time), toMin(a.end_time)]);
+  const out = new Set<string>();
+  for (const win of windows) for (let s = win.start; s + dur <= win.end; s += step) {
+    if (date === now.date && s < now.minutes + MIN_LEAD) continue;
+    const e = s + dur;
+    if (busy.some(([bs, be]: number[]) => s < be + BUFFER && e + BUFFER > bs)) continue;
+    out.add(toTime(s));
+  }
+  return [...out].sort();
+}
+
+async function loadPair(specialistId: unknown, serviceId: unknown) {
+  const [sp, sv, link] = await Promise.all([
+    sb.from("specialists").select("*").eq("id", uuid(specialistId)).eq("is_active", true).maybeSingle(),
+    sb.from("services").select("*").eq("id", uuid(serviceId)).eq("is_active", true).maybeSingle(),
+    sb.from("specialist_services").select("specialist_id,is_active,custom_price,custom_duration_minutes")
+      .eq("specialist_id", uuid(specialistId)).eq("service_id", uuid(serviceId)).eq("is_active", true).maybeSingle(),
+  ]);
+  if (!sp.data || !sv.data) throw new HttpError(404, "Спеціаліста або послугу не знайдено");
+  if (!link.data) throw bad("Цей спеціаліст тимчасово не приймає записи на цю послугу");
+  return { specialist: sp.data, service: { ...sv.data, price: link.data.custom_price ?? sv.data.price,
+    duration_minutes: link.data.custom_duration_minutes ?? sv.data.duration_minutes } };
+}
+
+// ---------- enrich appointment rows ----------
+async function enrich(rows: Any[]): Promise<Any[]> {
+  if (!rows.length) return [];
+  const sids = [...new Set(rows.map((r) => r.service_id))];
+  const pids = [...new Set(rows.map((r) => r.specialist_id))];
+  const [s, p] = await Promise.all([
+    sb.from("services").select("id,title,price,duration_minutes").in("id", sids),
+    sb.from("specialists").select("id,display_name").in("id", pids),
+  ]);
+  const sm = new Map((s.data ?? []).map((x: Any) => [x.id, x]));
+  const pm = new Map((p.data ?? []).map((x: Any) => [x.id, x]));
+  return rows.map((r) => ({
+    ...r,
+    service_title: (sm.get(r.service_id) as Any)?.title,
+    service_price: (sm.get(r.service_id) as Any)?.price,
+    specialist_name: (pm.get(r.specialist_id) as Any)?.display_name,
+  }));
+}
+
+function minutesUntil(date: string, startTime: string): number {
+  const now = kyivNow();
+  const dayDiff = (Date.parse(date + "T00:00:00Z") - Date.parse(now.date + "T00:00:00Z")) / 86400000;
+  return dayDiff * 1440 + toMin(startTime) - now.minutes;
+}
+
+async function mySpecialist(user: Any) {
+  const { data } = await sb.from("specialists").select("*").eq("user_id", user.id).maybeSingle();
+  return data;
+}
+async function targetSpecialistId(user: Any, requested: unknown): Promise<string> {
+  if (user.role === "specialist") {
+    const sp = await mySpecialist(user);
+    if (!sp) throw new HttpError(404, "Профіль спеціаліста не знайдено");
+    return sp.id;
+  }
+  need(user, ["moderator", "admin"]);
+  return uuid(requested);
+}
+
+// ---------- router ----------
+async function route(method: string, path: string, c: { user: Any; body: Any; q: URLSearchParams }): Promise<Any> {
+  const { user, body, q } = c;
+  switch (`${method} ${path}`) {
+    case "GET /me": {
+      const sp = STAFF.includes(user.role) ? await mySpecialist(user) : null;
+      return { user: { id: user.id, telegram_id: user.telegram_id, full_name: user.full_name, phone: user.phone, role: user.role }, specialist_id: sp?.id ?? null };
+    }
+
+    case "GET /catalog": {
+      const [sp, sv, ss] = await Promise.all([
+        sb.from("specialists").select("id,display_name,bio,experience_years,photo_url").eq("is_active", true).order("display_name"),
+        sb.from("services").select("id,title,description,duration_minutes,price").eq("is_active", true).order("title"),
+        sb.from("specialist_services").select("specialist_id,service_id,is_active,custom_price,custom_duration_minutes").eq("is_active", true),
+      ]);
+      const activeServices = new Map((sv.data ?? []).map((s: Any) => [s.id, s]));
+      const specialists = (sp.data ?? []).map((s: Any) => {
+        const links = (ss.data ?? []).filter((l: Any) => l.specialist_id === s.id && activeServices.has(l.service_id));
+        return { ...s, service_ids: links.map((l: Any) => l.service_id),
+          service_options: links.map((l: Any) => {
+            const base = activeServices.get(l.service_id) as Any;
+            return { ...base, price: l.custom_price ?? base.price, duration_minutes: l.custom_duration_minutes ?? base.duration_minutes };
+          }) };
+      });
+      return { specialists, services: sv.data ?? [] };
+    }
+
+    case "GET /slots": {
+      const date = q.get("date");
+      if (!isDate(date)) throw bad("Некоректна дата");
+      const { specialist, service } = await loadPair(q.get("specialist_id"), q.get("service_id"));
+      const data = await loadAvailability(specialist.id, date, date);
+      return { date, slots: slotsFor(date, data, specialist.slot_step_minutes || 30, service.duration_minutes) };
+    }
+
+    case "GET /days": {
+      const month = q.get("month"); // YYYY-MM
+      if (!month || !/^\d{4}-\d{2}$/.test(month)) throw bad("Некоректний місяць");
+      const { specialist, service } = await loadPair(q.get("specialist_id"), q.get("service_id"));
+      const now = kyivNow();
+      let from = month + "-01";
+      const last = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10);
+      if (from < now.date) from = now.date;
+      const to = last < addDays(now.date, MAX_DAYS) ? last : addDays(now.date, MAX_DAYS);
+      const available: string[] = [];
+      if (from <= to) {
+        const data = await loadAvailability(specialist.id, from, to);
+        for (let d = from; d <= to; d = addDays(d, 1)) {
+          if (slotsFor(d, data, specialist.slot_step_minutes || 30, service.duration_minutes).length) available.push(d);
+        }
+      }
+      return { month, available };
+    }
+
+    case "POST /appointments": {
+      const date = body.date;
+      if (!isDate(date)) throw bad("Некоректна дата");
+      const start = timeStr(body.start_time, "початок");
+      const fullName = str(body.full_name, 100, "ПІБ", true)!;
+      if (fullName.length < 2) throw bad("Вкажіть ПІБ");
+      const phone = normalizePhone(str(body.phone, 30, "Телефон", true)!);
+      if (!phone) throw bad("Некоректний номер телефону");
+      const comment = str(body.comment, 500, "Побажання");
+      const { specialist, service } = await loadPair(body.specialist_id, body.service_id);
+
+      const { count: pend } = await sb.from("appointments").select("id", { count: "exact", head: true })
+        .eq("patient_user_id", user.id).eq("status", "pending");
+      if ((pend ?? 0) >= MAX_PENDING) throw new HttpError(429, `Можна мати не більше ${MAX_PENDING} заявок, що очікують підтвердження`);
+      const since = new Date(Date.now() - 86400000).toISOString();
+      const { count: day } = await sb.from("appointments").select("id", { count: "exact", head: true })
+        .eq("patient_user_id", user.id).gte("created_at", since);
+      if ((day ?? 0) >= MAX_PER_DAY) throw new HttpError(429, `Ліміт: не більше ${MAX_PER_DAY} заявок на добу`);
+
+      const data = await loadAvailability(specialist.id, date, date);
+      const free = slotsFor(date, data, specialist.slot_step_minutes || 30, service.duration_minutes);
+      if (!free.includes(start)) throw new HttpError(409, "Цей час уже недоступний, оберіть інший");
+
+      const end = toTime(toMin(start) + service.duration_minutes);
+      const { data: created, error } = await sb.from("appointments").insert({
+        patient_user_id: user.id, specialist_id: specialist.id, service_id: service.id,
+        appointment_date: date, start_time: start, end_time: end,
+        patient_full_name: fullName, patient_phone: phone, comment, status: "pending",
+      }).select().single();
+      if (error) {
+        if (error.code === "23P01") throw new HttpError(409, "Цей час щойно забронював інший клієнт");
+        throw dbError(error);
+      }
+      await sb.from("users").update({ full_name: fullName, phone }).eq("id", user.id);
+      await audit(user.telegram_id, "appointment_created", created.id, { date, start });
+
+      const L = await loadAppointment(created.id);
+      const stg = L?.specialistUser?.telegram_id;
+      if (L && stg && stg > 0) {
+        await tg("sendMessage", {
+          chat_id: stg, parse_mode: "HTML",
+          text: `🆕 <b>Нова заявка на масаж!</b>\n${appointmentBody(L)}`,
+          reply_markup: staffKeyboard(created.id),
+        });
+      }
+      await tg("sendMessage", {
+        chat_id: user.telegram_id, parse_mode: "HTML",
+        text: `🕓 Заявку надіслано майстру. Ми повідомимо, щойно її підтвердять.\n📅 ${fmtDate(date)} о ${start} · ${esc(service.title)}`,
+      });
+      return { ok: true, id: created.id };
+    }
+
+    case "GET /appointments/mine": {
+      const { data, error } = await sb.from("appointments").select("*").eq("patient_user_id", user.id)
+        .order("appointment_date", { ascending: false }).order("start_time", { ascending: false }).limit(50);
+      if (error) throw dbError(error);
+      const rows = await enrich(data ?? []);
+      return {
+        appointments: rows.map((r) => ({
+          id: r.id, status: r.status, rejection_reason: r.rejection_reason,
+          date: r.appointment_date, start_time: hhmm(r.start_time), end_time: hhmm(r.end_time),
+          service_title: r.service_title, price: r.service_price, specialist_name: r.specialist_name,
+          comment: r.comment,
+          can_cancel: ["pending", "confirmed"].includes(r.status) && minutesUntil(r.appointment_date, r.start_time) >= CANCEL_MIN_HOURS * 60,
+        })),
+      };
+    }
+
+    case "POST /appointments/cancel": {
+      const id = uuid(body.id);
+      const L = await loadAppointment(id);
+      if (!L || L.a.patient_user_id !== user.id) throw new HttpError(404, "Запис не знайдено");
+      if (!["pending", "confirmed"].includes(L.a.status)) throw bad("Цей запис не можна скасувати");
+      if (minutesUntil(L.a.appointment_date, L.a.start_time) < CANCEL_MIN_HOURS * 60) {
+        throw bad(`Скасувати можна не пізніше ніж за ${CANCEL_MIN_HOURS} год до початку. Зв'яжіться з майстром.`);
+      }
+      const { data, error } = await sb.from("appointments").update({ status: "cancelled" })
+        .eq("id", id).in("status", ["pending", "confirmed"]).select().maybeSingle();
+      if (error) throw dbError(error);
+      if (!data) throw bad("Цей запис не можна скасувати");
+      await audit(user.telegram_id, "appointment_cancelled_by_patient", id, {});
+      const stg = L.specialistUser?.telegram_id;
+      if (stg && stg > 0) {
+        await tg("sendMessage", {
+          chat_id: stg, parse_mode: "HTML",
+          text: `⚠️ Пацієнт скасував запис\n${appointmentBody(L)}`,
+        });
+      }
+      return { ok: true };
+    }
+
+    // ----- staff -----
+    case "GET /staff/appointments": {
+      need(user, STAFF);
+      const today = kyivNow().date;
+      const past = q.get("when") === "past";
+      let qb = sb.from("appointments").select("*");
+      if (user.role === "specialist") {
+        const sp = await mySpecialist(user);
+        if (!sp) throw new HttpError(404, "Профіль спеціаліста не знайдено");
+        qb = qb.eq("specialist_id", sp.id);
+      } else if (user.role === "moderator") {
+        qb = qb.in("status", ["pending", "confirmed"]);
+      }
+      const st = q.get("status");
+      if (st && ["pending", "confirmed", "rejected", "cancelled"].includes(st)) qb = qb.eq("status", st);
+      qb = past ? qb.lt("appointment_date", today) : qb.gte("appointment_date", today);
+      const { data, error } = await qb.order("appointment_date", { ascending: !past }).order("start_time", { ascending: !past }).limit(200);
+      if (error) throw dbError(error);
+      const rows = await enrich(data ?? []);
+      return {
+        appointments: rows.map((r) => ({
+          id: r.id, status: r.status, date: r.appointment_date, start_time: hhmm(r.start_time), end_time: hhmm(r.end_time),
+          patient_full_name: r.patient_full_name, patient_phone: r.patient_phone, comment: r.comment,
+          rejection_reason: r.rejection_reason, service_title: r.service_title, specialist_name: r.specialist_name,
+        })),
+      };
+    }
+
+    case "POST /staff/decide": {
+      need(user, STAFF);
+      const decision = body.decision === "confirm" ? "confirm" : body.decision === "reject" ? "reject" : null;
+      if (!decision) throw bad("Некоректна дія");
+      const res = await decideAppointment(user, uuid(body.id), decision, str(body.reason, 300, "Причина"));
+      if (!res.ok) throw new HttpError(409, res.error);
+      return { ok: true };
+    }
+
+    case "GET /staff/services": {
+      need(user, STAFF);
+      const sid = await targetSpecialistId(user, q.get("specialist_id"));
+      const { data, error } = await sb.from("specialist_services").select("service_id,is_active,custom_price,custom_duration_minutes,services(id,title,description,duration_minutes,price,is_active)")
+        .eq("specialist_id",sid).order("created_at");
+      if(error) throw dbError(error);
+      return { services: (data ?? []).map((x:Any)=>({...x.services, is_available:x.is_active,
+        price:x.custom_price ?? x.services.price, duration_minutes:x.custom_duration_minutes ?? x.services.duration_minutes,
+        custom_price:x.custom_price, custom_duration_minutes:x.custom_duration_minutes})) };
+    }
+    case "POST /staff/service": {
+      need(user, STAFF);
+      const sid = await targetSpecialistId(user, body.specialist_id);
+      const title = str(body.title,120,"Назва",true)!;
+      const description = str(body.description,1000,"Опис");
+      const duration = intIn(body.duration_minutes,5,480,"Тривалість");
+      const price = Number(body.price);
+      if(!Number.isFinite(price)||price<0||price>1000000) throw bad("Некоректна ціна");
+      const {data:service,error:se}=await sb.from("services").insert({title,description,duration_minutes:duration,price,is_active:true}).select("id").single();
+      if(se) throw dbError(se);
+      const {error:le}=await sb.from("specialist_services").insert({specialist_id:sid,service_id:service.id,is_active:true});
+      if(le) { await sb.from("services").delete().eq("id",service.id); throw dbError(le); }
+      await audit(user.telegram_id,"specialist_service_created",service.id,{title});
+      return {ok:true,id:service.id};
+    }
+    case "POST /staff/service/update": {
+      need(user, STAFF);
+      const sid=await targetSpecialistId(user,body.specialist_id), serviceId=uuid(body.service_id);
+      const patch:Any={};
+      if(body.is_active!==undefined) patch.is_active=body.is_active===true;
+      if(body.price!==undefined) { const p=Number(body.price); if(!Number.isFinite(p)||p<0||p>1000000) throw bad("Некоректна ціна"); patch.custom_price=p; }
+      if(body.duration_minutes!==undefined) patch.custom_duration_minutes=intIn(body.duration_minutes,5,480,"Тривалість");
+      if(body.title!==undefined || body.description!==undefined) {
+        const sr:Any={};
+        if(body.title!==undefined) sr.title=str(body.title,120,"Назва",true);
+        if(body.description!==undefined) sr.description=str(body.description,1000,"Опис");
+        const {error}=await sb.from("services").update(sr).eq("id",serviceId); if(error) throw dbError(error);
+      }
+      const {data,error}=await sb.from("specialist_services").update(patch).eq("specialist_id",sid).eq("service_id",serviceId).select("service_id").maybeSingle();
+      if(error) throw dbError(error); if(!data) throw new HttpError(404,"Послугу спеціаліста не знайдено");
+      await audit(user.telegram_id,"specialist_service_updated",serviceId,patch);
+      return {ok:true};
+    }
+    case "POST /staff/service/delete": {
+      need(user, STAFF);
+      const sid=await targetSpecialistId(user,body.specialist_id), serviceId=uuid(body.service_id);
+      const {data,error}=await sb.from("specialist_services").delete().eq("specialist_id",sid).eq("service_id",serviceId).select("service_id").maybeSingle();
+      if(error) throw dbError(error); if(!data) throw new HttpError(404,"Послугу спеціаліста не знайдено");
+      await audit(user.telegram_id,"specialist_service_removed",serviceId,{});
+      return {ok:true};
+    }
+
+    case "GET /staff/schedule": {
+      need(user, STAFF);
+      const sid = await targetSpecialistId(user, q.get("specialist_id"));
+      const [w, o, ob] = await Promise.all([
+        sb.from("work_schedule_intervals").select("id,day_of_week,start_time,end_time,is_active").eq("specialist_id", sid).order("day_of_week").order("start_time"),
+        sb.from("schedule_overrides").select("override_date,is_day_off,custom_start,custom_end")
+          .eq("specialist_id", sid).gte("override_date", kyivNow().date).order("override_date"),
+        sb.from("schedule_override_intervals").select("id,override_date,start_time,end_time")
+          .eq("specialist_id", sid).gte("override_date", kyivNow().date).order("override_date").order("start_time"),
+      ]);
+      return { specialist_id: sid, weekly: w.data ?? [], overrides: (o.data ?? []).map((x: Any) => ({
+        ...x, intervals: (ob.data ?? []).filter((b: Any) => b.override_date === x.override_date)
+      })) };
+    }
+
+    case "POST /staff/schedule": {
+      need(user, STAFF);
+      const sid = await targetSpecialistId(user, body.specialist_id);
+      if (!Array.isArray(body.weekly) || body.weekly.length > 7) throw bad("Некоректний графік");
+      const rows: Any[] = [];
+      for (const d of body.weekly) {
+        const day = intIn(d.day_of_week, 0, 6, "день тижня");
+        const intervals = Array.isArray(d.intervals) ? d.intervals : (d.is_working === false ? [] : [{start_time:d.start_time,end_time:d.end_time}]);
+        if (intervals.length > 5) throw bad("Не більше п’яти робочих інтервалів на день");
+        const sorted = intervals.map((x: Any) => ({start_time:timeStr(x.start_time,"початок"),end_time:timeStr(x.end_time,"кінець")}))
+          .sort((a: Any,b: Any)=>a.start_time.localeCompare(b.start_time));
+        for (let i=0;i<sorted.length;i++) {
+          if (sorted[i].end_time <= sorted[i].start_time) throw bad("Кінець інтервалу має бути пізніше початку");
+          if (i && sorted[i].start_time < sorted[i-1].end_time) throw bad("Робочі інтервали не повинні перетинатися");
+          rows.push({specialist_id:sid,day_of_week:day,start_time:sorted[i].start_time,end_time:sorted[i].end_time,is_active:true});
+        }
+      }
+      const { error: delError } = await sb.from("work_schedule_intervals").delete().eq("specialist_id",sid);
+      if (delError) throw dbError(delError);
+      if (rows.length) { const { error } = await sb.from("work_schedule_intervals").insert(rows); if (error) throw dbError(error); }
+      await audit(user.telegram_id, "schedule_updated", sid, { intervals: rows.length });
+      return { ok: true };
+    }
+
+    case "POST /staff/override": {
+      need(user, STAFF);
+      const sid = await targetSpecialistId(user, body.specialist_id);
+      if (!isDate(body.date)) throw bad("Некоректна дата");
+      const dayOff = body.is_day_off !== false;
+      const intervals = Array.isArray(body.intervals) ? body.intervals : [];
+      const row: Any = { specialist_id: sid, override_date: body.date, is_day_off: dayOff, custom_start: null, custom_end: null };
+      if (!dayOff && intervals.length === 1) { row.custom_start = timeStr(intervals[0].start_time,"початок"); row.custom_end = timeStr(intervals[0].end_time,"кінець"); }
+      if (!dayOff && !intervals.length) {
+        row.custom_start = timeStr(body.custom_start,"початок"); row.custom_end = timeStr(body.custom_end,"кінець");
+      }
+      if (row.custom_start && row.custom_end <= row.custom_start) throw bad("Кінець має бути пізніше за початок");
+      const { error } = await sb.from("schedule_overrides").upsert(row, { onConflict: "specialist_id,override_date" });
+      if (error) throw dbError(error);
+      await sb.from("schedule_override_intervals").delete().eq("specialist_id",sid).eq("override_date",body.date);
+      if (!dayOff && intervals.length) {
+        const rows = intervals.map((x: Any)=>({specialist_id:sid,override_date:body.date,start_time:timeStr(x.start_time,"початок"),end_time:timeStr(x.end_time,"кінець")}));
+        rows.sort((a:Any,b:Any)=>a.start_time.localeCompare(b.start_time));
+        for(let i=0;i<rows.length;i++) if(rows[i].end_time<=rows[i].start_time || (i&&rows[i].start_time<rows[i-1].end_time)) throw bad("Перевірте інтервали часу");
+        const {error: ie}=await sb.from("schedule_override_intervals").insert(rows); if(ie) throw dbError(ie);
+      }
+      const { count } = await sb.from("appointments").select("id", { count: "exact", head: true })
+        .eq("specialist_id", sid).eq("appointment_date", body.date).in("status", ["pending", "confirmed"]);
+      await audit(user.telegram_id, "schedule_override_set", sid, { date: body.date, dayOff, intervals: intervals.length });
+      return { ok: true, existing_active_appointments: count ?? 0 };
+    }
+
+    case "POST /staff/override/delete": {
+      need(user, STAFF);
+      const sid = await targetSpecialistId(user, body.specialist_id);
+      if (!isDate(body.date)) throw bad("Некоректна дата");
+      await sb.from("schedule_overrides").delete().eq("specialist_id", sid).eq("override_date", body.date);
+      await sb.from("schedule_override_intervals").delete().eq("specialist_id", sid).eq("override_date", body.date);
+      await audit(user.telegram_id, "schedule_override_deleted", sid, { date: body.date });
+      return { ok: true };
+    }
+
+    case "POST /staff/profile": {
+      need(user, ["specialist"]);
+      const sp = await mySpecialist(user);
+      if (!sp) throw new HttpError(404, "Профіль спеціаліста не знайдено");
+      const patch: Any = {};
+      if (body.display_name !== undefined) patch.display_name = str(body.display_name, 100, "Імʼя", true);
+      if (body.bio !== undefined) patch.bio = str(body.bio, 1000, "Опис");
+      if (body.photo_url !== undefined) patch.photo_url = str(body.photo_url, 500, "Фото");
+      if (body.experience_years !== undefined) patch.experience_years = body.experience_years === "" || body.experience_years === null ? null : intIn(body.experience_years, 0, 80, "Досвід");
+      const { error } = await sb.from("specialists").update(patch).eq("id", sp.id);
+      if (error) throw dbError(error);
+      await audit(user.telegram_id, "profile_updated", sp.id, {});
+      return { ok: true };
+    }
+
+    case "GET /staff/stats": {
+      need(user, STAFF);
+      let qb = sb.from("appointments").select("status,created_at,appointment_date").limit(5000);
+      if (user.role === "specialist") {
+        const sp = await mySpecialist(user);
+        if (!sp) throw new HttpError(404, "Профіль спеціаліста не знайдено");
+        qb = qb.eq("specialist_id", sp.id);
+      }
+      const { data, error } = await qb;
+      if (error) throw dbError(error);
+      const today = kyivNow().date;
+      const by: Record<string, number> = { pending: 0, confirmed: 0, rejected: 0, cancelled: 0 };
+      let overdue = 0;
+      for (const r of data ?? []) {
+        by[r.status] = (by[r.status] ?? 0) + 1;
+        if (r.status === "pending" && (r.appointment_date < today || Date.now() - Date.parse(r.created_at) > 86400000)) overdue++;
+      }
+      return { by_status: by, overdue_pending: overdue, total: (data ?? []).length };
+    }
+
+    // ----- admin -----
+    case "GET /admin/overview": {
+      need(user, ["admin"]);
+      const [sp, sv, ss, us] = await Promise.all([
+        sb.from("specialists").select("*").order("display_name"),
+        sb.from("services").select("*").order("title"),
+        sb.from("specialist_services").select("specialist_id,service_id"),
+        sb.from("users").select("id,telegram_id,username,full_name,phone,role,created_at").order("created_at", { ascending: false }).limit(300),
+      ]);
+      const users = us.data ?? [];
+      const uMap = new Map(users.map((u: Any) => [u.id, u]));
+      const specialists = (sp.data ?? []).map((s: Any) => ({
+        ...s,
+        telegram_id: (uMap.get(s.user_id) as Any)?.telegram_id ?? null,
+        service_ids: (ss.data ?? []).filter((l: Any) => l.specialist_id === s.id).map((l: Any) => l.service_id),
+      }));
+      return { specialists, services: sv.data ?? [], users };
+    }
+
+    case "POST /admin/specialist": {
+      need(user, ["admin"]);
+      const displayName = str(body.display_name, 100, "Імʼя", true)!;
+      const patch: Any = {
+        display_name: displayName,
+        bio: str(body.bio, 1000, "Опис"),
+        experience_years: body.experience_years === undefined || body.experience_years === null || body.experience_years === "" ? null : intIn(body.experience_years, 0, 80, "Досвід"),
+        photo_url: str(body.photo_url, 500, "Фото"),
+        is_active: body.is_active !== false,
+        slot_step_minutes: body.slot_step_minutes ? intIn(body.slot_step_minutes, 5, 240, "Крок слотів") : 30,
+      };
+      let linkUserId: string | undefined;
+      if (body.telegram_id) {
+        const tgid = Number(body.telegram_id);
+        if (!Number.isSafeInteger(tgid) || tgid <= 0) throw bad("Некоректний Telegram ID");
+        const { data: u } = await sb.from("users").select("*").eq("telegram_id", tgid).maybeSingle();
+        if (!u) {
+          const ins = await sb.from("users").insert({ telegram_id: tgid, full_name: displayName, role: "specialist" }).select().single();
+          if (ins.error) throw dbError(ins.error);
+          linkUserId = ins.data.id;
+        } else {
+          if (u.role === "patient") await sb.from("users").update({ role: "specialist" }).eq("id", u.id);
+          linkUserId = u.id;
+        }
+      }
+      let specId: string;
+      if (body.id) {
+        specId = uuid(body.id);
+        const { error } = await sb.from("specialists").update({ ...patch, ...(linkUserId ? { user_id: linkUserId } : {}) }).eq("id", specId);
+        if (error) throw dbError(error);
+      } else {
+        if (!linkUserId) throw bad("Вкажіть Telegram ID спеціаліста");
+        const { data, error } = await sb.from("specialists").insert({ ...patch, user_id: linkUserId }).select("id").single();
+        if (error) throw dbError(error);
+        specId = data.id;
+      }
+      if (Array.isArray(body.service_ids)) {
+        const ids: string[] = body.service_ids.map((x: unknown) => uuid(x));
+        await sb.from("specialist_services").delete().eq("specialist_id", specId);
+        if (ids.length) {
+          const { error } = await sb.from("specialist_services").insert(ids.map((sid) => ({ specialist_id: specId, service_id: sid })));
+          if (error) throw dbError(error);
+        }
+      }
+      await audit(user.telegram_id, body.id ? "specialist_updated" : "specialist_created", specId, { name: displayName });
+      return { ok: true, id: specId };
+    }
+
+    case "POST /admin/service": {
+      need(user, ["admin"]);
+      const price = Number(body.price);
+      if (!Number.isFinite(price) || price < 0 || price > 1000000) throw bad("Некоректна ціна");
+      const row: Any = {
+        title: str(body.title, 120, "Назва", true),
+        description: str(body.description, 1000, "Опис"),
+        duration_minutes: intIn(body.duration_minutes, 5, 480, "Тривалість"),
+        price,
+        is_active: body.is_active !== false,
+      };
+      let id: string;
+      if (body.id) {
+        id = uuid(body.id);
+        const { error } = await sb.from("services").update(row).eq("id", id);
+        if (error) throw dbError(error);
+      } else {
+        const { data, error } = await sb.from("services").insert(row).select("id").single();
+        if (error) throw dbError(error);
+        id = data.id;
+      }
+      await audit(user.telegram_id, body.id ? "service_updated" : "service_created", id, { title: row.title });
+      return { ok: true, id };
+    }
+
+    case "POST /admin/role": {
+      need(user, ["admin"]);
+      const tgid = Number(body.telegram_id);
+      if (!Number.isSafeInteger(tgid) || tgid <= 0) throw bad("Некоректний Telegram ID");
+      if (!["patient", "specialist", "moderator", "admin"].includes(body.role)) throw bad("Некоректна роль");
+      if (ADMIN_ID && tgid === ADMIN_ID && body.role !== "admin") throw bad("Не можна змінити роль головного адміністратора");
+      const { data: u } = await sb.from("users").select("id,role").eq("telegram_id", tgid).maybeSingle();
+      if (!u) {
+        const { error } = await sb.from("users").insert({ telegram_id: tgid, role: body.role });
+        if (error) throw dbError(error);
+      } else {
+        const { error } = await sb.from("users").update({ role: body.role }).eq("id", u.id);
+        if (error) throw dbError(error);
+      }
+      await audit(user.telegram_id, "role_changed", String(tgid), { role: body.role, previous: u?.role ?? null });
+      return { ok: true };
+    }
+
+    case "GET /admin/audit": {
+      need(user, ["admin"]);
+      const limit = Math.min(Number(q.get("limit")) || 100, 300);
+      const { data, error } = await sb.from("audit_logs").select("*").order("created_at", { ascending: false }).limit(limit);
+      if (error) throw dbError(error);
+      return { logs: data ?? [] };
+    }
+  }
+  throw new HttpError(404, "Маршрут не знайдено");
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  try {
+    const url = new URL(req.url);
+    const path = url.pathname.replace(/^\/(?:functions\/v1\/)?api/, "").replace(/\/+$/, "") || "/";
+    const auth = req.headers.get("authorization") ?? "";
+    const raw = req.headers.get("x-telegram-init-data") ?? (auth.toLowerCase().startsWith("tma ") ? auth.slice(4) : "");
+    const initUser = await verifyInitData(raw);
+    const user = await ensureUser(initUser);
+    const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
+    return json(await route(req.method, path, { user, body, q: url.searchParams }));
+  } catch (e) {
+    if (e instanceof HttpError) return json({ error: e.message }, e.status);
+    console.error(e);
+    return json({ error: "Внутрішня помилка сервера" }, 500);
+  }
+});
