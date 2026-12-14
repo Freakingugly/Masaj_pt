@@ -217,7 +217,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
 
     case "GET /catalog": {
       const [sp, sv, ss] = await Promise.all([
-        sb.from("specialists").select("id,display_name,bio,experience_years,photo_url").eq("is_active", true).order("display_name"),
+        sb.from("specialists").select("id,display_name,bio,experience_years,photo_url,credentials").eq("is_active", true).order("display_name"),
         sb.from("services").select("id,title,description,duration_minutes,price").eq("is_active", true).order("title"),
         sb.from("specialist_services").select("specialist_id,service_id,is_active,custom_price,custom_duration_minutes").eq("is_active", true),
       ]);
@@ -528,6 +528,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (body.display_name !== undefined) patch.display_name = str(body.display_name, 100, "Імʼя", true);
       if (body.bio !== undefined) patch.bio = str(body.bio, 1000, "Опис");
       if (body.photo_url !== undefined) patch.photo_url = str(body.photo_url, 500, "Фото");
+      if (body.credentials !== undefined) patch.credentials = Array.isArray(body.credentials) ? body.credentials.map((x: unknown) => str(x, 300, "Документ", true)).filter(Boolean).slice(0, 20) : [];
       if (body.experience_years !== undefined) patch.experience_years = body.experience_years === "" || body.experience_years === null ? null : intIn(body.experience_years, 0, 80, "Досвід");
       const { error } = await sb.from("specialists").update(patch).eq("id", sp.id);
       if (error) throw dbError(error);
@@ -582,6 +583,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         bio: str(body.bio, 1000, "Опис"),
         experience_years: body.experience_years === undefined || body.experience_years === null || body.experience_years === "" ? null : intIn(body.experience_years, 0, 80, "Досвід"),
         photo_url: str(body.photo_url, 500, "Фото"),
+        credentials: Array.isArray(body.credentials) ? body.credentials.map((x: unknown) => str(x, 300, "Документ", true)).filter(Boolean).slice(0, 20) : [],
         is_active: body.is_active !== false,
         slot_step_minutes: body.slot_step_minutes ? intIn(body.slot_step_minutes, 5, 240, "Крок слотів") : 30,
       };
