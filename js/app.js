@@ -341,7 +341,7 @@ function act(a,d,el){
 document.addEventListener('submit',e=>{if(e.target.id==='chat-form'){e.preventDefault();act('chat-send',{},e.target)}});
 document.addEventListener('keydown',e=>{if(e.target.id==='chat-input'&&e.key==='Enter'&&!e.shiftKey){e.preventDefault();act('chat-send',{},e.target)}});
 document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(t&&t.tagName!=='SELECT')act(t.dataset.a,t.dataset,t)});
-document.addEventListener('change',e=>{if(e.target.dataset.a=='tsp'){S.tsp=e.target.value;S.sch=null;S.staffServices=null;loadCab()}else if(e.target.dataset.a==='admin-service-specialist'){S.adminSpecId=e.target.value;S.adminServiceRows=null;loadAdmin()}else if(e.target.dataset.a==='admin-schedule-specialist'){S.adminScheduleId=e.target.value;S.adminSch=null;loadAdmin()}});
+document.addEventListener('change',e=>{if(e.target.dataset.a=='tsp'){S.tsp=e.target.value;S.sch=null;S.staffServices=null;S.staffCalendar=null;S.staffCalDate=null;S.staffCalOff=0;loadCab()}else if(e.target.dataset.a==='admin-service-specialist'){S.adminSpecId=e.target.value;S.adminServiceRows=null;loadAdmin()}else if(e.target.dataset.a==='admin-schedule-specialist'){S.adminScheduleId=e.target.value;S.adminSch=null;loadAdmin()}});
 document.addEventListener('input',e=>{const t=e.target;if(t.dataset.sched){const d=+t.dataset.day,i=+t.dataset.index;if(!S.scheduleDraft[d])return;S.scheduleDraft[d][i][t.dataset.sched==='start'?'start_time':'end_time']=t.value}if(t.dataset.adminSched){const d=+t.dataset.day,i=+t.dataset.index;if(!S.adminScheduleDraft?.[d]?.[i])return;S.adminScheduleDraft[d][i][t.dataset.adminSched==='start'?'start_time':'end_time']=t.value}});
 document.addEventListener('input',e=>{
   if(e.target.id==='chat-input')S.chatDraft=e.target.value;
