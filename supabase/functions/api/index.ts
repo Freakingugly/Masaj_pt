@@ -487,7 +487,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const specialistAccess = user.role === "specialist" && L.specialist?.user_id === user.id;
       if (!patientAccess && !specialistAccess) throw new HttpError(403, "Немає доступу до цього запису");
       if (!["pending", "confirmed"].includes(L.a.status)) throw bad("Цей запис уже не можна переносити");
-      if (minutesUntil(L.a.appointment_date, L.a.start_time) < CANCEL_MIN_HOURS * 60) throw bad("Запит можна надіслати не пізніше ніж за 2 години до початку");
+      if (patientAccess && minutesUntil(L.a.appointment_date, L.a.start_time) < CANCEL_MIN_HOURS * 60) throw bad("Пацієнт може запропонувати перенесення не пізніше ніж за 2 години до початку");
       const { data: specialist, error: specialistError } = await sb.from("specialists").select("id,slot_step_minutes").eq("id", L.a.specialist_id).eq("is_active", true).maybeSingle();
       if (specialistError) throw dbError(specialistError);
       if (!specialist) throw bad("Спеціаліст тимчасово не приймає записи");
@@ -513,7 +513,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const specialistAccess = user.role === "specialist" && L.specialist?.user_id === user.id;
       if (!patientAccess && !specialistAccess) throw new HttpError(403, "Немає доступу до цього запису");
       if (!["pending", "confirmed"].includes(L.a.status)) throw bad("Цей запис уже не можна переносити");
-      if (minutesUntil(L.a.appointment_date, L.a.start_time) < CANCEL_MIN_HOURS * 60) throw bad("Запит можна надіслати не пізніше ніж за 2 години до початку");
+      if (patientAccess && minutesUntil(L.a.appointment_date, L.a.start_time) < CANCEL_MIN_HOURS * 60) throw bad("Пацієнт може запропонувати перенесення не пізніше ніж за 2 години до початку");
       if (L.a.reschedule_status === "pending") throw new HttpError(409, "За цим записом уже очікує відповідь на запит про перенесення");
       if (date === L.a.appointment_date && start === hhmm(L.a.start_time)) throw bad("Оберіть інший час");
       const { data: specialist, error: specialistError } = await sb.from("specialists").select("id,slot_step_minutes").eq("id", L.a.specialist_id).eq("is_active", true).maybeSingle();
@@ -576,7 +576,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (!patientAccess && !specialistAccess) throw new HttpError(403, "Немає доступу до цього запиту");
       if (row.reschedule_status !== "pending" || row.reschedule_recipient_user_id !== user.id) throw new HttpError(409, "Цей запит уже оброблено або він адресований іншому користувачу");
       if (!["pending", "confirmed"].includes(row.status)) throw bad("Запис уже не можна переносити");
-      if (minutesUntil(row.appointment_date, row.start_time) < CANCEL_MIN_HOURS * 60) throw bad("Час для погодження перенесення минув");
+      
       if (row.appointment_date !== row.reschedule_original_date || hhmm(row.start_time) !== hhmm(row.reschedule_original_start_time)) throw new HttpError(409, "Початковий запис уже змінився");
       if (decision === "reject") {
         const { data: rejected, error } = await sb.from("appointments").update({
@@ -669,7 +669,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
           patient_full_name: r.patient_full_name, patient_phone: r.patient_phone, comment: r.comment,
           rejection_reason: r.rejection_reason, service_title: r.service_title, specialist_name: r.specialist_name,
           chat_closed_at: r.chat_closed_at ?? null, has_review: reviewed.has(r.id), chat_unread: unread.get(r.id) ?? 0,
-          can_request_reschedule: user.role === "specialist" && ["pending", "confirmed"].includes(r.status) && minutesUntil(r.appointment_date, r.start_time) >= CANCEL_MIN_HOURS * 60 && r.reschedule_status !== "pending",
+          can_request_reschedule: user.role === "specialist" && ["pending", "confirmed"].includes(r.status) && r.reschedule_status !== "pending",
           reschedule_request: ["pending", "confirmed"].includes(r.status) && r.reschedule_status ? {
             status: r.reschedule_status, requested_by: r.reschedule_requested_by,
             proposed_date: r.reschedule_proposed_date,
