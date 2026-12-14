@@ -240,21 +240,22 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         sb.from("specialists").select("id,display_name,bio,experience_years,photo_url,credentials,credentials_media").eq("is_active", true).order("display_name"),
         sb.from("services").select("id,title,description,duration_minutes,price").eq("is_active", true).order("title"),
         sb.from("specialist_services").select("specialist_id,service_id,is_active,custom_price,custom_duration_minutes").eq("is_active", true),
-        sb.from("specialist_reviews").select("specialist_id,rating").eq("is_published", true),
+        sb.from("specialist_reviews").select("specialist_id,rating,comment,created_at").eq("is_published", true).order("created_at",{ascending:false}),
       ]);
       const linkedIds = new Set((ss.data ?? []).map((l: Any) => l.service_id));
       const visibleServices = (sv.data ?? []).filter((s: Any) => linkedIds.has(s.id));
       const activeServices = new Map(visibleServices.map((s: Any) => [s.id, s]));
-      const ratingMap = new Map<string, {sum:number,count:number}>();
+      const ratingMap = new Map<string, {sum:number,count:number,latest:Any[]}>();
       for (const review of reviewRows.data ?? []) {
-        const row = ratingMap.get(review.specialist_id) ?? {sum:0,count:0};
+        const row = ratingMap.get(review.specialist_id) ?? {sum:0,count:0,latest:[]};
         row.sum += Number(review.rating); row.count++;
+        if (row.latest.length < 2 && review.comment) row.latest.push({rating:review.rating,comment:review.comment,created_at:review.created_at});
         ratingMap.set(review.specialist_id,row);
       }
       const specialists = (sp.data ?? []).map((s: Any) => {
         const links = (ss.data ?? []).filter((l: Any) => l.specialist_id === s.id && activeServices.has(l.service_id));
         const rating = ratingMap.get(s.id) ?? {sum:0,count:0};
-        return { ...s, rating_average: rating.count ? Math.round(rating.sum / rating.count * 10) / 10 : null, rating_count: rating.count,
+        return { ...s, rating_average: rating.count ? Math.round(rating.sum / rating.count * 10) / 10 : null, rating_count: rating.count, review_preview: rating.latest,
           credentials_media: (Array.isArray(s.credentials_media) ? s.credentials_media : []).map((x: Any) => ({ ...x, url: sb.storage.from("specialist-assets").getPublicUrl(x.path).data.publicUrl })),
           service_ids: links.map((l: Any) => l.service_id),
           service_options: links.map((l: Any) => {
