@@ -362,18 +362,44 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         : { data: [], error: null };
       if (senderError) throw dbError(senderError);
       const names = new Map((senders ?? []).map((u: Any) => [u.id, u.full_name || (u.role === "specialist" ? "Спеціаліст" : "Пацієнт")]));
+      const { data: review } = await sb.from("specialist_reviews").select("id")
+        .eq("appointment_id", appointmentId).maybeSingle();
       return {
         appointment: { id: L.a.id, status: L.a.status, date: L.a.appointment_date, start_time: hhmm(L.a.start_time),
           service_title: L.service?.title ?? L.a.service_title_snapshot, specialist_name: L.specialist?.display_name,
           patient_name: L.a.patient_full_name, is_patient: L.a.patient_user_id === user.id,
-          is_specialist: L.specialist?.user_id === user.id },
+          is_specialist: L.specialist?.user_id === user.id,
+          chat_closed_at: L.a.chat_closed_at ?? null, chat_delete_at: L.a.chat_delete_at ?? null,
+          has_review: !!review },
         messages: (data ?? []).map((m: Any) => ({ ...m, sender_name: names.get(m.sender_user_id) ?? "Користувач", mine: m.sender_user_id === user.id })),
       };
+    }
+
+    case "POST /chat/close": {
+      if (user.role !== "specialist") throw new HttpError(403, "Закрити чат може лише спеціаліст");
+      const appointmentId = uuid(body.appointment_id);
+      const L = await chatAppointment(user, appointmentId);
+      if (L.a.status !== "completed") throw bad("Закрити чат можна лише після завершення запису");
+      const { data: review, error: reviewError } = await sb.from("specialist_reviews")
+        .select("id").eq("appointment_id", appointmentId).maybeSingle();
+      if (reviewError) throw dbError(reviewError);
+      if (!review) throw bad("Спочатку дочекайтеся відгуку пацієнта");
+      if (L.a.chat_closed_at) throw bad("Цей чат уже закрито");
+      const closedAt = new Date();
+      const deleteAt = new Date(closedAt.getTime() + 3 * 86400000);
+      const { data, error } = await sb.from("appointments").update({
+        chat_closed_at: closedAt.toISOString(), chat_delete_at: deleteAt.toISOString(), chat_closed_by: user.id,
+      }).eq("id", appointmentId).is("chat_closed_at", null).select("chat_closed_at,chat_delete_at").maybeSingle();
+      if (error) throw dbError(error);
+      if (!data) throw bad("Цей чат уже закрито");
+      await audit(user.telegram_id, "appointment_chat_closed", appointmentId, { delete_at: data.chat_delete_at });
+      return { ok: true, ...data };
     }
 
     case "POST /chat/send": {
       const appointmentId = uuid(body.appointment_id);
       const L = await chatAppointment(user, appointmentId);
+      if (L.a.chat_closed_at) throw new HttpError(403, "Чат закритий. Надсилання повідомлень недоступне.");
       const isAppointmentParticipant = L.a.patient_user_id === user.id || L.specialist?.user_id === user.id;
       if ((user.role === "admin" || user.role === "moderator") && !isAppointmentParticipant) {
         throw new HttpError(403, "Адміністратор може писати лише в чатах записів, учасником яких він є");
