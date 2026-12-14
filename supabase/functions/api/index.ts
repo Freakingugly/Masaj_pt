@@ -466,47 +466,157 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
           review: reviewMap.get(r.id) ?? null,
           can_review: r.status === "completed" && !reviewMap.has(r.id),
           can_cancel: ["pending", "confirmed"].includes(r.status) && minutesUntil(r.appointment_date, r.start_time) >= CANCEL_MIN_HOURS * 60,
-          can_reschedule: ["pending", "confirmed"].includes(r.status) && minutesUntil(r.appointment_date, r.start_time) >= CANCEL_MIN_HOURS * 60,
+          can_request_reschedule: ["pending", "confirmed"].includes(r.status) && minutesUntil(r.appointment_date, r.start_time) >= CANCEL_MIN_HOURS * 60 && r.reschedule_status !== "pending",
+          reschedule_request: r.reschedule_status ? {
+            status: r.reschedule_status, requested_by: r.reschedule_requested_by,
+            proposed_date: r.reschedule_proposed_date,
+            proposed_start_time: r.reschedule_proposed_start_time ? hhmm(r.reschedule_proposed_start_time) : null,
+            is_recipient: r.reschedule_recipient_user_id === user.id,
+          } : null,
         })),
       };
     }
 
-    case "POST /appointments/reschedule": {
-      const id = uuid(body.id);
+    case "GET /appointments/reschedule-slots": {
+      const id = uuid(q.get("appointment_id"));
+      const date = q.get("date");
+      if (!isDate(date)) throw bad("Некоректна дата");
       const L = await loadAppointment(id);
       if (!L) throw new HttpError(404, "Запис не знайдено");
       const patientAccess = user.role === "patient" && L.a.patient_user_id === user.id;
       const specialistAccess = user.role === "specialist" && L.specialist?.user_id === user.id;
-      const managerAccess = ["admin", "moderator"].includes(user.role);
-      if (!patientAccess && !specialistAccess && !managerAccess) throw new HttpError(403, "Немає доступу до цього запису");
-      if (!["pending", "confirmed"].includes(L.a.status)) throw bad("Цей запис уже не можна перенести");
-      if (minutesUntil(L.a.appointment_date, L.a.start_time) < CANCEL_MIN_HOURS * 60) throw bad("Перенести запис можна не пізніше ніж за 2 години до початку");
-      const date = body.date;
-      if (!isDate(date)) throw bad("Некоректна дата");
-      const start = timeStr(body.start_time, "початок");
-      const duration = Number(L.a.service_duration_snapshot ?? L.service?.duration_minutes);
-      if (!Number.isInteger(duration) || duration < 5 || duration > 480) throw bad("Не вдалося визначити тривалість послуги");
+      if (!patientAccess && !specialistAccess) throw new HttpError(403, "Немає доступу до цього запису");
+      if (!["pending", "confirmed"].includes(L.a.status)) throw bad("Цей запис уже не можна переносити");
+      if (minutesUntil(L.a.appointment_date, L.a.start_time) < CANCEL_MIN_HOURS * 60) throw bad("Запит можна надіслати не пізніше ніж за 2 години до початку");
       const { data: specialist, error: specialistError } = await sb.from("specialists").select("id,slot_step_minutes").eq("id", L.a.specialist_id).eq("is_active", true).maybeSingle();
       if (specialistError) throw dbError(specialistError);
       if (!specialist) throw bad("Спеціаліст тимчасово не приймає записи");
+      const duration = Number(L.a.service_duration_snapshot ?? L.service?.duration_minutes);
+      if (!Number.isInteger(duration) || duration < 5 || duration > 480) throw bad("Не вдалося визначити тривалість послуги");
+      const availability = await loadAvailability(specialist.id, date, date);
+      availability.apps = availability.apps.filter((a: Any) => a.id !== id);
+      return { date, slots: slotsFor(date, availability, specialist.slot_step_minutes || 30, duration) };
+    }
+
+    case "POST /appointments/reschedule": {
+      throw new HttpError(410, "Одностороннє перенесення вимкнено. Надішліть запит і дочекайтеся згоди іншої сторони.");
+    }
+
+    case "POST /appointments/reschedule-request": {
+      const id = uuid(body.id);
+      const date = body.date;
+      if (!isDate(date)) throw bad("Некоректна дата");
+      const start = timeStr(body.start_time, "початок");
+      const L = await loadAppointment(id);
+      if (!L) throw new HttpError(404, "Запис не знайдено");
+      const patientAccess = user.role === "patient" && L.a.patient_user_id === user.id;
+      const specialistAccess = user.role === "specialist" && L.specialist?.user_id === user.id;
+      if (!patientAccess && !specialistAccess) throw new HttpError(403, "Немає доступу до цього запису");
+      if (!["pending", "confirmed"].includes(L.a.status)) throw bad("Цей запис уже не можна переносити");
+      if (minutesUntil(L.a.appointment_date, L.a.start_time) < CANCEL_MIN_HOURS * 60) throw bad("Запит можна надіслати не пізніше ніж за 2 години до початку");
+      if (L.a.reschedule_status === "pending") throw new HttpError(409, "За цим записом уже очікує відповідь на запит про перенесення");
+      if (date === L.a.appointment_date && start === hhmm(L.a.start_time)) throw bad("Оберіть інший час");
+      const { data: specialist, error: specialistError } = await sb.from("specialists").select("id,slot_step_minutes").eq("id", L.a.specialist_id).eq("is_active", true).maybeSingle();
+      if (specialistError) throw dbError(specialistError);
+      if (!specialist) throw bad("Спеціаліст тимчасово не приймає записи");
+      const duration = Number(L.a.service_duration_snapshot ?? L.service?.duration_minutes);
+      if (!Number.isInteger(duration) || duration < 5 || duration > 480) throw bad("Не вдалося визначити тривалість послуги");
       const availability = await loadAvailability(specialist.id, date, date);
       availability.apps = availability.apps.filter((a: Any) => a.id !== id);
       const free = slotsFor(date, availability, specialist.slot_step_minutes || 30, duration);
-      if (!free.includes(start)) throw new HttpError(409, "Обраний час уже недоступний. Оновіть календар і виберіть інший");
+      if (!free.includes(start)) throw new HttpError(409, "Цей час уже недоступний. Оновіть список вільного часу");
       const end = toTime(toMin(start) + duration);
-      let updateQuery = sb.from("appointments").update({ appointment_date: date, start_time: start, end_time: end }).eq("id", id).in("status", ["pending", "confirmed"]);
-      if (patientAccess) updateQuery = updateQuery.eq("patient_user_id", user.id);
-      if (specialistAccess) updateQuery = updateQuery.eq("specialist_id", L.a.specialist_id);
-      const { data: updated, error } = await updateQuery.select("id").maybeSingle();
-      if (error) { if (error.code === "23P01") throw new HttpError(409, "Цей час щойно зайняв інший клієнт"); throw dbError(error); }
-      if (!updated) throw new HttpError(409, "Запис уже змінився. Оновіть сторінку");
-      const actor = patientAccess ? "patient" : specialistAccess ? "specialist" : "admin";
-      await audit(user.telegram_id, "appointment_rescheduled_by_" + actor, id, { from_date: L.a.appointment_date, from_time: hhmm(L.a.start_time), to_date: date, to_time: start });
-      if (L.specialistUser?.telegram_id > 0 && !specialistAccess) await tg("sendMessage", { chat_id: L.specialistUser.telegram_id, text: "🔄 Запис перенесено на " + fmtDate(date) + " о " + start + "." });
-      if (L.patient?.telegram_id > 0) await tg("sendMessage", { chat_id: L.patient.telegram_id, text: "✅ Ваш запис перенесено на " + fmtDate(date) + " о " + start + "." });
-      if (specialistAccess && L.specialistUser?.telegram_id > 0) await tg("sendMessage", { chat_id: L.specialistUser.telegram_id, text: "🔄 Ви перенесли запис на " + fmtDate(date) + " о " + start + "." });
-      return { ok: true };
+      const requestedBy = patientAccess ? "patient" : "specialist";
+      const recipientId = patientAccess ? L.specialist?.user_id : L.a.patient_user_id;
+      const patch = {
+        reschedule_status: "pending",
+        reschedule_requested_by: requestedBy,
+        reschedule_requested_by_user_id: user.id,
+        reschedule_recipient_user_id: recipientId,
+        reschedule_original_date: L.a.appointment_date,
+        reschedule_original_start_time: L.a.start_time,
+        reschedule_proposed_date: date,
+        reschedule_proposed_start_time: start,
+        reschedule_proposed_end_time: end,
+        reschedule_requested_at: new Date().toISOString(),
+        reschedule_responded_at: null,
+      };
+      let update = sb.from("appointments").update(patch)
+        .eq("id", id).eq("appointment_date", L.a.appointment_date)
+        .eq("start_time", L.a.start_time).in("status", ["pending", "confirmed"])
+        .or("reschedule_status.is.null,reschedule_status.neq.pending");
+      const { data: saved, error } = await update.select("id").maybeSingle();
+      if (error) throw dbError(error);
+      if (!saved) throw new HttpError(409, "Запис уже має активний запит або змінився. Оновіть сторінку");
+      const actor = requestedBy;
+      await audit(user.telegram_id, "appointment_reschedule_requested_by_" + actor, id, {
+        from_date: L.a.appointment_date, from_time: hhmm(L.a.start_time), to_date: date, to_time: start,
+      });
+      const targetTelegram = patientAccess ? L.specialistUser?.telegram_id : L.patient?.telegram_id;
+      if (targetTelegram > 0) await tg("sendMessage", {
+        chat_id: targetTelegram,
+        text: patientAccess
+          ? "🔔 Пацієнт надіслав запит на перенесення запису на " + fmtDate(date) + " о " + start + ". Відкрийте кабінет, щоб погодити або відхилити."
+          : "🔔 Спеціаліст пропонує перенести ваш запис на " + fmtDate(date) + " о " + start + ". Відкрийте «Мої записи», щоб погодити або відхилити.",
+      });
+      return { ok: true, status: "pending" };
     }
+
+    case "POST /appointments/reschedule-request/respond": {
+      const id = uuid(body.id);
+      const decision = body.decision === "accept" ? "accept" : body.decision === "reject" ? "reject" : null;
+      if (!decision) throw bad("Некоректна відповідь");
+      const { data: row, error: rowError } = await sb.from("appointments").select("*").eq("id", id).maybeSingle();
+      if (rowError) throw dbError(rowError);
+      if (!row) throw new HttpError(404, "Запис не знайдено");
+      const L = await loadAppointment(id);
+      if (!L) throw new HttpError(404, "Запис не знайдено");
+      const patientAccess = user.role === "patient" && row.patient_user_id === user.id;
+      const specialistAccess = user.role === "specialist" && L.specialist?.user_id === user.id;
+      if (!patientAccess && !specialistAccess) throw new HttpError(403, "Немає доступу до цього запиту");
+      if (row.reschedule_status !== "pending" || row.reschedule_recipient_user_id !== user.id) throw new HttpError(409, "Цей запит уже оброблено або він адресований іншому користувачу");
+      if (!["pending", "confirmed"].includes(row.status)) throw bad("Запис уже не можна переносити");
+      if (minutesUntil(row.appointment_date, row.start_time) < CANCEL_MIN_HOURS * 60) throw bad("Час для погодження перенесення минув");
+      if (row.appointment_date !== row.reschedule_original_date || hhmm(row.start_time) !== hhmm(row.reschedule_original_start_time)) throw new HttpError(409, "Початковий запис уже змінився");
+      if (decision === "reject") {
+        const { data: rejected, error } = await sb.from("appointments").update({
+          reschedule_status: "rejected", reschedule_responded_at: new Date().toISOString(),
+        }).eq("id", id).eq("reschedule_status", "pending").eq("reschedule_recipient_user_id", user.id).select("id").maybeSingle();
+        if (error) throw dbError(error);
+        if (!rejected) throw new HttpError(409, "Запит уже оброблено");
+        await audit(user.telegram_id, "appointment_reschedule_rejected", id, { proposed_date: row.reschedule_proposed_date, proposed_time: hhmm(row.reschedule_proposed_start_time) });
+        const target = row.reschedule_requested_by_user_id === row.patient_user_id ? L.patient?.telegram_id : L.specialistUser?.telegram_id;
+        if (target > 0) await tg("sendMessage", { chat_id: target, text: "❌ Вашу пропозицію щодо перенесення запису відхилено. Поточний час запису не змінився." });
+        return { ok: true, status: "rejected" };
+      }
+      const date = row.reschedule_proposed_date;
+      const start = hhmm(row.reschedule_proposed_start_time);
+      const { data: specialist, error: specialistError } = await sb.from("specialists").select("id,slot_step_minutes").eq("id", row.specialist_id).eq("is_active", true).maybeSingle();
+      if (specialistError) throw dbError(specialistError);
+      if (!specialist) throw bad("Спеціаліст тимчасово не приймає записи");
+      const duration = Number(row.service_duration_snapshot ?? L.service?.duration_minutes);
+      if (!Number.isInteger(duration) || duration < 5 || duration > 480) throw bad("Не вдалося визначити тривалість послуги");
+      const availability = await loadAvailability(specialist.id, date, date);
+      availability.apps = availability.apps.filter((a: Any) => a.id !== id);
+      const free = slotsFor(date, availability, specialist.slot_step_minutes || 30, duration);
+      if (!free.includes(start)) throw new HttpError(409, "Запропонований час уже недоступний. Попросіть надіслати нову пропозицію");
+      const { data: accepted, error: acceptError } = await sb.rpc("accept_appointment_reschedule_request", {
+        p_appointment_id: id, p_actor_user_id: user.id,
+      });
+      if (acceptError) {
+        if (acceptError.code === "23P01") throw new HttpError(409, "Цей час щойно зайняв інший клієнт");
+        throw dbError(acceptError);
+      }
+      await audit(user.telegram_id, "appointment_reschedule_accepted", id, {
+        from_date: row.appointment_date, from_time: hhmm(row.start_time), to_date: date, to_time: start,
+      });
+      const patientTg = L.patient?.telegram_id;
+      const specialistTg = L.specialistUser?.telegram_id;
+      if (patientTg > 0) await tg("sendMessage", { chat_id: patientTg, text: "✅ Перенесення запису погоджено. Новий час: " + fmtDate(date) + " о " + start + "." });
+      if (specialistTg > 0 && specialistTg !== patientTg) await tg("sendMessage", { chat_id: specialistTg, text: "✅ Перенесення запису погоджено. Новий час: " + fmtDate(date) + " о " + start + "." });
+      return { ok: true, status: "accepted", appointment: accepted };
+    }
+
     case "POST /appointments/cancel": {
       const id = uuid(body.id);
       const L = await loadAppointment(id);
@@ -559,7 +669,13 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
           patient_full_name: r.patient_full_name, patient_phone: r.patient_phone, comment: r.comment,
           rejection_reason: r.rejection_reason, service_title: r.service_title, specialist_name: r.specialist_name,
           chat_closed_at: r.chat_closed_at ?? null, has_review: reviewed.has(r.id), chat_unread: unread.get(r.id) ?? 0,
-          can_reschedule: ["pending", "confirmed"].includes(r.status) && minutesUntil(r.appointment_date, r.start_time) >= CANCEL_MIN_HOURS * 60,
+          can_request_reschedule: ["pending", "confirmed"].includes(r.status) && minutesUntil(r.appointment_date, r.start_time) >= CANCEL_MIN_HOURS * 60 && r.reschedule_status !== "pending",
+          reschedule_request: r.reschedule_status ? {
+            status: r.reschedule_status, requested_by: r.reschedule_requested_by,
+            proposed_date: r.reschedule_proposed_date,
+            proposed_start_time: r.reschedule_proposed_start_time ? hhmm(r.reschedule_proposed_start_time) : null,
+            is_recipient: r.reschedule_recipient_user_id === user.id,
+          } : null,
         })),
       };
     }
