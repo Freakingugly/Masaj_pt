@@ -6,7 +6,7 @@ const hap=t=>tg&&tg.HapticFeedback&&tg.HapticFeedback.selectionChanged();
 const fd=d=>d.split('-').reverse().join('.');
 const money=p=>Math.round(p)+' грн';
 const ST={pending:'Очікує підтвердження',confirmed:'Підтверджено',completed:'Завершено',no_show:'Не з’явився',rejected:'Відхилено',cancelled:'Скасовано'};
-const S={tab:'book',step:1,mode:'spec',spec:null,svc:null,off:0,days:[],date:null,slots:[],slot:null,f:{name:'',phone:'+380',comment:''},ct:'req',profile:null,publicReviews:[],reviewPage:1,reviewPages:1,reviewTotal:0,supportTickets:[],adminSupport:[],supportFilter:'all',minePage:10,mineFilter:'all',mineHideHistory:false};
+const S={tab:'book',step:1,mode:'spec',spec:null,svc:null,off:0,days:[],date:null,slots:[],slot:null,f:{name:'',phone:'+380',comment:''},ct:'req',profile:null,publicReviews:[],reviewPage:1,reviewPages:1,reviewTotal:0,supportTickets:[],adminSupport:[],supportFilter:'all',minePage:10,mineFilter:'planned',mineHideHistory:false};
 
 async function api(path,body){
   const r=await fetch(API+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json','X-Telegram-Init-Data':tg?tg.initData:''},body:body?JSON.stringify(body):undefined});
