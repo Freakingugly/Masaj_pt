@@ -294,3 +294,20 @@ nav button.on{background:linear-gradient(145deg,#e8eef5,#b7c4d2);color:#172334}
 .privacy-toggle{display:flex;align-items:center;gap:10px;padding:12px 0;font-weight:650}
 .earnings-peer{justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--line)}
 .earnings-peer strong{color:var(--ac)}
+
+
+/* Specialist self-service public profile */
+.specialist-profile-editor{gap:12px}
+.profile-photo-editor{display:flex;align-items:center;gap:16px;padding:14px;border:1px solid var(--line);border-radius:16px}
+.profile-photo-editor>img,.profile-photo-placeholder{width:104px;height:124px;object-fit:cover;border-radius:14px;background:rgba(160,180,205,.1);display:grid;place-items:center;flex:none}
+.profile-photo-placeholder{font-size:32px;color:var(--ac)}
+.profile-photo-editor>div{display:flex;flex-direction:column;gap:7px}
+.profile-photo-editor small{color:var(--muted);font-size:12px}
+.profile-upload-label{display:inline-flex;align-items:center;justify-content:center;width:max-content;max-width:100%;cursor:pointer;text-align:center}
+.profile-document-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);min-width:0}
+.profile-document-row img,.profile-doc-icon{width:54px;height:64px;object-fit:cover;border-radius:9px;display:grid;place-items:center;background:rgba(160,180,205,.1);flex:none}
+.profile-document-row a{flex:1;min-width:0;overflow-wrap:anywhere;color:var(--ac);text-decoration:none}
+.profile-document-row .chip{flex:none}
+.credential-media-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.credential-media{display:inline-flex;align-items:center;gap:6px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;color:var(--ac);font-size:12px;text-decoration:none}
+@media(max-width:420px){.profile-photo-editor>img,.profile-photo-placeholder{width:84px;height:104px}.profile-document-row{gap:8px}.profile-document-row .chip{padding:7px}}
