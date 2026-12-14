@@ -78,3 +78,36 @@ assert.ok(apiSource.includes('case "GET /staff/profile"') && apiSource.includes(
 assert.ok(apiSource.includes('case "POST /staff/profile/media-delete"') && apiSource.includes("credentials_media"), "Specialists can manage certificate and diploma files");
 assert.ok(js.includes("profile-photo-file") && js.includes("profile-certificate-files") && js.includes("profile-save"), "Specialist cabinet includes profile editor and uploads");
 assert.ok(css.includes(".specialist-profile-editor") && css.includes(".profile-document-row"), "Specialist profile editor and document list are styled");
+
+
+const patientApi = apiSource;
+for (const route of [
+  'case "POST /appointments"',
+  'case "POST /appointments/reschedule"',
+  'case "POST /appointments/cancel"',
+  'case "GET /appointments/mine"',
+  'case "POST /chat/send"',
+  'case "POST /reviews"',
+]) {
+  assert.ok(patientApi.includes(route), `Patient flow route is present: ${route}`);
+}
+assert.ok(patientApi.includes('can_reschedule:'), "Reschedule eligibility is calculated server-side");
+assert.ok(patientApi.includes('appointment_rescheduled_by_patient'), "Rescheduling is audited");
+assert.ok(apiSource.includes('case "POST /staff/decide"'), "Specialist request decision endpoint is present");
+assert.ok(apiSource.includes('case "GET /staff/appointments"'), "Specialist appointment inbox endpoint is present");
+assert.ok(apiSource.includes('case "POST /staff/schedule"'), "Specialist schedule update endpoint is present");
+assert.ok(apiSource.includes('case "POST /staff/profile/upload/sign"'), "Specialist direct upload signing endpoint is present");
+assert.ok(apiSource.includes('case "POST /staff/profile/upload/complete"'), "Specialist direct upload finalization endpoint is present");
+assert.ok(js.includes("window.tus.Upload") && js.includes("upload/resumable"), "Profile media uses resumable direct Storage uploads");
+assert.ok(!js.includes("file_base64:base64"), "Profile media no longer sends Base64 through the API");
+for (const route of [
+  'case "GET /admin/overview"',
+  'case "GET /admin/analytics"',
+  'case "GET /admin/audit"',
+  'case "POST /admin/role"',
+  'case "POST /admin/specialist"',
+]) {
+  assert.ok(apiSource.includes(route), `Admin flow route is present: ${route}`);
+}
+assert.ok(apiSource.includes('need(user, ["admin"])'), "Sensitive admin routes are role-gated");
+console.log("Patient, specialist, admin, rescheduling, and resumable-upload regression checks passed.");
