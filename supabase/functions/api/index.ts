@@ -490,12 +490,15 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (error) throw dbError(error);
       const rows = await enrich(data ?? []);
       const unread = await unreadChatCounts(rows.map((r) => r.id), user.id);
+      const reviewIds = rows.length ? await sb.from("specialist_reviews").select("appointment_id").in("appointment_id", rows.map((r) => r.id)) : {data:[],error:null};
+      if (reviewIds.error) throw dbError(reviewIds.error);
+      const reviewed = new Set((reviewIds.data ?? []).map((r: Any) => r.appointment_id));
       return {
         appointments: rows.map((r) => ({
           id: r.id, status: r.status, date: r.appointment_date, start_time: hhmm(r.start_time), end_time: hhmm(r.end_time),
           patient_full_name: r.patient_full_name, patient_phone: r.patient_phone, comment: r.comment,
           rejection_reason: r.rejection_reason, service_title: r.service_title, specialist_name: r.specialist_name,
-          chat_closed_at: r.chat_closed_at ?? null, chat_unread: unread.get(r.id) ?? 0,
+          chat_closed_at: r.chat_closed_at ?? null, has_review: reviewed.has(r.id), chat_unread: unread.get(r.id) ?? 0,
         })),
       };
     }
