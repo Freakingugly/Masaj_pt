@@ -436,6 +436,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       return {
         appointments: rows.map((r) => ({
           id: r.id, status: r.status, rejection_reason: r.rejection_reason,
+          chat_closed_at: r.chat_closed_at ?? null,
           date: r.appointment_date, start_time: hhmm(r.start_time), end_time: hhmm(r.end_time),
           service_title: r.service_title, price: r.service_price, specialist_name: r.specialist_name,
           comment: r.comment, chat_unread: unread.get(r.id) ?? 0,
@@ -494,7 +495,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
           id: r.id, status: r.status, date: r.appointment_date, start_time: hhmm(r.start_time), end_time: hhmm(r.end_time),
           patient_full_name: r.patient_full_name, patient_phone: r.patient_phone, comment: r.comment,
           rejection_reason: r.rejection_reason, service_title: r.service_title, specialist_name: r.specialist_name,
-          chat_unread: unread.get(r.id) ?? 0,
+          chat_closed_at: r.chat_closed_at ?? null, chat_unread: unread.get(r.id) ?? 0,
         })),
       };
     }
