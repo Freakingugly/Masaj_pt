@@ -1192,11 +1192,42 @@ async function autoCompleteExpiredAppointments() {
   if (todayError) throw dbError(todayError);
 }
 
+async function runScheduledReminders() {
+  const now = kyivNow();
+  const { data: rows, error } = await sb.from("appointments").select("id,appointment_date,start_time,reminder_24h_sent_at,reminder_2h_sent_at").eq("status", "confirmed").gte("appointment_date", now.date).lte("appointment_date", addDays(now.date, 2)).limit(500);
+  if (error) throw dbError(error);
+  let sent = 0;
+  for (const row of rows ?? []) {
+    const mins = minutesUntil(row.appointment_date, row.start_time);
+    const field = mins >= 1435 && mins <= 1445 && !row.reminder_24h_sent_at ? "reminder_24h_sent_at" : mins >= 115 && mins <= 125 && !row.reminder_2h_sent_at ? "reminder_2h_sent_at" : null;
+    if (!field) continue;
+    const L = await loadAppointment(row.id);
+    if (!L?.patient?.telegram_id) continue;
+    const lead = field === "reminder_24h_sent_at" ? "Завтра" : "Нагадуємо: за 2 години";
+    const message = "⏰ " + lead + " у вас запис на масаж.\n" + appointmentBody(L);
+    const patientResult = await tg("sendMessage", { chat_id: L.patient.telegram_id, text: message, parse_mode: "HTML" });
+    if (!patientResult?.ok) continue;
+    if (L.specialistUser?.telegram_id > 0) await tg("sendMessage", { chat_id: L.specialistUser.telegram_id, text: "⏰ Нагадування про запис.\n" + appointmentBody(L), parse_mode: "HTML" });
+    const { error: updateError } = await sb.from("appointments").update({ [field]: new Date().toISOString() }).eq("id", row.id).is(field, null);
+    if (updateError) console.error("reminder timestamp update", row.id, updateError); else sent++;
+  }
+  return { ok: true, sent };
+}
+
+async function authorizeReminderCron(req: Request): Promise<boolean> {
+  const { data, error } = await sb.schema("vault").from("decrypted_secrets").select("decrypted_secret").eq("name", "masaj_reminder_cron_secret").maybeSingle();
+  if (error || !data?.decrypted_secret) { console.error("reminder secret unavailable", error); return false; }
+  return req.headers.get("x-reminder-secret") === data.decrypted_secret;
+}
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   try {
     const url = new URL(req.url);
     const path = url.pathname.replace(/^\/(?:functions\/v1\/)?api/, "").replace(/\/+$/, "") || "/";
+    if (req.method === "POST" && path === "/internal/reminders") {
+      if (!(await authorizeReminderCron(req))) throw new HttpError(401, "Не авторизовано");
+      return json(await runScheduledReminders());
+    }
     const auth = req.headers.get("authorization") ?? "";
     const raw = req.headers.get("x-telegram-init-data") ?? (auth.toLowerCase().startsWith("tma ") ? auth.slice(4) : "");
     const initUser = await verifyInitData(raw);
