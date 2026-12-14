@@ -5,7 +5,7 @@ const say=m=>tg&&tg.initData?tg.showAlert(m):alert(m);
 const hap=t=>tg&&tg.HapticFeedback&&tg.HapticFeedback.selectionChanged();
 const fd=d=>d.split('-').reverse().join('.');
 const money=p=>Math.round(p)+' грн';
-const ST={pending:'Очікує підтвердження',confirmed:'Підтверджено',rejected:'Відхилено',cancelled:'Скасовано'};
+const ST={pending:'Очікує підтвердження',confirmed:'Підтверджено',completed:'Завершено',no_show:'Не з’явився',rejected:'Відхилено',cancelled:'Скасовано'};
 const S={tab:'book',step:1,mode:'spec',spec:null,svc:null,off:0,days:[],date:null,slots:[],slot:null,f:{name:'',phone:'+380',comment:''},ct:'req'};
 
 async function api(path,body){
@@ -125,6 +125,7 @@ const spId=()=>S.me.user.role==='specialist'?'':`${S.tsp}`;
 function loadCab(){return run(async()=>{
   if(S.me.user.role!=='specialist')S.tsp=S.tsp||S.cat.specialists[0]?.id;
   if(S.ct==='req')S.reqs=(await api('/staff/appointments')).appointments;
+  else if(S.ct==='stats')S.staffStats=await api('/staff/stats');
   else if(S.ct==='sch'){
     S.sch=await api('/staff/schedule'+(spId()?'?specialist_id='+spId():''));
     S.scheduleDraft={};for(let d=0;d<7;d++)S.scheduleDraft[d]=S.sch.weekly.filter(x=>x.day_of_week===d).map(x=>({start_time:x.start_time.slice(0,5),end_time:x.end_time.slice(0,5)}));
@@ -132,8 +133,13 @@ function loadCab(){return run(async()=>{
   else if(S.ct==='services')S.staffServices=(await api('/staff/services'+(spId()?'?specialist_id='+spId():''))).services;
 })}
 function viewCab(){
-  const tabs=`<div class="seg staff-tabs"><button class="${S.ct=='req'?'on':''}" data-a="ct" data-v="req">Заявки</button><button class="${S.ct=='cal'?'on':''}" data-a="ct" data-v="cal">Календар</button><button class="${S.ct=='sch'?'on':''}" data-a="ct" data-v="sch">Графік</button><button class="${S.ct=='services'?'on':''}" data-a="ct" data-v="services">Мої послуги</button></div>`;
+  const tabs=`<div class="seg staff-tabs"><button class="${S.ct=='req'?'on':''}" data-a="ct" data-v="req">Заявки</button><button class="${S.ct=='cal'?'on':''}" data-a="ct" data-v="cal">Календар</button><button class="${S.ct=='sch'?'on':''}" data-a="ct" data-v="sch">Графік</button><button class="${S.ct=='services'?'on':''}" data-a="ct" data-v="services">Мої послуги</button>${S.me.user.role==='specialist'?'<button class="'+(S.ct==='stats'?'on':'')+'" data-a="ct" data-v="stats">Статистика</button>':''}</div>`;
   const sel=S.me.user.role==='specialist'?'':`<label class="field-label">Спеціаліст</label><select data-a="tsp">${S.cat.specialists.map(p=>`<option value="${p.id}" ${p.id==S.tsp?'selected':''}>${esc(p.display_name)}</option>`).join('')}</select>`;
+  if(S.ct==='stats'){
+    if(!S.staffStats)return tabs+'<div class="empty">Завантаження статистики…</div>';
+    const z=S.staffStats;
+    return tabs+'<section class="card col"><h3>Моя статистика</h3><div class="grid admin-stats"><div class="card col"><b>'+z.by_status.completed+'</b><small>Завершено процедур</small></div><div class="card col"><b>'+z.by_status.pending+'</b><small>Очікують підтвердження</small></div><div class="card col"><b>'+z.by_status.no_show+'</b><small>Не з’явилися</small></div></div><div class="earnings-own"><small>Мій заробіток за завершені процедури</small><strong>'+money(z.earnings)+'</strong></div><label class="privacy-toggle"><input type="checkbox" id="share-earnings" '+(z.share_earnings?'checked':'')+'> Дозволити іншим спеціалістам бачити мій заробіток</label><small class="hint">Пацієнти ніколи не бачать цю інформацію. За замовчуванням доступ вимкнений.</small></section><section class="card col"><h3>Заробіток колег</h3>'+(z.colleagues?.length?z.colleagues.map(p=>'<div class="row earnings-peer"><b>'+esc(p.display_name)+'</b><strong>'+money(p.earnings)+'</strong></div>').join(''):'<div class="empty">Колеги поки не відкрили свою фінансову статистику.</div>')+'</section>';
+  }
   if(S.ct==='cal'){
     if(!S.staffCalendar)return tabs+sel+'<div class="empty">Завантаження календаря…</div>';
     const base=new Date(),month=new Date(base.getFullYear(),base.getMonth()+(S.staffCalOff||0),1),yy=month.getFullYear(),mm=month.getMonth(),first=(month.getDay()+6)%7,total=new Date(yy,mm+1,0).getDate();
@@ -149,7 +155,7 @@ function viewCab(){
   if(S.ct==='req'){
     if(!S.reqs)return tabs+'<div class="empty">Завантаження…</div>';
     if(!S.reqs.length)return tabs+'<div class="empty">Немає майбутніх записів</div>';
-    return tabs+S.reqs.map(a=>`<div class="card col"><div class="top appointment-head"><b class="appointment-time">${fd(a.date)} · ${a.start_time}–${a.end_time}</b><span class="st ${a.status}">${ST[a.status]}</span></div><div>${esc(a.patient_full_name)} · <a href="tel:${esc(a.patient_phone)}" style="color:var(--ac)">${esc(a.patient_phone)}</a></div><small>${esc(a.service_title)} · ${esc(a.specialist_name)}</small>${a.comment?`<small>«${esc(a.comment)}»</small>`:''}<button class="btn chat-open-btn" data-a="chat-open" data-id="${a.id}">💬 Чат із пацієнтом ${a.chat_unread?`<span class="chat-unread">${a.chat_unread}</span>`:''}</button>${a.status=='pending'?`<div class="row"><button class="btn" data-a="ok" data-id="${a.id}">Підтвердити</button><button class="btn r" data-a="no" data-id="${a.id}">Відхилити</button></div>`:''}</div>`).join('');
+    return tabs+S.reqs.map(a=>`<div class="card col"><div class="top appointment-head"><b class="appointment-time">${fd(a.date)} · ${a.start_time}–${a.end_time}</b><span class="st ${a.status}">${ST[a.status]}</span></div><div>${esc(a.patient_full_name)} · <a href="tel:${esc(a.patient_phone)}" style="color:var(--ac)">${esc(a.patient_phone)}</a></div><small>${esc(a.service_title)} · ${esc(a.specialist_name)}</small>${a.comment?`<small>«${esc(a.comment)}»</small>`:''}<button class="btn chat-open-btn" data-a="chat-open" data-id="${a.id}">💬 Чат із пацієнтом ${a.chat_unread?`<span class="chat-unread">${a.chat_unread}</span>`:''}</button>${a.status=='pending'?`<div class="row"><button class="btn" data-a="ok" data-id="${a.id}">Підтвердити</button><button class="btn r" data-a="no" data-id="${a.id}">Відхилити</button></div>`:a.status=='confirmed'?`<div class="row"><button class="btn" data-a="appointment-complete" data-id="${a.id}">✓ Завершити</button><button class="btn r" data-a="appointment-no-show" data-id="${a.id}">Не з’явився</button></div>`:''}</div>`).join('');
   }
   if(S.ct==='services'){
     if(!S.staffServices)return tabs+sel+'<div class="empty">Завантаження послуг…</div>';
@@ -318,7 +324,9 @@ function act(a,d,el){
   else if(a=='chat-close'){const wasStaff=!S.chatData?.appointment?.is_patient;S.chatId=null;S.chatData=null;S.chatDraft='';stopChatPolling();if(wasStaff)loadCab();else loadMine()}
   else if(a=='chat-send')run(async()=>{const message=S.chatDraft.trim();if(!message)return;const id=S.chatId;await api('/chat/send',{appointment_id:id,message});S.chatDraft='';S.chatData=await api('/chat?appointment_id='+encodeURIComponent(id));render();const box=$('#chat-messages');if(box)box.scrollTop=box.scrollHeight});
   else if(a=='cancel')tg.showConfirm('Скасувати цей запис?',ok=>ok&&run(async()=>{await api('/appointments/cancel',{id:d.id});S.mine=(await api('/appointments/mine')).appointments}));
-  else if(a=='ct'){S.ct=d.v;S.reqs=null;S.sch=null;S.staffServices=null;S.staffCalendar=null;S.serviceForm=false;loadCab()}
+  else if(a=='ct'){S.ct=d.v;S.reqs=null;S.sch=null;S.staffServices=null;S.staffCalendar=null;S.staffStats=null;S.serviceForm=false;loadCab()}
+  else if(a==='appointment-complete'||a==='appointment-no-show')tg.showConfirm(a==='appointment-complete'?'Позначити процедуру як завершену?':'Позначити, що пацієнт не з’явився?',ok=>ok&&run(async()=>{await api('/staff/appointment-status',{id:d.id,status:a==='appointment-complete'?'completed':'no_show'});S.reqs=(await api('/staff/appointments')).appointments;S.staffCalendar=null;S.staffStats=null}))
+  else if(a==='share-earnings')run(async()=>{await api('/staff/profile',{share_earnings:!!d.v});S.staffStats=await api('/staff/stats');say('Налаштування приватності збережено')})
   else if(a=='staff-cal-month'){S.staffCalOff=Math.max(0,Math.min(5,(S.staffCalOff||0)+Number(d.v)));S.staffCalDate=null;render()}
   else if(a=='staff-cal-date'){S.staffCalDate=d.v;render()}
   else if(a=='service-form-open'){S.serviceForm=true;render()}
@@ -341,7 +349,7 @@ function act(a,d,el){
 document.addEventListener('submit',e=>{if(e.target.id==='chat-form'){e.preventDefault();act('chat-send',{},e.target)}});
 document.addEventListener('keydown',e=>{if(e.target.id==='chat-input'&&e.key==='Enter'&&!e.shiftKey){e.preventDefault();act('chat-send',{},e.target)}});
 document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(t&&t.tagName!=='SELECT')act(t.dataset.a,t.dataset,t)});
-document.addEventListener('change',e=>{if(e.target.dataset.a=='tsp'){S.tsp=e.target.value;S.sch=null;S.staffServices=null;S.staffCalendar=null;S.staffCalDate=null;S.staffCalOff=0;loadCab()}else if(e.target.dataset.a==='admin-service-specialist'){S.adminSpecId=e.target.value;S.adminServiceRows=null;loadAdmin()}else if(e.target.dataset.a==='admin-schedule-specialist'){S.adminScheduleId=e.target.value;S.adminSch=null;loadAdmin()}});
+document.addEventListener('change',e=>{if(e.target.id==='share-earnings')act('share-earnings',{v:e.target.checked?'1':''});else if(e.target.dataset.a=='tsp'){S.tsp=e.target.value;S.sch=null;S.staffServices=null;S.staffCalendar=null;S.staffCalDate=null;S.staffCalOff=0;loadCab()}else if(e.target.dataset.a==='admin-service-specialist'){S.adminSpecId=e.target.value;S.adminServiceRows=null;loadAdmin()}else if(e.target.dataset.a==='admin-schedule-specialist'){S.adminScheduleId=e.target.value;S.adminSch=null;loadAdmin()}});
 document.addEventListener('input',e=>{const t=e.target;if(t.dataset.sched){const d=+t.dataset.day,i=+t.dataset.index;if(!S.scheduleDraft[d])return;S.scheduleDraft[d][i][t.dataset.sched==='start'?'start_time':'end_time']=t.value}if(t.dataset.adminSched){const d=+t.dataset.day,i=+t.dataset.index;if(!S.adminScheduleDraft?.[d]?.[i])return;S.adminScheduleDraft[d][i][t.dataset.adminSched==='start'?'start_time':'end_time']=t.value}});
 document.addEventListener('input',e=>{
   if(e.target.id==='chat-input')S.chatDraft=e.target.value;
