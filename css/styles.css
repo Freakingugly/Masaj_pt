@@ -333,3 +333,7 @@ nav button.on{background:linear-gradient(145deg,#e8eef5,#b7c4d2);color:#172334}
 .analytics-bar-track{height:10px;overflow:hidden;border-radius:99px;background:rgba(160,180,205,.12)}
 .analytics-bar-track i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#4d9b78,#8ed5aa)}
 @media(max-width:390px){.analytics-bar-row{grid-template-columns:60px minmax(0,1fr) 78px;gap:5px}.analytics-bar-row b{font-size:10px}}
+
+.review-preview{display:flex;flex-direction:column;gap:3px;margin-top:8px;padding:8px 10px;border-left:2px solid rgba(240,204,120,.6);background:rgba(160,180,205,.05);border-radius:0 9px 9px 0}
+.review-preview span{color:#f0cc78;font-size:11px}
+.review-preview small{color:#aebdce;font-size:11px;line-height:1.4;overflow-wrap:anywhere}
