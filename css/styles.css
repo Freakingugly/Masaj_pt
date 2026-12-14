@@ -360,3 +360,21 @@ nav button.on{background:linear-gradient(145deg,#e8eef5,#b7c4d2);color:#172334}
 .reviews-pagination .btn:disabled{opacity:.35;pointer-events:none}
 
 .chat-closed-notice{margin-top:9px;padding:10px 12px;border:1px solid rgba(240,204,120,.25);border-radius:12px;background:rgba(240,204,120,.07);color:#e8cf91;font-size:12px;line-height:1.45}
+
+/* Technical support */
+.support-page{display:flex;flex-direction:column;gap:13px;padding-bottom:16px}
+.support-page h2{margin:0;font-size:25px}
+.support-page h3{margin:14px 0 0;font-size:18px}
+.support-form{gap:13px}
+.support-form label,.support-ticket label{display:flex;flex-direction:column;gap:7px;color:var(--muted);font-size:12px}
+.support-form input,.support-form select,.support-form textarea,.support-ticket textarea,.support-ticket select{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:12px;background:rgba(5,12,22,.72);color:var(--text);padding:12px;font:inherit;font-size:14px;min-width:0}
+.support-form textarea,.support-ticket textarea{resize:vertical;line-height:1.5}
+.support-ticket{margin:12px 0;gap:9px}
+.support-ticket p{margin:3px 0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.support-status{font-size:10px;padding:5px 9px;border-radius:20px;background:rgba(148,163,184,.12);white-space:nowrap}
+.support-status.open{color:#f0ca79}.support-status.in_progress{color:#8fc7ff}.support-status.resolved{color:#8ed6ad}.support-status.closed{color:#aeb8c6}
+.support-reply{padding:11px;border-radius:12px;background:rgba(86,160,125,.1);border:1px solid rgba(86,160,125,.2)}
+.support-reply b{font-size:12px;color:#8ed6ad}
+#nav{overflow-x:auto;justify-content:flex-start;scrollbar-width:none}
+#nav::-webkit-scrollbar{display:none}
+#nav button{flex:0 0 auto;white-space:nowrap;padding-left:15px;padding-right:15px;font-size:12px}
