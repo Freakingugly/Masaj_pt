@@ -123,10 +123,43 @@ function startChatPolling(){
 }
 
 function loadMine(){return run(async()=>{S.mine=(await api('/appointments/mine')).appointments})}
+function rescheduleControls(a){
+  const r=a.reschedule_request;
+  if(r?.status==='pending'){
+    const proposal=`<div class="reschedule-request"><b>Запит на перенесення</b><small>Нова дата й час: ${fd(r.proposed_date)} о ${r.proposed_start_time}</small>`;
+    if(r.is_recipient)return proposal+`<div class="row"><button class="btn" data-a="reschedule-respond" data-id="${a.id}" data-v="accept">Погодити</button><button class="btn r" data-a="reschedule-respond" data-id="${a.id}" data-v="reject">Відхилити</button></div></div>`;
+    return proposal+`<small>Очікуємо відповідь іншої сторони. Поточний запис не змінено.</small></div>`;
+  }
+  const notice=r?.status==='accepted'?'<small class="hint">Останнє перенесення погоджено.</small>':r?.status==='rejected'?'<small class="hint">Останню пропозицію щодо перенесення відхилено.</small>':'';
+  return notice+(a.can_request_reschedule?`<button class="btn g" data-a="reschedule-propose" data-id="${a.id}">Запропонувати перенесення</button>`:(['pending','confirmed'].includes(a.status)?'<small class="hint">Запит на перенесення доступний не пізніше ніж за 2 години до початку.</small>':''));
+}
+function openRescheduleRequestModal(id){
+  const a=[...(S.mine||[]),...(S.reqs||[]),...(S.staffCalendar||[]),...(S.adminApps||[])].find(x=>x.id===id);
+  if(!a)return say('Не вдалося знайти запис. Оновіть список.');
+  const minDate=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Kyiv'}).format(new Date());
+  const modal=document.createElement('div');modal.className='mod';
+  modal.innerHTML=`<div class="box"><b>Запропонувати перенесення</b><p class="hint">Поточний запис: ${fd(a.date)} о ${a.start_time}. Він залишиться без змін, поки інша сторона не погодить новий час.</p><label>Нова дата</label><input id="rs-date" type="date" min="${minDate}"><label>Доступний час</label><select id="rs-time" disabled><option value="">Спочатку оберіть дату</option></select><button class="btn" id="rs-send" disabled>Надіслати запит</button><button class="btn g" id="rs-cancel">Скасувати</button></div>`;
+  document.body.append(modal);
+  const date=modal.querySelector('#rs-date'),time=modal.querySelector('#rs-time'),send=modal.querySelector('#rs-send');
+  modal.querySelector('#rs-cancel').onclick=()=>modal.remove();
+  date.onchange=()=>{time.disabled=true;send.disabled=true;time.innerHTML='<option value="">Завантаження вільного часу…</option>';run(async()=>{
+    const result=await api('/appointments/reschedule-slots?appointment_id='+encodeURIComponent(id)+'&date='+encodeURIComponent(date.value));
+    time.innerHTML=result.slots.length?'<option value="">Оберіть час</option>'+result.slots.map(s=>'<option value="'+esc(s)+'">'+esc(s)+'</option>').join(''):'<option value="">На цю дату немає вільного часу</option>';
+    time.disabled=!result.slots.length;
+  }).catch(()=>{time.innerHTML='<option value="">Не вдалося завантажити час</option>'})};
+  time.onchange=()=>{send.disabled=!time.value};
+  send.onclick=()=>{if(!date.value||!time.value)return;send.disabled=true;run(async()=>{
+    await api('/appointments/reschedule-request',{id,date:date.value,start_time:time.value});
+    modal.remove();
+    if(S.tab==='mine')S.mine=(await api('/appointments/mine')).appointments;
+    else {S.reqs=(await api('/staff/appointments')).appointments;if(S.ct==='cal')S.staffCalendar=S.reqs;}
+    render();say('Запит на перенесення надіслано. Запис зміниться після згоди іншої сторони.');
+  })};
+}
 function viewMine(){
   if(!S.mine)return '<div class="empty">Завантаження…</div>';
   if(!S.mine.length)return '<div class="empty">У вас ще немає записів.<br>Оберіть майстра на вкладці «Запис».</div>';
-  return '<h3>Мої записи</h3>'+S.mine.map(a=>`<div class="card col"><div class="top"><b>${esc(a.service_title)}</b><span class="st ${a.status}">${ST[a.status]}</span></div><small>${esc(a.specialist_name)} · ${fd(a.date)} о ${a.start_time}</small>${a.rejection_reason?`<small>Причина: ${esc(a.rejection_reason)}</small>`:''}${a.review?`<div class="review-done"><b>Ваша оцінка: ${'★'.repeat(a.review.rating)}${'☆'.repeat(5-a.review.rating)}</b>${a.review.comment?`<small>${esc(a.review.comment)}</small>`:''}</div>`:a.can_review?`<div class="review-form"><b>Оцініть візит</b><select id="review-rating-${a.id}"><option value="5">★★★★★ — Чудово</option><option value="4">★★★★☆ — Добре</option><option value="3">★★★☆☆ — Нормально</option><option value="2">★★☆☆☆ — Незадовільно</option><option value="1">★☆☆☆☆ — Погано</option></select><textarea id="review-comment-${a.id}" rows="2" maxlength="1000" placeholder="Ваш відгук (необов’язково)"></textarea><button class="btn" data-a="review-submit" data-id="${a.id}">Надіслати відгук</button></div>`:''}<button class="btn chat-open-btn" data-a="chat-open" data-id="${a.id}">${a.chat_closed_at?'🔒 Чат завершено':'💬 Чат зі спеціалістом'} ${a.chat_unread?`<span class="chat-unread">${a.chat_unread}</span>`:''}</button>${a.status==='rejected'&&!a.chat_closed_at?'<button class="btn r" data-a="chat-delete-rejected" data-id="'+a.id+'">🗑 Видалити чат зараз</button>':''}${a.can_reschedule?`<button class="btn g" data-a="reschedule" data-id="${a.id}">Перенести запис</button>`:'' }${["pending","confirmed"].includes(a.status)&&!a.can_reschedule?'<small class="hint">Перенесення доступне не пізніше ніж за 2 години до початку.</small>':''}${a.can_reschedule?`<button class="btn g" data-a="reschedule" data-id="${a.id}">Перенести запис</button>`:'' }${a.can_cancel?`<button class="btn g" data-a="cancel" data-id="${a.id}">Скасувати запис</button>`:''}</div>`).join('');
+  return '<h3>Мої записи</h3>'+S.mine.map(a=>`<div class="card col"><div class="top"><b>${esc(a.service_title)}</b><span class="st ${a.status}">${ST[a.status]}</span></div><small>${esc(a.specialist_name)} · ${fd(a.date)} о ${a.start_time}</small>${a.rejection_reason?`<small>Причина: ${esc(a.rejection_reason)}</small>`:''}${a.review?`<div class="review-done"><b>Ваша оцінка: ${'★'.repeat(a.review.rating)}${'☆'.repeat(5-a.review.rating)}</b>${a.review.comment?`<small>${esc(a.review.comment)}</small>`:''}</div>`:a.can_review?`<div class="review-form"><b>Оцініть візит</b><select id="review-rating-${a.id}"><option value="5">★★★★★ — Чудово</option><option value="4">★★★★☆ — Добре</option><option value="3">★★★☆☆ — Нормально</option><option value="2">★★☆☆☆ — Незадовільно</option><option value="1">★☆☆☆☆ — Погано</option></select><textarea id="review-comment-${a.id}" rows="2" maxlength="1000" placeholder="Ваш відгук (необов’язково)"></textarea><button class="btn" data-a="review-submit" data-id="${a.id}">Надіслати відгук</button></div>`:''}<button class="btn chat-open-btn" data-a="chat-open" data-id="${a.id}">${a.chat_closed_at?'🔒 Чат завершено':'💬 Чат зі спеціалістом'} ${a.chat_unread?`<span class="chat-unread">${a.chat_unread}</span>`:''}</button>${a.status==='rejected'&&!a.chat_closed_at?'<button class="btn r" data-a="chat-delete-rejected" data-id="'+a.id+'">🗑 Видалити чат зараз</button>':''}${rescheduleControls(a)}${rescheduleControls(a)}${a.can_cancel?`<button class="btn g" data-a="cancel" data-id="${a.id}">Скасувати запис</button>`:''}</div>`).join('');
 }
 
 // ---------- staff cabinet ----------
@@ -407,7 +440,8 @@ function act(a,d,el){
   else if(a=='service-remove')tg.showConfirm('Прибрати цю послугу зі свого переліку? Історія записів залишиться.',ok=>ok&&run(async()=>{await api('/staff/service/delete',{service_id:d.id,specialist_id:spId()||undefined});S.staffServices=(await api('/staff/services'+(spId()?'?specialist_id='+spId():''))).services}))
   else if(a=='sched-add'){const day=+d.day;S.scheduleDraft[day]=S.scheduleDraft[day]||[];if(S.scheduleDraft[day].length<5){const prev=S.scheduleDraft[day].at(-1);let start=prev?prev.end_time:'09:00';let [h,m]=start.split(':').map(Number);m+=30;h+=Math.floor(m/60);m%=60;start=String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');let eh=Math.min(23,h+2);let end=String(eh).padStart(2,'0')+':00';if(end<=start)return say('На цей день більше немає вільного часу для інтервалу');S.scheduleDraft[day].push({start_time:start,end_time:end});render()}}
   else if(a=='sched-del'){S.scheduleDraft[+d.day].splice(+d.index,1);render()}
-  else if(a==='reschedule')run(async()=>{const date=prompt('Нова дата у форматі РРРР-ММ-ДД');if(!date)return;const start_time=prompt('Новий час у форматі ГГ:ХХ');if(!start_time)return;await api('/appointments/reschedule',{id:d.id,date,start_time});if(isStaff()){if(S.ct==='cal')S.staffCalendar=(await api('/staff/appointments')).appointments;else S.reqs=(await api('/staff/appointments')).appointments;}else S.mine=(await api('/appointments/mine')).appointments;say('Запис перенесено')});
+  else if(a==='reschedule-propose')openRescheduleRequestModal(d.id)
+  else if(a==='reschedule-respond')tg.showConfirm(d.v==='accept'?'Погодити запропонований час? Після підтвердження запис буде перенесено.':'Відхилити пропозицію? Поточний час запису залишиться без змін.',ok=>ok&&run(async()=>{await api('/appointments/reschedule-request/respond',{id:d.id,decision:d.v});if(S.tab==='mine')S.mine=(await api('/appointments/mine')).appointments;else{S.reqs=(await api('/staff/appointments')).appointments;if(S.ct==='cal')S.staffCalendar=S.reqs;}render();say(d.v==='accept'?'Перенесення погоджено':'Пропозицію відхилено')}))
   else if(a=='ok')run(async()=>{await api('/staff/decide',{id:d.id,decision:'confirm'});S.reqs=(await api('/staff/appointments')).appointments});
   else if(a=='no')rejectModal(d.id);
   else if(a=='save')run(async()=>{const weekly=Object.keys(S.scheduleDraft).map(i=>({day_of_week:Number(i),intervals:S.scheduleDraft[i]}));await api('/staff/schedule',{specialist_id:spId()||undefined,weekly});S.sch=await api('/staff/schedule'+(spId()?'?specialist_id='+spId():''));say('Графік збережено')});
