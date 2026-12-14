@@ -25,3 +25,8 @@ assert.ok(css.includes(".hero"), "Booking UI styles are present");
 assert.ok(css.includes("prefers-reduced-motion"), "Reduced-motion support is present");
 
 console.log("Structure checks passed.");
+
+assert.ok(css.includes("max-width:1040px"), "Responsive layout rules: centered max width");
+assert.ok(css.includes("@media(min-width:700px)"), "Responsive layout rules: desktop breakpoint");
+assert.ok(css.includes("@media(max-width:380px)"), "Responsive layout rules: small-phone breakpoint");
+assert.ok(css.includes("overflow-x:hidden"), "Responsive layout rules: prevent horizontal page overflow");
