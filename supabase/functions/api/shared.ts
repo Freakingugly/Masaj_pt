@@ -76,7 +76,13 @@ export async function loadAppointment(id: string): Promise<Any | null> {
   const specUser = spec.data
     ? (await sb.from("users").select("id,telegram_id").eq("id", spec.data.user_id).maybeSingle()).data
     : null;
-  return { a, service: svc.data, specialist: spec.data, patient: pat.data, specialistUser: specUser };
+  const service = svc.data ? {
+    ...svc.data,
+    title: a.service_title_snapshot ?? svc.data.title,
+    price: a.service_price_snapshot ?? svc.data.price,
+    duration_minutes: a.service_duration_snapshot ?? svc.data.duration_minutes,
+  } : svc.data;
+  return { a, service, specialist: spec.data, patient: pat.data, specialistUser: specUser };
 }
 
 export function appointmentBody(L: Any): string {
