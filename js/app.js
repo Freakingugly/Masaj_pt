@@ -134,10 +134,10 @@ function rescheduleControls(a){
   const role=S.me?.user?.role;
   const startsAt=new Date(`${a.date}T${String(a.start_time).slice(0,5)}:00`);
   const patientHasTime=Number.isFinite(startsAt.getTime())&&(startsAt.getTime()-Date.now())>=120*60*1000;
-  const allowed=role==='specialist'||(role==='patient'&&patientHasTime);
+  const allowed=role==='specialist'||(['patient','admin','moderator'].includes(role)&&patientHasTime);
   const notice=r?.status==='accepted'?'<small class="hint">Останнє перенесення погоджено.</small>':r?.status==='rejected'?'<small class="hint">Останню пропозицію щодо перенесення відхилено.</small>':'';
   if(allowed)return notice+`<button class="btn g" data-a="reschedule-propose" data-id="${a.id}">Запропонувати перенесення</button>`;
-  return notice+'<small class="hint">Пацієнт може запропонувати перенесення не пізніше ніж за 2 години до початку запису.</small>';
+  return notice+'<small class="hint">Пацієнт може перенести запис не пізніше ніж за 2 години до початку. В останні 2 години перенесення доступне лише спеціалісту.</small>';
 }
 function openRescheduleRequestModal(id){
   const a=[...(S.mine||[]),...(S.reqs||[]),...(S.staffCalendar||[]),...(S.adminApps||[])].find(x=>x.id===id);
