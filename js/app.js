@@ -221,7 +221,17 @@ function loadAdmin(){return run(async()=>{
   }
 })}
 function adminTabs(){
-  return '<div class="seg admin-tabs">'+[['overview','Огляд'],['analytics','Аналітика'],['reviews','Відгуки'],['support','Підтримка'],['appointments','Усі записи'],['specialists','Майстри'],['schedules','Графіки майстрів'],['specialist-services','Послуги майстрів'],['services','Каталог'],['users','Користувачі'],['audit','Журнал']].map(([k,v])=>'<button class="'+(S.at===k?'on':'')+'" data-a="atab" data-v="'+k+'">'+v+'</button>').join('')+'</div>';
+  const groups=[
+    ['Головне','Загальна інформація та показники',[['overview','Огляд'],['analytics','Аналітика']]],
+    ['Записи та розклад','Керування прийомами й робочим часом',[['appointments','Усі записи'],['schedules','Графіки майстрів']]],
+    ['Майстри та послуги','Персонал, призначення послуг і каталог',[['specialists','Майстри'],['specialist-services','Послуги майстрів'],['services','Каталог послуг']]],
+    ['Відгуки та підтримка','Зворотний зв’язок від користувачів',[['reviews','Відгуки'],['support','Технічна підтримка']]],
+    ['Користувачі та система','Облікові записи й історія дій',[['users','Користувачі'],['audit','Журнал дій']]]
+  ];
+  const active=groups.find(g=>g[2].some(x=>x[0]===S.at));
+  return '<div class="admin-toolbar"><div><small>РОЗДІЛ АДМІНІСТРУВАННЯ</small><b>'+(active?active[0]:'Головне')+'</b><span>'+(active?active[1]:'Керування застосунком')+'</span></div><button class="admin-menu-trigger" data-a="admin-menu-open">☰ Розділи</button></div>'+
+  (S.adminMenuOpen?'<div class="admin-drawer-backdrop" data-a="admin-menu-close"></div><aside class="admin-drawer"><div class="admin-drawer-head"><div><small>MASAJ · ADMIN</small><b>Навігація</b></div><button data-a="admin-menu-close">✕</button></div>'+
+  groups.map(g=>'<section class="admin-nav-group"><b>'+g[0]+'</b><small>'+g[1]+'</small>'+g[2].map(([k,v])=>'<button class="admin-nav-link '+(S.at===k?'active':'')+'" data-a="atab" data-v="'+k+'"><span>'+(k==='overview'?'⌂':k==='analytics'?'▥':k==='appointments'?'▣':k==='schedules'?'◷':k==='specialists'?'♙':k==='specialist-services'?'◇':k==='services'?'▤':k==='reviews'?'★':k==='support'?'☏':k==='users'?'♧':'≡')+'</span>'+v+(S.at===k?'<i>Відкрито</i>':'')+'</button>').join('')+'</section>').join('')+'</aside>':'');
 }
 function specialistForm(p={}){
   const ids=p.service_ids||[];
@@ -337,7 +347,9 @@ function render(){
 function act(a,d,el){
   hap();
   if(a=='tab'){if(S.chatId){S.chatId=null;S.chatData=null;stopChatPolling()}S.tab=d.v;if(S.tab=='mine')loadMine();else if(S.tab=='cab')loadCab();else if(S.tab=='support'){S.supportTickets=null;run(async()=>{S.supportTickets=(await api('/support/tickets')).tickets})}else if(S.tab=='admin'){S.at='overview';S.editSpec=undefined;S.editSvc=undefined;loadAdmin()}else render()}
-  else if(a=='atab'){S.at=d.v;S.editSpec=undefined;S.editSvc=undefined;S.adminServiceRows=null;S.adminApps=null;loadAdmin()}
+  else if(a==='admin-menu-open'){S.adminMenuOpen=true;render()}
+  else if(a==='admin-menu-close'){S.adminMenuOpen=false;render()}
+  else if(a=='atab'){S.adminMenuOpen=false;S.at=d.v;S.editSpec=undefined;S.editSvc=undefined;S.adminServiceRows=null;S.adminApps=null;loadAdmin()}
   else if(a==='support-filter'){S.supportFilter=d.v;loadAdmin()}
   else if(a==='support-reply')run(async()=>{const admin_reply=$('#support-reply-'+d.id).value,status=$('#support-status-'+d.id).value;await api('/admin/support/reply',{id:d.id,admin_reply,status});S.adminSupport=(await api('/admin/support'+(S.supportFilter!=='all'?'?status='+S.supportFilter:''))).tickets;say('Відповідь і статус збережено')})
   else if(a=='admin-when'){S.adminWhen=d.v;S.adminApps=null;loadAdmin()}
