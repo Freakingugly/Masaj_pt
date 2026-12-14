@@ -49,3 +49,10 @@ const snapshots = await readFile(new URL("../supabase/migrations/20261214171000_
 assert.ok(apiSource.includes("service_price_snapshot"), "Appointments preserve specialist-specific prices");
 assert.ok(apiSource.includes("service_duration_snapshot"), "Appointments preserve booked service duration");
 assert.ok(snapshots.includes("service_title_snapshot"), "Appointment snapshot migration is tracked");
+
+const adminApi = await readFile(new URL("../supabase/functions/api/index.ts", import.meta.url), "utf8");
+assert.ok(adminApi.includes("/admin/specialist-services"), "Admin can inspect a specialist service list");
+assert.ok(adminApi.includes("/admin/specialist-service/update"), "Admin can assign and configure a specialist service");
+assert.ok(adminApi.includes("/admin/specialist-service/delete"), "Admin can remove a service from one specialist");
+assert.ok(js.includes("viewAdminAppointments") && js.includes("admin-ok"), "Admin can manage appointments across specialists");
+assert.ok(js.includes("viewAdminSpecialistServices") && js.includes("admin-service-toggle"), "Admin can manage specialist-specific services");
