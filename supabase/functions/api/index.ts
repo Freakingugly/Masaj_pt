@@ -614,12 +614,12 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const mime = str(body.mime_type, 80, "Формат файлу", true);
       const allowed = kind === "photo" ? ["image/jpeg", "image/png", "image/webp"] : ["image/jpeg", "image/png", "image/webp", "application/pdf"];
       if (!allowed.includes(mime)) throw bad("Підтримуються JPG, PNG, WEBP та PDF для сертифікатів");
-      const encoded = str(body.file_base64, 7200000, "Файл", true);
+      const encoded = str(body.file_base64, 69905067, "Файл", true);
       const raw = encoded.includes(",") ? encoded.slice(encoded.indexOf(",") + 1) : encoded;
-      if (raw.length > 6990500) throw bad("Файл завеликий. Максимум 5 МБ");
+      if (raw.length > 69905067) throw bad("Файл завеликий. Максимум 50 МБ");
       let binary: string;
       try { binary = atob(raw); } catch { throw bad("Не вдалося прочитати файл"); }
-      if (binary.length > 5 * 1024 * 1024) throw bad("Файл завеликий. Максимум 5 МБ");
+      if (binary.length > 50 * 1024 * 1024) throw bad("Файл завеликий. Максимум 50 МБ");
       const bytes = new Uint8Array(binary.length);
       for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
       const ext = mime === "image/jpeg" ? "jpg" : mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "pdf";
