@@ -402,3 +402,5 @@ nav button.on{background:linear-gradient(145deg,#e8eef5,#b7c4d2);color:#172334}
 .admin-nav-link.active>span{background:rgba(175,205,240,.2)}
 .admin-nav-link i{margin-left:auto;font-size:9px;color:#9fcbb6;font-style:normal}
 @media(min-width:700px){.admin-drawer{width:370px}}
+
+.reschedule-request{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface2)}.reschedule-request>small{line-height:1.45}.reschedule-request .row{display:flex;gap:8px}.reschedule-request .row>*{flex:1;min-width:0}
