@@ -92,6 +92,9 @@ for (const route of [
   assert.ok(patientApi.includes(route), `Patient flow route is present: ${route}`);
 }
 assert.ok(patientApi.includes('can_request_reschedule:'), "Reschedule request eligibility is calculated server-side");
+assert.ok(patientApi.includes('can_request_reschedule: user.role === "specialist" && ["pending", "confirmed"].includes(r.status) && r.reschedule_status !== "pending"'), "Specialists can propose rescheduling at any time");
+assert.ok(patientApi.includes('if (patientAccess && minutesUntil(L.a.appointment_date, L.a.start_time) < CANCEL_MIN_HOURS * 60)'), "Patients are restricted from proposing reschedules within two hours");
+assert.ok(!patientApi.includes('Час для погодження перенесення минув'), "Recipients can respond to a specialist proposal at any time");
 assert.ok(patientApi.includes('appointment_reschedule_requested_by_') && patientApi.includes('appointment_reschedule_accepted'), "Appointment rescheduling requires a request and approval");
 assert.ok(patientApi.includes('accept_appointment_reschedule_request') && patientApi.includes('reschedule_status'), "Reschedule acceptance is atomic and tracked");
 assert.ok(patientApi.includes('GET /appointments/reschedule-slots') && patientApi.includes('POST /appointments/reschedule-request/respond'), "Reschedule requests use live free slots and explicit responses");
