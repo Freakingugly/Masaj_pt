@@ -1215,9 +1215,11 @@ async function runScheduledReminders() {
 }
 
 async function authorizeReminderCron(req: Request): Promise<boolean> {
-  const { data, error } = await sb.schema("vault").from("decrypted_secrets").select("decrypted_secret").eq("name", "masaj_reminder_cron_secret").maybeSingle();
-  if (error || !data?.decrypted_secret) { console.error("reminder secret unavailable", error); return false; }
-  return req.headers.get("x-reminder-secret") === data.decrypted_secret;
+  const candidate = req.headers.get("x-reminder-secret") ?? "";
+  if (!candidate) return false;
+  const { data, error } = await sb.rpc("verify_reminder_cron_secret", { candidate });
+  if (error) { console.error("reminder secret verification failed", error); return false; }
+  return data === true;
 }
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
