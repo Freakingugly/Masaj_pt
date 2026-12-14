@@ -699,6 +699,49 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       return { profile: { id: sp.id, display_name: sp.display_name, bio: sp.bio ?? "", experience_years: sp.experience_years, photo_url: sp.photo_url, credentials: sp.credentials ?? [], credentials_media: media.map((x: Any) => ({ ...x, url: sb.storage.from("specialist-assets").getPublicUrl(x.path).data.publicUrl })) } };
     }
 
+    case "POST /staff/profile/upload/sign": {
+      need(user, ["specialist"]);
+      const sp = await mySpecialist(user);
+      if (!sp) throw new HttpError(404, "Профіль спеціаліста не знайдено");
+      const kind = body.kind === "photo" ? "photo" : body.kind === "certificate" ? "certificate" : null;
+      if (!kind) throw bad("Невідомий тип файлу");
+      const mime = str(body.mime_type, 80, "Формат файлу", true)!;
+      const allowed = kind === "photo" ? ["image/jpeg", "image/png", "image/webp"] : ["image/jpeg", "image/png", "image/webp", "application/pdf"];
+      if (!allowed.includes(mime)) throw bad("Непідтримуваний формат файлу");
+      const size = intIn(body.size, 1, 50 * 1024 * 1024, "Розмір файлу");
+      const ext = mime === "image/jpeg" ? "jpg" : mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "pdf";
+      const path = sp.id + "/" + kind + "/" + crypto.randomUUID() + "." + ext;
+      const { data, error } = await sb.storage.from("specialist-assets").createSignedUploadUrl(path, { upsert: false });
+      if (error) throw dbError(error);
+      return { path, token: data.token, size, mime_type: mime, file_name: str(body.file_name, 120, "Назва файлу") || (kind === "photo" ? "profile" : "certificate"), kind };
+    }
+
+    case "POST /staff/profile/upload/complete": {
+      need(user, ["specialist"]);
+      const sp = await mySpecialist(user);
+      if (!sp) throw new HttpError(404, "Профіль спеціаліста не знайдено");
+      const path = str(body.path, 500, "Шлях файлу", true)!;
+      const kind = body.kind === "photo" ? "photo" : body.kind === "certificate" ? "certificate" : null;
+      if (!kind || !path.startsWith(sp.id + "/" + kind + "/")) throw new HttpError(403, "Недійсний шлях файлу");
+      const mime = str(body.mime_type, 80, "Формат файлу", true)!;
+      const allowed = kind === "photo" ? ["image/jpeg", "image/png", "image/webp"] : ["image/jpeg", "image/png", "image/webp", "application/pdf"];
+      if (!allowed.includes(mime)) throw bad("Непідтримуваний формат файлу");
+      const { data: files, error: listError } = await sb.storage.from("specialist-assets").list(sp.id + "/" + kind, { search: path.split("/").pop() });
+      if (listError) throw dbError(listError);
+      if (!(files ?? []).some((f: Any) => f.name === path.split("/").pop())) throw bad("Файл ще не завантажено");
+      const url = sb.storage.from("specialist-assets").getPublicUrl(path).data.publicUrl;
+      if (kind === "photo") {
+        const { error } = await sb.from("specialists").update({ photo_url: url }).eq("id", sp.id);
+        if (error) throw dbError(error);
+      } else {
+        const current = Array.isArray(sp.credentials_media) ? sp.credentials_media : [];
+        const item = { path, name: str(body.file_name, 120, "Назва файлу") || "Сертифікат", mime_type: mime };
+        const { error } = await sb.from("specialists").update({ credentials_media: [...current, item].slice(-30) }).eq("id", sp.id);
+        if (error) throw dbError(error);
+      }
+      await audit(user.telegram_id, "specialist_profile_file_uploaded", sp.id, { kind, mime_type: mime });
+      return { ok: true, url };
+    }
     case "POST /staff/profile/upload": {
       need(user, ["specialist"]);
       const sp = await mySpecialist(user);
