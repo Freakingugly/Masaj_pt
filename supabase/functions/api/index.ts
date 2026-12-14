@@ -246,7 +246,9 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const activeServices = new Map(visibleServices.map((s: Any) => [s.id, s]));
       const specialists = (sp.data ?? []).map((s: Any) => {
         const links = (ss.data ?? []).filter((l: Any) => l.specialist_id === s.id && activeServices.has(l.service_id));
-        return { ...s, service_ids: links.map((l: Any) => l.service_id),
+        return { ...s,
+          credentials_media: (Array.isArray(s.credentials_media) ? s.credentials_media : []).map((x: Any) => ({ ...x, url: sb.storage.from("specialist-assets").getPublicUrl(x.path).data.publicUrl })),
+          service_ids: links.map((l: Any) => l.service_id),
           service_options: links.map((l: Any) => {
             const base = activeServices.get(l.service_id) as Any;
             return { ...base, price: l.custom_price ?? base.price, duration_minutes: l.custom_duration_minutes ?? base.duration_minutes };
