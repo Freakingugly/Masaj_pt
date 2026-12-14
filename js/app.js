@@ -199,7 +199,8 @@ const isAdmin=()=>S.me?.user?.role==='admin';
 function loadAdmin(){return run(async()=>{
   S.admin=await api('/admin/overview');
   if(S.at==='audit')S.audit=(await api('/admin/audit?limit=100')).logs;
-  if(S.at==='reviews')S.adminReviews=(await api('/admin/reviews')).reviews;\n  if(S.at==='support')S.adminSupport=(await api('/admin/support'+(S.supportFilter!=='all'?'?status='+S.supportFilter:''))).tickets;
+  if(S.at==='reviews')S.adminReviews=(await api('/admin/reviews')).reviews;
+  if(S.at==='support')S.adminSupport=(await api('/admin/support'+(S.supportFilter!=='all'?'?status='+S.supportFilter:''))).tickets;
   if(S.at==='analytics'){
     const from=S.analyticsFrom||new Date(Date.now()-29*86400000).toISOString().slice(0,10);
     const to=S.analyticsTo||new Date().toISOString().slice(0,10);
@@ -336,7 +337,9 @@ function act(a,d,el){
   hap();
   if(a=='tab'){if(S.chatId){S.chatId=null;S.chatData=null;stopChatPolling()}S.tab=d.v;if(S.tab=='mine')loadMine();else if(S.tab=='cab')loadCab();else if(S.tab=='support'){S.supportTickets=null;run(async()=>{S.supportTickets=(await api('/support/tickets')).tickets})}else if(S.tab=='admin'){S.at='overview';S.editSpec=undefined;S.editSvc=undefined;loadAdmin()}else render()}
   else if(a=='atab'){S.at=d.v;S.editSpec=undefined;S.editSvc=undefined;S.adminServiceRows=null;S.adminApps=null;loadAdmin()}
-  else if(a==='support-filter'){S.supportFilter=d.v;loadAdmin()}\n  else if(a==='support-reply')run(async()=>{const admin_reply=$('#support-reply-'+d.id).value,status=$('#support-status-'+d.id).value;await api('/admin/support/reply',{id:d.id,admin_reply,status});S.adminSupport=(await api('/admin/support'+(S.supportFilter!=='all'?'?status='+S.supportFilter:''))).tickets;say('Відповідь і статус збережено')})\n  else if(a=='admin-when'){S.adminWhen=d.v;S.adminApps=null;loadAdmin()}
+  else if(a==='support-filter'){S.supportFilter=d.v;loadAdmin()}
+  else if(a==='support-reply')run(async()=>{const admin_reply=$('#support-reply-'+d.id).value,status=$('#support-status-'+d.id).value;await api('/admin/support/reply',{id:d.id,admin_reply,status});S.adminSupport=(await api('/admin/support'+(S.supportFilter!=='all'?'?status='+S.supportFilter:''))).tickets;say('Відповідь і статус збережено')})
+  else if(a=='admin-when'){S.adminWhen=d.v;S.adminApps=null;loadAdmin()}
   else if(a==='analytics-apply'){const from=$('#analytics-from').value,to=$('#analytics-to').value;if(!from||!to||from>to)return say('Перевірте дати');S.analyticsFrom=from;S.analyticsTo=to;S.analytics=null;loadAdmin()}
   else if(a==='analytics-csv'){const a=S.analytics;if(!a)return;const rows=[['Тип','Назва','Записів','Завершено','Дохід, грн'],...a.by_day.map(x=>['День',x.date,x.appointments,'',x.revenue]),...Object.entries(a.status).map(([k,v])=>['Статус',k,v,'','']),...a.by_specialist.map(x=>['Спеціаліст',x.name,x.appointments,x.completed,x.revenue]),...a.by_service.map(x=>['Послуга',x.name,x.appointments,'',x.revenue])];const csv='\\ufeff'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\\r\\n');const blob=new Blob([csv],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='masaj-analytics-'+a.from+'-'+a.to+'.csv';link.click();URL.revokeObjectURL(url)}
   else if(a==='reviews-page')run(async()=>{const next=Math.max(1,Math.min(S.reviewPages,S.reviewPage+Number(d.v)));if(next!==S.reviewPage){await loadPublicReviews(next);render();$('#app').scrollIntoView({behavior:'smooth',block:'end'})}})
