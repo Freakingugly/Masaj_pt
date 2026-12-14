@@ -91,11 +91,13 @@ for (const route of [
 ]) {
   assert.ok(patientApi.includes(route), `Patient flow route is present: ${route}`);
 }
-assert.ok(patientApi.includes('can_reschedule:'), "Reschedule eligibility is calculated server-side");
+assert.ok(patientApi.includes('can_request_reschedule:'), "Reschedule request eligibility is calculated server-side");
 assert.ok(patientApi.includes('appointment_reschedule_requested_by_') && patientApi.includes('appointment_reschedule_accepted'), "Appointment rescheduling requires a request and approval");
 assert.ok(patientApi.includes('accept_appointment_reschedule_request') && patientApi.includes('reschedule_status'), "Reschedule acceptance is atomic and tracked");
 assert.ok(patientApi.includes('GET /appointments/reschedule-slots') && patientApi.includes('POST /appointments/reschedule-request/respond'), "Reschedule requests use live free slots and explicit responses");
 assert.ok(js.includes('reschedule-propose') && js.includes('reschedule-respond') && js.includes('Очікуємо відповідь іншої сторони'), "Patient and specialist use mutual approval UI");
+const rescheduleMigration = await readFile(new URL("../supabase/migrations/20261214223000_appointment_reschedule_requests.sql", import.meta.url), "utf8");
+assert.ok(rescheduleMigration.includes("accept_appointment_reschedule_request") && rescheduleMigration.includes("reschedule_recipient_user_id"), "Mutual rescheduling migration and atomic approval function are tracked");
 assert.ok(apiSource.includes('case "POST /staff/decide"'), "Specialist request decision endpoint is present");
 assert.ok(apiSource.includes('case "GET /staff/appointments"'), "Specialist appointment inbox endpoint is present");
 assert.ok(apiSource.includes('case "POST /staff/schedule"'), "Specialist schedule update endpoint is present");
