@@ -128,10 +128,23 @@ function loadCab(){return run(async()=>{
   else if(S.ct==='sch'){
     S.sch=await api('/staff/schedule'+(spId()?'?specialist_id='+spId():''));
     S.scheduleDraft={};for(let d=0;d<7;d++)S.scheduleDraft[d]=S.sch.weekly.filter(x=>x.day_of_week===d).map(x=>({start_time:x.start_time.slice(0,5),end_time:x.end_time.slice(0,5)}));
+  } else if(S.ct==='cal')S.staffCalendar=(await api('/staff/appointments')).appointments;
   } else if(S.ct==='services')S.staffServices=(await api('/staff/services'+(spId()?'?specialist_id='+spId():''))).services;
 })}
 function viewCab(){
-  const tabs=`<div class="seg staff-tabs"><button class="${S.ct=='req'?'on':''}" data-a="ct" data-v="req">Заявки</button><button class="${S.ct=='sch'?'on':''}" data-a="ct" data-v="sch">Графік</button><button class="${S.ct=='services'?'on':''}" data-a="ct" data-v="services">Мої послуги</button></div>`;
+  const tabs=`<div class="seg staff-tabs"><button class="${S.ct=='req'?'on':''}" data-a="ct" data-v="req">Заявки</button><button class="${S.ct=='cal'?'on':''}" data-a="ct" data-v="cal">Календар</button><button class="${S.ct=='sch'?'on':''}" data-a="ct" data-v="sch">Графік</button><button class="${S.ct=='services'?'on':''}" data-a="ct" data-v="services">Мої послуги</button></div>`;
+  if(S.ct==='cal'){
+    if(!S.staffCalendar)return tabs+sel+'<div class="empty">Завантаження календаря…</div>';
+    const base=new Date(),month=new Date(base.getFullYear(),base.getMonth()+(S.staffCalOff||0),1),yy=month.getFullYear(),mm=month.getMonth(),first=(month.getDay()+6)%7,total=new Date(yy,mm+1,0).getDate();
+    const key=d=>yy+'-'+String(mm+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+    const active=S.staffCalendar.filter(x=>['pending','confirmed'].includes(x.status));
+    const byDay={};active.forEach(x=>(byDay[x.date]??=[]).push(x));
+    let cells='';for(let i=0;i<first;i++)cells+='<span class="calendar-empty"></span>';
+    for(let d=1;d<=total;d++){const k=key(d),count=(byDay[k]||[]).length,selected=(S.staffCalDate||base.toISOString().slice(0,10))===k,today=k===base.getFullYear()+'-'+String(base.getMonth()+1).padStart(2,'0')+'-'+String(base.getDate()).padStart(2,'0');cells+='<button class="calendar-day '+(count?'available':'unavailable')+(selected?' selected':'')+(today?' today':'')+'" data-a="staff-cal-date" data-v="'+k+'"><span>'+d+'</span>'+(count?'<i></i><small class="cal-count">'+count+'</small>':'')+'</button>'}
+    const chosen=S.staffCalDate||base.toISOString().slice(0,10),list=(byDay[chosen]||[]).sort((a,b)=>a.start_time.localeCompare(b.start_time));
+    const monthTitle=month.toLocaleDateString('uk-UA',{month:'long',year:'numeric'});
+    return tabs+sel+'<section class="calendar-panel staff-calendar-panel"><div class="calendar-toolbar"><button class="calendar-nav" data-a="staff-cal-month" data-v="-1">‹</button><div><b>'+monthTitle+'</b><small>'+active.length+' активних записів у завантаженому періоді</small></div><button class="calendar-nav" data-a="staff-cal-month" data-v="1">›</button></div><div class="calendar-weekdays">'+['Пн','Вт','Ср','Чт','Пт','Сб','Нд'].map(x=>'<span>'+x+'</span>').join('')+'</div><div class="calendar-days">'+cells+'</div><div class="calendar-legend"><span><i></i> Є записи</span><span>Кількість показана на даті</span></div></section><section class="time-section"><div class="section-head"><div><h3>'+new Date(chosen+'T12:00:00').toLocaleDateString('uk-UA',{weekday:'long',day:'numeric',month:'long'})+'</h3><small>'+list.length+' активних записів</small></div></div>'+(list.length?list.map(a=>'<div class="card col staff-agenda-item"><div class="top"><b class="appointment-time">'+a.start_time+'–'+a.end_time+'</b><span class="st '+a.status+'">'+(ST[a.status]||a.status)+'</span></div><b>'+esc(a.patient_full_name)+'</b><small>'+esc(a.service_title)+'</small><small>'+esc(a.patient_phone)+'</small><button class="btn chat-open-btn" data-a="chat-open" data-id="'+a.id+'">💬 Відкрити чат</button></div>').join(''):'<div class="calendar-empty-state">На цей день активних записів немає. День вільний.</div>')+'</section>';
+  }
   if(S.ct==='req'){
     if(!S.reqs)return tabs+'<div class="empty">Завантаження…</div>';
     if(!S.reqs.length)return tabs+'<div class="empty">Немає майбутніх записів</div>';
@@ -305,7 +318,9 @@ function act(a,d,el){
   else if(a=='chat-close'){const wasStaff=!S.chatData?.appointment?.is_patient;S.chatId=null;S.chatData=null;S.chatDraft='';stopChatPolling();if(wasStaff)loadCab();else loadMine()}
   else if(a=='chat-send')run(async()=>{const message=S.chatDraft.trim();if(!message)return;const id=S.chatId;await api('/chat/send',{appointment_id:id,message});S.chatDraft='';S.chatData=await api('/chat?appointment_id='+encodeURIComponent(id));render();const box=$('#chat-messages');if(box)box.scrollTop=box.scrollHeight});
   else if(a=='cancel')tg.showConfirm('Скасувати цей запис?',ok=>ok&&run(async()=>{await api('/appointments/cancel',{id:d.id});S.mine=(await api('/appointments/mine')).appointments}));
-  else if(a=='ct'){S.ct=d.v;S.reqs=null;S.sch=null;S.staffServices=null;S.serviceForm=false;loadCab()}
+  else if(a=='ct'){S.ct=d.v;S.reqs=null;S.sch=null;S.staffServices=null;S.staffCalendar=null;S.serviceForm=false;loadCab()}
+  else if(a=='staff-cal-month'){S.staffCalOff=Math.max(0,Math.min(5,(S.staffCalOff||0)+Number(d.v)));S.staffCalDate=null;render()}
+  else if(a=='staff-cal-date'){S.staffCalDate=d.v;render()}
   else if(a=='service-form-open'){S.serviceForm=true;render()}
   else if(a=='service-form-close'){S.serviceForm=false;render()}
   else if(a=='service-create')run(async()=>{const title=$('#ss-title').value.trim(),description=$('#ss-desc').value,duration_minutes=Number($('#ss-duration').value),price=Number($('#ss-price').value);if(!title)throw new Error('Вкажи назву послуги');await api('/staff/service',{title,description,duration_minutes,price,specialist_id:spId()||undefined});S.staffServices=(await api('/staff/services'+(spId()?'?specialist_id='+spId():''))).services;S.serviceForm=false;say('Послугу додано')})
