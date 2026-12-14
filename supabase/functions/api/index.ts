@@ -221,7 +221,9 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         sb.from("services").select("id,title,description,duration_minutes,price").eq("is_active", true).order("title"),
         sb.from("specialist_services").select("specialist_id,service_id,is_active,custom_price,custom_duration_minutes").eq("is_active", true),
       ]);
-      const activeServices = new Map((sv.data ?? []).map((s: Any) => [s.id, s]));
+      const linkedIds = new Set((ss.data ?? []).map((l: Any) => l.service_id));
+      const visibleServices = (sv.data ?? []).filter((s: Any) => linkedIds.has(s.id));
+      const activeServices = new Map(visibleServices.map((s: Any) => [s.id, s]));
       const specialists = (sp.data ?? []).map((s: Any) => {
         const links = (ss.data ?? []).filter((l: Any) => l.specialist_id === s.id && activeServices.has(l.service_id));
         return { ...s, service_ids: links.map((l: Any) => l.service_id),
@@ -230,7 +232,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
             return { ...base, price: l.custom_price ?? base.price, duration_minutes: l.custom_duration_minutes ?? base.duration_minutes };
           }) };
       });
-      return { specialists, services: sv.data ?? [] };
+      return { specialists, services: visibleServices };
     }
 
     case "GET /slots": {
