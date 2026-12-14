@@ -605,6 +605,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (body.photo_url !== undefined) patch.photo_url = str(body.photo_url, 500, "Фото");
       if (body.credentials !== undefined) patch.credentials = Array.isArray(body.credentials) ? body.credentials.map((x: unknown) => str(x, 300, "Документ", true)).filter(Boolean).slice(0, 20) : [];
       if (body.experience_years !== undefined) patch.experience_years = body.experience_years === "" || body.experience_years === null ? null : intIn(body.experience_years, 0, 80, "Досвід");
+      if (body.share_earnings !== undefined) patch.share_earnings = body.share_earnings === true;
       const { error } = await sb.from("specialists").update(patch).eq("id", sp.id);
       if (error) throw dbError(error);
       await audit(user.telegram_id, "profile_updated", sp.id, {});
@@ -613,22 +614,52 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
 
     case "GET /staff/stats": {
       need(user, STAFF);
-      let qb = sb.from("appointments").select("status,created_at,appointment_date").limit(5000);
-      if (user.role === "specialist") {
-        const sp = await mySpecialist(user);
-        if (!sp) throw new HttpError(404, "Профіль спеціаліста не знайдено");
-        qb = qb.eq("specialist_id", sp.id);
-      }
+      const sp = user.role === "specialist" ? await mySpecialist(user) : null;
+      if (user.role === "specialist" && !sp) throw new HttpError(404, "Профіль спеціаліста не знайдено");
+      let qb = sb.from("appointments").select("status,created_at,appointment_date,specialist_id,service_price_snapshot").limit(5000);
+      if (sp) qb = qb.eq("specialist_id", sp.id);
       const { data, error } = await qb;
       if (error) throw dbError(error);
       const today = kyivNow().date;
-      const by: Record<string, number> = { pending: 0, confirmed: 0, rejected: 0, cancelled: 0 };
+      const by: Record<string, number> = { pending: 0, confirmed: 0, completed: 0, no_show: 0, rejected: 0, cancelled: 0 };
       let overdue = 0;
       for (const r of data ?? []) {
         by[r.status] = (by[r.status] ?? 0) + 1;
         if (r.status === "pending" && (r.appointment_date < today || Date.now() - Date.parse(r.created_at) > 86400000)) overdue++;
       }
-      return { by_status: by, overdue_pending: overdue, total: (data ?? []).length };
+      const earnings = (data ?? []).filter((r: Any) => r.status === "completed").reduce((sum: number, r: Any) => sum + Number(r.service_price_snapshot || 0), 0);
+      let share_earnings = false, colleagues: Any[] = [];
+      if (sp) {
+        const { data: own } = await sb.from("specialists").select("share_earnings").eq("id", sp.id).maybeSingle();
+        share_earnings = own?.share_earnings === true;
+        const { data: peers } = await sb.from("specialists").select("id,display_name").eq("is_active", true).eq("share_earnings", true).neq("id", sp.id);
+        for (const peer of peers ?? []) {
+          const total = (data ?? []).length >= 0 ? await sb.from("appointments").select("service_price_snapshot").eq("specialist_id", peer.id).eq("status", "completed").limit(5000) : {data:[]};
+          colleagues.push({ specialist_id: peer.id, display_name: peer.display_name, earnings: (total.data ?? []).reduce((sum: number, r: Any) => sum + Number(r.service_price_snapshot || 0), 0) });
+        }
+      }
+      return { by_status: by, overdue_pending: overdue, total: (data ?? []).length, earnings, share_earnings, colleagues };
+    }
+
+    case "POST /staff/appointment-status": {
+      need(user, STAFF);
+      const id = uuid(body.id);
+      const status = body.status === "completed" ? "completed" : body.status === "no_show" ? "no_show" : null;
+      if (!status) throw bad("Некоректний статус");
+      const L = await loadAppointment(id);
+      if (!L) throw new HttpError(404, "Запис не знайдено");
+      if (user.role === "specialist") {
+        const sp = await mySpecialist(user);
+        if (!sp || L.a.specialist_id !== sp.id) throw new HttpError(403, "Це не ваш запис");
+      } else if (user.role !== "admin") {
+        throw new HttpError(403, "Недостатньо прав для зміни статусу");
+      }
+      if (L.a.status !== "confirmed") throw bad("Змінювати статус можна лише підтвердженого запису");
+      const { data, error } = await sb.from("appointments").update({ status }).eq("id", id).eq("status", "confirmed").select("id,status").maybeSingle();
+      if (error) throw dbError(error);
+      if (!data) throw bad("Статус запису вже змінився");
+      await audit(user.telegram_id, status === "completed" ? "appointment_completed" : "appointment_no_show", id, {});
+      return { ok: true, status };
     }
 
     // ----- admin -----
