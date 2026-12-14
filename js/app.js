@@ -129,9 +129,16 @@ function loadAdmin(){return run(async()=>{
     S.adminSpecId=S.adminSpecId||S.admin.specialists[0]?.id;
     S.adminServiceRows=S.adminSpecId?(await api('/admin/specialist-services?specialist_id='+S.adminSpecId)).services:[];
   }
+  if(S.at==='schedules'){
+    S.adminScheduleId=S.adminScheduleId||S.admin.specialists[0]?.id;
+    if(S.adminScheduleId){
+      S.adminSch=await api('/staff/schedule?specialist_id='+S.adminScheduleId);
+      S.adminScheduleDraft={};for(let d=0;d<7;d++)S.adminScheduleDraft[d]=S.adminSch.weekly.filter(x=>x.day_of_week===d).map(x=>({start_time:x.start_time.slice(0,5),end_time:x.end_time.slice(0,5)}));
+    }else{S.adminSch=null;S.adminScheduleDraft={};}
+  }
 })}
 function adminTabs(){
-  return '<div class="seg admin-tabs">'+[['overview','Огляд'],['appointments','Усі записи'],['specialists','Майстри'],['specialist-services','Послуги майстрів'],['services','Каталог'],['users','Користувачі'],['audit','Журнал']].map(([k,v])=>'<button class="'+(S.at===k?'on':'')+'" data-a="atab" data-v="'+k+'">'+v+'</button>').join('')+'</div>';
+  return '<div class="seg admin-tabs">'+[['overview','Огляд'],['appointments','Усі записи'],['specialists','Майстри'],['schedules','Графіки майстрів'],['specialist-services','Послуги майстрів'],['services','Каталог'],['users','Користувачі'],['audit','Журнал']].map(([k,v])=>'<button class="'+(S.at===k?'on':'')+'" data-a="atab" data-v="'+k+'">'+v+'</button>').join('')+'</div>';
 }
 function specialistForm(p={}){
   const ids=p.service_ids||[];
@@ -174,11 +181,21 @@ function viewAdminSpecialistServices(){
   }).join('');
   return selector+'<p class="hint">Можна задати окрему ціну й тривалість. Якщо поля залишити порожніми, використовуватимуться стандартні значення каталогу.</p>'+cards;
 }
+function viewAdminSchedule(){
+  const specs=S.admin.specialists;
+  if(!specs.length)return '<div class="empty">Спочатку додай спеціалістів.</div>';
+  const selector='<label>Спеціаліст</label><select data-a="admin-schedule-specialist">'+specs.map(p=>'<option value="'+p.id+'" '+(p.id===S.adminScheduleId?'selected':'')+'>'+esc(p.display_name)+'</option>').join('')+'</select>';
+  if(!S.adminSch)return selector+'<div class="empty">Завантаження графіка…</div>';
+  const names=['Нд','Пн','Вт','Ср','Чт','Пт','Сб'],days=[1,2,3,4,5,6,0];
+  const weekly=days.map(d=>{const intervals=S.adminScheduleDraft?.[d]||[];return '<div class="schedule-day"><div class="schedule-day-head"><b>'+names[d]+'</b><span class="hint-inline">'+(intervals.length?intervals.length+' інтерв.':'Вихідний')+'</span></div>'+intervals.map((x,i)=>'<div class="interval-row"><input type="time" data-admin-sched="start" data-day="'+d+'" data-index="'+i+'" value="'+x.start_time+'"><span>—</span><input type="time" data-admin-sched="end" data-day="'+d+'" data-index="'+i+'" value="'+x.end_time+'"><button class="icon-btn" title="Видалити інтервал" data-a="admin-sched-del" data-day="'+d+'" data-index="'+i+'">×</button></div>').join('')+'<button class="add-interval" data-a="admin-sched-add" data-day="'+d+'" '+(intervals.length>=5?'disabled':'')+'>＋ Додати проміжок</button></div>'}).join('');
+  return selector+'<p class="hint">Усі зміни нижче стосуються тільки обраного спеціаліста. Його власний кабінет показуватиме той самий графік.</p><div class="section-head"><div><h3>Щотижневий графік</h3><small>Можна задати до п’яти проміжків на день, наприклад до та після обідньої перерви.</small></div></div>'+weekly+'<button class="btn" data-a="admin-sched-save">Зберегти графік</button><h3>Особливі дати</h3><div class="card col"><label>Дата</label><input type="date" id="admin-od" min="'+new Date().toISOString().slice(0,10)+'"><div class="row"><button class="btn g" data-a="admin-sched-off">Зробити вихідним</button></div><div class="row"><div><label>Початок прийому</label><input type="time" id="admin-od-start" value="09:00"></div><div><label>Кінець прийому</label><input type="time" id="admin-od-end" value="18:00"></div></div><button class="btn" data-a="admin-sched-hours">Задати особливий графік</button></div>'+S.adminSch.overrides.map(o=>'<div class="card top"><span>'+fd(o.override_date)+' — '+(o.is_day_off?'вихідний':(o.intervals||[]).map(x=>x.start_time.slice(0,5)+'–'+x.end_time.slice(0,5)).join(', ')||((o.custom_start||'').slice(0,5)+'–'+(o.custom_end||'').slice(0,5)))+'</span><button class="chip" data-a="admin-sched-deloff" data-v="'+o.override_date+'">Скасувати</button></div>').join('');
+}
 function viewAdmin(){
   if(!isAdmin())return '<div class="empty">Недостатньо прав.</div>';
   const a=S.admin;if(!a)return '<div class="empty">Завантаження адмін-панелі…</div>';
   let body='';
   if(S.at==='appointments')body=viewAdminAppointments();
+  if(S.at==='schedules')body=viewAdminSchedule();
   if(S.at==='specialist-services')body=viewAdminSpecialistServices();
   if(S.at==='overview')body='<div class="grid admin-stats"><div class="card col"><b>'+a.specialists.length+'</b><small>Майстрів</small></div><div class="card col"><b>'+a.services.length+'</b><small>Послуг</small></div><div class="card col"><b>'+a.users.length+'</b><small>Користувачів</small></div></div><p class="hint">Дані оновлюються із сервера. Доступ до змін контролюється сервером.</p>';
   if(S.at==='specialists')body=(S.editSpec!==undefined?specialistForm(S.editSpec||{}):'<button class="btn" data-a="new-spec">+ Додати майстра</button>')+a.specialists.map(p=>'<div class="card top"><div><b>'+esc(p.display_name)+'</b><small>'+(p.is_active?'Активний':'Вимкнений')+' · '+(p.telegram_id?'TG '+esc(p.telegram_id):'без Telegram ID')+'</small><small>'+p.service_ids.length+' послуг</small></div><button class="chip" data-a="edit-spec" data-id="'+p.id+'">Змінити</button></div>').join('');
@@ -212,6 +229,12 @@ function act(a,d,el){
   if(a=='tab'){S.tab=d.v;if(S.tab=='mine')loadMine();else if(S.tab=='cab')loadCab();else if(S.tab=='admin'){S.at='overview';S.editSpec=undefined;S.editSvc=undefined;loadAdmin()}else render()}
   else if(a=='atab'){S.at=d.v;S.editSpec=undefined;S.editSvc=undefined;S.adminServiceRows=null;S.adminApps=null;loadAdmin()}
   else if(a=='admin-when'){S.adminWhen=d.v;S.adminApps=null;loadAdmin()}
+  else if(a=='admin-sched-add'){const day=+d.day;S.adminScheduleDraft[day]=S.adminScheduleDraft[day]||[];if(S.adminScheduleDraft[day].length<5){const prev=S.adminScheduleDraft[day].at(-1);let start=prev?prev.end_time:'09:00';let [h,m]=start.split(':').map(Number);m+=30;h+=Math.floor(m/60);m%=60;start=String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');let eh=Math.min(23,h+2);let end=String(eh).padStart(2,'0')+':00';if(end<=start)return say('На цей день більше немає вільного часу для інтервалу');S.adminScheduleDraft[day].push({start_time:start,end_time:end});render()}}
+  else if(a=='admin-sched-del'){S.adminScheduleDraft[+d.day].splice(+d.index,1);render()}
+  else if(a=='admin-sched-save')run(async()=>{const weekly=Object.keys(S.adminScheduleDraft).map(i=>({day_of_week:Number(i),intervals:S.adminScheduleDraft[i]}));await api('/staff/schedule',{specialist_id:S.adminScheduleId,weekly});S.adminSch=await api('/staff/schedule?specialist_id='+S.adminScheduleId);say('Графік спеціаліста збережено')})
+  else if(a=='admin-sched-off')run(async()=>{const date=$('#admin-od').value;if(!date)throw new Error('Оберіть дату');const r=await api('/staff/override',{specialist_id:S.adminScheduleId,date,is_day_off:true});S.adminSch=await api('/staff/schedule?specialist_id='+S.adminScheduleId);if(r.existing_active_appointments)say('Увага: на цю дату вже є активні записи: '+r.existing_active_appointments+'. Їх потрібно обробити вручну.')})
+  else if(a=='admin-sched-hours')run(async()=>{const date=$('#admin-od').value,start_time=$('#admin-od-start').value,end_time=$('#admin-od-end').value;if(!date)throw new Error('Оберіть дату');if(!start_time||!end_time||end_time<=start_time)throw new Error('Перевірте час початку та завершення');const r=await api('/staff/override',{specialist_id:S.adminScheduleId,date,is_day_off:false,intervals:[{start_time,end_time}]});S.adminSch=await api('/staff/schedule?specialist_id='+S.adminScheduleId);if(r.existing_active_appointments)say('Увага: на цю дату вже є активні записи: '+r.existing_active_appointments+'. Їх потрібно обробити вручну.')})
+  else if(a=='admin-sched-deloff')run(async()=>{await api('/staff/override/delete',{specialist_id:S.adminScheduleId,date:d.v});S.adminSch=await api('/staff/schedule?specialist_id='+S.adminScheduleId)})
   else if(a=='admin-service-add')run(async()=>{await api('/admin/specialist-service/update',{specialist_id:S.adminSpecId,service_id:d.id,is_active:true});S.adminServiceRows=(await api('/admin/specialist-services?specialist_id='+S.adminSpecId)).services})
   else if(a=='admin-service-save')run(async()=>{const price=$('#asp-price-'+d.id).value,duration_minutes=$('#asp-duration-'+d.id).value;await api('/admin/specialist-service/update',{specialist_id:S.adminSpecId,service_id:d.id,is_active:d.active==='1',price,duration_minutes});S.adminServiceRows=(await api('/admin/specialist-services?specialist_id='+S.adminSpecId)).services;say('Налаштування послуги збережено')})
   else if(a=='admin-service-toggle')run(async()=>{const price=$('#asp-price-'+d.id).value,duration_minutes=$('#asp-duration-'+d.id).value;await api('/admin/specialist-service/update',{specialist_id:S.adminSpecId,service_id:d.id,is_active:d.active!=='1',price,duration_minutes});S.adminServiceRows=(await api('/admin/specialist-services?specialist_id='+S.adminSpecId)).services})
@@ -259,8 +282,8 @@ function act(a,d,el){
   else if(a=='deloff')run(async()=>{await api('/staff/override/delete',{specialist_id:spId()||undefined,date:d.v});S.sch=await api('/staff/schedule'+(spId()?'?specialist_id='+spId():''))});
 }
 document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(t&&t.tagName!=='SELECT')act(t.dataset.a,t.dataset,t)});
-document.addEventListener('change',e=>{if(e.target.dataset.a=='tsp'){S.tsp=e.target.value;S.sch=null;S.staffServices=null;loadCab()}else if(e.target.dataset.a==='admin-service-specialist'){S.adminSpecId=e.target.value;S.adminServiceRows=null;loadAdmin()}});
-document.addEventListener('input',e=>{const t=e.target;if(t.dataset.sched){const d=+t.dataset.day,i=+t.dataset.index;if(!S.scheduleDraft[d])return;S.scheduleDraft[d][i][t.dataset.sched==='start'?'start_time':'end_time']=t.value}});
+document.addEventListener('change',e=>{if(e.target.dataset.a=='tsp'){S.tsp=e.target.value;S.sch=null;S.staffServices=null;loadCab()}else if(e.target.dataset.a==='admin-service-specialist'){S.adminSpecId=e.target.value;S.adminServiceRows=null;loadAdmin()}else if(e.target.dataset.a==='admin-schedule-specialist'){S.adminScheduleId=e.target.value;S.adminSch=null;loadAdmin()}});
+document.addEventListener('input',e=>{const t=e.target;if(t.dataset.sched){const d=+t.dataset.day,i=+t.dataset.index;if(!S.scheduleDraft[d])return;S.scheduleDraft[d][i][t.dataset.sched==='start'?'start_time':'end_time']=t.value}if(t.dataset.adminSched){const d=+t.dataset.day,i=+t.dataset.index;if(!S.adminScheduleDraft?.[d]?.[i])return;S.adminScheduleDraft[d][i][t.dataset.adminSched==='start'?'start_time':'end_time']=t.value}});
 document.addEventListener('input',e=>{
   if(e.target.id=='fn')S.f.name=e.target.value;
   if(e.target.id=='fc')S.f.comment=e.target.value;
