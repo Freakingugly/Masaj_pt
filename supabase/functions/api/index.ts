@@ -956,6 +956,28 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       return { ok: true };
     }
 
+    case "GET /admin/reviews": {
+      need(user, ["admin"]);
+      const { data, error } = await sb.from("specialist_reviews")
+        .select("id,appointment_id,specialist_id,patient_user_id,rating,comment,is_published,created_at,specialists(display_name)")
+        .order("created_at", {ascending:false}).limit(200);
+      if (error) throw dbError(error);
+      return { reviews: data ?? [] };
+    }
+
+    case "POST /admin/review/visibility": {
+      need(user, ["admin"]);
+      const id = uuid(body.id);
+      const isPublished = body.is_published === true;
+      const { data, error } = await sb.from("specialist_reviews")
+        .update({is_published:isPublished,updated_at:new Date().toISOString()})
+        .eq("id",id).select("id,is_published").maybeSingle();
+      if (error) throw dbError(error);
+      if (!data) throw new HttpError(404,"Відгук не знайдено");
+      await audit(user.telegram_id,isPublished?"review_published":"review_hidden",id,{});
+      return {ok:true,review:data};
+    }
+
     case "GET /admin/audit": {
       need(user, ["admin"]);
       const limit = Math.min(Number(q.get("limit")) || 100, 300);
