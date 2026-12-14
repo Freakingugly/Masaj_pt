@@ -56,3 +56,7 @@ assert.ok(adminApi.includes("/admin/specialist-service/update"), "Admin can assi
 assert.ok(adminApi.includes("/admin/specialist-service/delete"), "Admin can remove a service from one specialist");
 assert.ok(js.includes("viewAdminAppointments") && js.includes("admin-ok"), "Admin can manage appointments across specialists");
 assert.ok(js.includes("viewAdminSpecialistServices") && js.includes("admin-service-toggle"), "Admin can manage specialist-specific services");
+
+assert.ok(js.includes("viewAdminSchedule") && js.includes("admin-sched-save"), "Admin can edit specialist-specific schedules");
+assert.ok(js.includes("admin-schedule-specialist") && js.includes("admin-sched-off"), "Admin can select a specialist and manage special dates");
+assert.ok(apiSource.includes('case "GET /staff/schedule"') && apiSource.includes('need(user, ["moderator", "admin"])'), "Admin schedule API access is role-checked");
