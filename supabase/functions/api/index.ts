@@ -378,7 +378,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         .insert({ appointment_id: appointmentId, sender_user_id: user.id, body: message })
         .select("id,appointment_id,sender_user_id,body,created_at,read_at").single();
       if (error) throw dbError(error);
-      const patientSending = user.role === "patient";
+      const patientSending = L.a.patient_user_id === user.id;
       const recipientTelegram = patientSending ? L.specialistUser?.telegram_id : L.patient?.telegram_id;
       if (recipientTelegram && recipientTelegram > 0) {
         const recipientPlace = patientSending ? "Кабінет → Заявки" : "Мої записи";
