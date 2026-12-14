@@ -41,11 +41,11 @@ function viewStep3(){
   let cells='';for(let i=0;i<lead;i++)cells+='<span class="calendar-empty"></span>';
   for(let d=1;d<=len;d++){
     const k=y+'-'+String(mo+1).padStart(2,'0')+'-'+String(d).padStart(2,'0'),available=S.days.includes(k);
-    const today=k===new Date().toLocaleDateString('en-CA');
+    const now=new Date(),today=k===now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');
     cells+='<button class="calendar-day '+(S.date===k?'selected':'')+' '+(available?'available':'unavailable')+' '+(today?'today':'')+'" data-a="date" data-v="'+k+'" '+(available?'':'disabled')+'><span>'+d+'</span>'+(available?'<i></i>':'')+'</button>';
   }
   const title=m.toLocaleDateString('uk-UA',{month:'long',year:'numeric'});
-  return '<div class="booking-step-head"><span class="eyebrow">КРОК 3 З 4</span><h1>Оберіть дату та час</h1><p>Заплануйте візит до '+esc(S.spec.display_name)+'</p></div><div class="calendar-summary"><div><small>ОБРАНА ПОСЛУГА</small><b>'+esc(S.svc.title)+'</b><span>'+S.svc.duration_minutes+' хв · '+money(S.svc.price)+'</span></div><button data-a="back-service">Змінити</button></div><section class="calendar-panel"><div class="calendar-toolbar"><button class="calendar-nav" data-a="month" data-v="-1" '+(S.off<=0?'disabled':'')+' aria-label="Попередній місяць">‹</button><div><b>'+title+'</b><small>Доступні дні позначені крапкою</small></div><button class="calendar-nav" data-a="month" data-v="1" aria-label="Наступний місяць">›</button></div><div class="calendar-weekdays">'+['Пн','Вт','Ср','Чт','Пт','Сб','Нд'].map(d=>'<span>'+d+'</span>').join('')+'</div><div class="calendar-days">'+cells+'</div></section><section class="time-section"><div class="section-head"><div><h3>Вільний час</h3><small>'+(S.date?fd(S.date):'Спочатку оберіть доступну дату')+'</small></div>'+(S.date?'<span class="selected-date-pill">'+new Date(S.date+'T12:00:00').toLocaleDateString('uk-UA',{day:'numeric',month:'short'})+'</span>':'')+'</div>'+(S.date?(S.slots.length?'<div class="slots">'+S.slots.map(t=>'<button class="time-slot '+(S.slot===t?'selected':'')+'" data-a="slot" data-v="'+t+'"><span>'+t+'</span><i>'+(S.slot===t?'✓':'')+'</i></button>').join('')+'</div>':'<div class="calendar-empty-state">На цю дату вільного часу немає. Спробуйте інший день.</div>'):'<div class="calendar-empty-state">Оберіть день із позначкою доступності.</div>')+'</section>';
+  return '<div class="booking-step-head"><span class="eyebrow">КРОК 3 З 4</span><h1>Оберіть дату та час</h1><p>Заплануйте візит до '+esc(S.spec.display_name)+'</p></div><div class="calendar-summary"><div><small>ОБРАНА ПОСЛУГА</small><b>'+esc(S.svc.title)+'</b><span>'+S.svc.duration_minutes+' хв · '+money(S.svc.price)+'</span></div><button data-a="back-service">Змінити</button></div><section class="calendar-panel"><div class="calendar-toolbar"><button class="calendar-nav" data-a="month" data-v="-1" '+(S.off<=0?'disabled':'')+' aria-label="Попередній місяць">‹</button><div><b>'+title+'</b><small>Доступні дні позначені крапкою</small></div><button class="calendar-nav" data-a="month" data-v="1" aria-label="Наступний місяць" '+(S.off>=2?'disabled':'')+'>›</button></div><div class="calendar-weekdays">'+['Пн','Вт','Ср','Чт','Пт','Сб','Нд'].map(d=>'<span>'+d+'</span>').join('')+'</div><div class="calendar-days">'+cells+'</div></section><section class="time-section"><div class="section-head"><div><h3>Вільний час</h3><small>'+(S.date?fd(S.date):'Спочатку оберіть доступну дату')+'</small></div>'+(S.date?'<span class="selected-date-pill">'+new Date(S.date+'T12:00:00').toLocaleDateString('uk-UA',{day:'numeric',month:'short'})+'</span>':'')+'</div>'+(S.date?(S.slots.length?'<div class="slots">'+S.slots.map(t=>'<button class="time-slot '+(S.slot===t?'selected':'')+'" data-a="slot" data-v="'+t+'"><span>'+t+'</span><i>'+(S.slot===t?'✓':'')+'</i></button>').join('')+'</div>':'<div class="calendar-empty-state">На цю дату вільного часу немає. Спробуйте інший день.</div>'):'<div class="calendar-empty-state">Оберіть день із позначкою доступності.</div>')+'</section>';
 }
 function viewStep4(){
   return `<div class="booking-step-head"><span class="eyebrow">КРОК 4 З 4</span><h1>Ваші контакти</h1><p>Залишилось підтвердити заявку</p></div><div class="card col"><b>${esc(S.svc.title)} · ${money(S.svc.price)}</b><small>Майстер: ${esc(S.spec.display_name)}</small><small>${fd(S.date)} о ${S.slot}, ${S.svc.duration_minutes} хв</small></div>
@@ -218,8 +218,8 @@ function render(){
   if(!tg||!tg.initData){$('#app').innerHTML='<div class="empty">Відкрийте застосунок через Telegram-бота.</div>';$('#nav').innerHTML='';return}
   if(!S.cat||!S.me){$('#app').innerHTML='<div class="empty">Завантаження…</div>';return}
   const keep=document.activeElement&&document.activeElement.id;
-  const hero=S.tab=='book'&&S.step==1?'<div class="hero"><h1>Запис на масаж</h1><p>Оберіть майстра, послугу й зручний час за три кроки</p></div>':'';
-  const prog=S.tab=='book'?`<div class="prog">${[1,2,3].map(i=>`<i class="${i<=S.step?'on':''}"></i>`).join('')}</div>`:'';
+  const hero='';
+  const prog=S.tab=='book'?`<div class="prog">${[1,2,3,4].map(i=>`<i class="${i<=S.step?'on':''}"></i>`).join('')}</div>`:'';
   $('#app').innerHTML=hero+prog+(S.tab=='book'?[viewStep1,viewStep2,viewStep3,viewStep4][S.step-1]():S.tab=='mine'?viewMine():S.tab=='admin'?viewAdmin():viewCab());
   if(S.tab!='book')$('#app').style.paddingTop='16px';else $('#app').style.paddingTop='';
   $('#nav').innerHTML=[['book','Запис'],['mine','Мої записи'],...(isStaff()?[['cab','Кабінет']]:[]),...(isAdmin()?[['admin','Адмін']]:[])].map(([k,t])=>`<button class="${S.tab==k?'on':''}" data-a="tab" data-v="${k}">${t}</button>`).join('');
@@ -263,7 +263,7 @@ function act(a,d,el){
   else if(a=='svc'){const s=S.spec?.service_options?.find(x=>x.id===d.id);if(!s)return;S.svc=s;S.date=null;S.slot=null;S.slots=[];render()}
   else if(a=='back-spec'){S.step=1;S.svc=null;render()}
   else if(a=='back-service'){S.step=2;S.date=null;S.slot=null;S.slots=[];render()}
-  else if(a=='month'){S.off=Math.max(0,S.off+Number(d.v));S.date=null;S.slot=null;S.slots=[];run(loadDays)}
+  else if(a=='month'){S.off=Math.max(0,Math.min(2,S.off+Number(d.v)));S.date=null;S.slot=null;S.slots=[];run(loadDays)}
   else if(a=='spec-scroll'){const track=$('#specialist-carousel');if(track)track.scrollBy({left:track.clientWidth*.86*Number(d.v),behavior:'smooth'})}
   else if(a=='date')run(async()=>{S.date=d.v;S.slot=null;S.slots=(await api(`/slots?specialist_id=${S.spec.id}&service_id=${S.svc.id}&date=${d.v}`)).slots});
   else if(a=='slot'){S.slot=d.v;render()}
