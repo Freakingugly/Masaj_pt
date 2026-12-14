@@ -65,3 +65,5 @@ assert.ok(js.includes("function viewStep1()") && js.includes("specialist-carouse
 assert.ok(js.includes("function viewStep2()") && js.includes("service-choice"), "Massage selection follows specialist selection");
 assert.ok(js.includes("function viewStep3()") && js.includes("calendar-panel") && js.includes("calendar-day"), "Booking uses the interactive availability calendar");
 assert.ok(js.includes("credentials") && apiSource.includes("credentials"), "Optional specialist certificates and diplomas are supported");
+
+assert.ok(js.includes('specialist-massages') && js.includes('specialist-massage-tag') && js.includes('p.service_options'), 'Specialist cards display their own active massage services');
