@@ -180,8 +180,8 @@ async function enrich(rows: Any[]): Promise<Any[]> {
   const pm = new Map((p.data ?? []).map((x: Any) => [x.id, x]));
   return rows.map((r) => ({
     ...r,
-    service_title: (sm.get(r.service_id) as Any)?.title,
-    service_price: (sm.get(r.service_id) as Any)?.price,
+    service_title: r.service_title_snapshot ?? (sm.get(r.service_id) as Any)?.title,
+    service_price: r.service_price_snapshot ?? (sm.get(r.service_id) as Any)?.price,
     specialist_name: (pm.get(r.specialist_id) as Any)?.display_name,
   }));
 }
@@ -290,6 +290,8 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         patient_user_id: user.id, specialist_id: specialist.id, service_id: service.id,
         appointment_date: date, start_time: start, end_time: end,
         patient_full_name: fullName, patient_phone: phone, comment, status: "pending",
+        service_title_snapshot: service.title, service_price_snapshot: service.price,
+        service_duration_snapshot: service.duration_minutes,
       }).select().single();
       if (error) {
         if (error.code === "23P01") throw new HttpError(409, "Цей час щойно забронював інший клієнт");
