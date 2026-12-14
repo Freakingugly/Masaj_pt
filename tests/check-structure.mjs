@@ -92,7 +92,8 @@ for (const route of [
   assert.ok(patientApi.includes(route), `Patient flow route is present: ${route}`);
 }
 assert.ok(patientApi.includes('can_reschedule:'), "Reschedule eligibility is calculated server-side");
-assert.ok(patientApi.includes('appointment_rescheduled_by_patient'), "Rescheduling is audited");
+assert.ok(patientApi.includes('appointment_rescheduled_by_'), "Patient and staff rescheduling are audited by actor");
+assert.ok(patientApi.includes('specialistAccess') && js.includes('a.can_reschedule?`<button class="btn g" data-a="reschedule"'), "Specialists can reschedule their own eligible appointments");
 assert.ok(apiSource.includes('case "POST /staff/decide"'), "Specialist request decision endpoint is present");
 assert.ok(apiSource.includes('case "GET /staff/appointments"'), "Specialist appointment inbox endpoint is present");
 assert.ok(apiSource.includes('case "POST /staff/schedule"'), "Specialist schedule update endpoint is present");
