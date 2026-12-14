@@ -4,9 +4,10 @@ alter table public.appointments
   add column if not exists reminder_24h_sent_at timestamptz,
   add column if not exists reminder_2h_sent_at timestamptz;
 
-select vault.create_secret('hl7rywmb234ui6JTftTF9KcY-rP3Qq6xjIk-DNVxzJ7ed9EzxLDkFOgysTQo-TWW',
+select vault.create_secret(encode(gen_random_bytes(48), 'hex'),
   'masaj_reminder_cron_secret',
-  'Authorization secret for scheduled appointment reminder Edge Function');
+  'Private authorization secret for scheduled appointment reminder Edge Function')
+where not exists (select 1 from vault.secrets where name = 'masaj_reminder_cron_secret');
 
 select cron.unschedule(jobid)
 from cron.job
