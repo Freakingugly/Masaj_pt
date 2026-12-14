@@ -133,13 +133,13 @@ function rescheduleControls(a){
   if(!['pending','confirmed'].includes(a.status))return '';
   const role=S.me?.user?.role;
   const startsAt=new Date(`${a.date}T${String(a.start_time).slice(0,5)}:00`);
-  const patientHasTime=Number.isFinite(startsAt.getTime())&&(startsAt.getTime()-Date.now())>=120*60*1000;
+  const patientHasTime=Number.isFinite(startsAt.getTime())&&(startsAt.getTime()-Date.now())>120*60*1000;
   const staffCanPropose=role==='specialist'||(['admin','moderator'].includes(role)&&a.can_request_reschedule===true);
   const patientCanPropose=role==='patient'&&patientHasTime;
   const allowed=staffCanPropose||patientCanPropose||a.can_request_reschedule===true;
   const notice=r?.status==='accepted'?'<small class="hint">Останню пропозицію щодо перенесення погоджено.</small>':r?.status==='rejected'?'<small class="hint">Попередню пропозицію щодо перенесення відхилено. Можна надіслати нову.</small>':'';
   if(allowed)return notice+`<button class="btn g" data-a="reschedule-propose" data-id="${a.id}">Запропонувати перенесення</button>`;
-  return notice+'<small class="hint">Пацієнт може запропонувати новий час, якщо до початку запису залишилося щонайменше 2 години. В останні 2 години нову пропозицію може надіслати лише спеціаліст.</small>';
+  return notice+'<small class="hint">Пацієнт може запропонувати перенесення лише тоді, коли до початку запису залишається більше ніж 2 години. За 2 години до початку та пізніше перенесення пацієнтом заборонене. Спеціаліст може запропонувати перенесення в будь-який час.</small>';
 }
 function openRescheduleRequestModal(id){
   const a=[...(S.mine||[]),...(S.reqs||[]),...(S.staffCalendar||[]),...(S.adminApps||[])].find(x=>x.id===id);
