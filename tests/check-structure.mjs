@@ -218,3 +218,14 @@ assert.ok(frontendSource.includes("admin-specialist-media-delete") && apiSource.
 assert.ok(apiSource.includes('case "POST /admin/specialist/media/upload/sign"') && apiSource.includes('need(user, ["admin"])'), "Certificate uploads are admin-only and scoped to the selected specialist");
 
 assert.ok(apiSource.includes('credentials_media: (Array.isArray(s.credentials_media)') && apiSource.includes('admin/specialist/media/upload/complete'), "Admin specialist overview returns document URLs after upload");
+
+
+assert.ok(js.includes("function legalFooter()") && js.includes("function viewLegal()"), "Legal documents are accessible from a compact in-app footer");
+assert.ok(js.includes("legal-open") && js.includes("legal-back"), "Users can open and leave the legal documents center");
+for (const documentTitle of ["Користувацька угода","Правила для спеціалістів","Політика конфіденційності","Авторські права та інтелектуальна власність"]) {
+  assert.ok(js.includes(documentTitle), `Legal document is present: ${documentTitle}`);
+}
+assert.ok(js.includes("безпосередньо спеціалісту після особистої зустрічі") && js.includes("готівкою або переказом на банківську картку"), "Current payment terms direct clients to pay specialists after the in-person service");
+assert.ok(css.includes(".legal-footer-link") && css.includes(".legal-document") && css.includes(".legal-copy"), "Legal document center uses compact responsive styling");
+assert.ok(html.includes("20261215.25"), "Legal document frontend assets use refreshed cache version");
+console.log("Legal documents center regression checks passed.");
