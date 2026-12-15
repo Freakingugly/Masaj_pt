@@ -132,7 +132,7 @@ assert.ok(apiSource.includes('need(user, ["admin"])'), "Sensitive admin routes a
 assert.ok(apiSource.includes('const STAFF = ["specialist", "admin"]') && !apiSource.includes('["admin", "moderator"].includes(user.role)'), "Moderator is excluded from specialist management and appointment-manager routes");
 assert.ok(apiSource.includes('case "GET /admin/support": {\n      need(user, ["admin", "moderator"]);') && apiSource.includes('case "POST /admin/support/reply": {\n      need(user, ["admin", "moderator"]);'), "Moderator retains only support queue and reply permissions");
 assert.ok(apiShared.includes('if (actor.role === "admin") return true;') && !apiShared.includes('actor.role === "moderator"'), "Moderator cannot manage appointments through shared API helper");
-assert.ok(telegramBotShared.includes('if (actor.role === "admin") return true;') && !telegramBotShared.includes('actor.role === "moderator"'), "Moderator cannot manage appointments through Telegram bot helper");
+
 assert.ok(js.includes("const isStaff=()=>S.me&&['specialist','admin'].includes(S.me.user.role)") && js.includes("S.me?.user?.role==='moderator'"), "Moderator UI hides specialist cabinet and exposes support queue");
 
 console.log("Patient, specialist, admin, rescheduling, and resumable-upload regression checks passed.");
@@ -153,6 +153,7 @@ assert.ok(dedupeMigration.includes("DROP CONSTRAINT IF EXISTS appointments_no_ov
 
 const telegramBot = await readFile(new URL("../supabase/functions/telegram-bot/index.ts", import.meta.url), "utf8");
 const telegramBotShared = await readFile(new URL("../supabase/functions/telegram-bot/shared.ts", import.meta.url), "utf8");
+assert.ok(telegramBotShared.includes('if (actor.role === "admin") return true;') && !telegramBotShared.includes('actor.role === "moderator"'), "Moderator cannot manage appointments through Telegram bot helper");
 assert.ok(telegramBot.includes("TELEGRAM_WEBHOOK_SECRET") && telegramBot.includes("x-telegram-bot-api-secret-token"), "Telegram webhook validates its secret token");
 assert.ok(telegramBotShared.includes("ensureUser") && telegramBotShared.includes("canManage"), "Telegram bot authorization helpers are tracked in the repository");
 console.log("Database concurrency and Telegram bot source regression checks passed.");
