@@ -140,7 +140,7 @@ assert.ok(js.includes("const isStaff=()=>S.me&&['specialist','admin'].includes(S
 
 console.log("Patient, specialist, admin, rescheduling, and resumable-upload regression checks passed.");
 
-const reminderMigration = await readFile(new URL("../supabase/migrations/20261214212002_appointment_reminders.sql", import.meta.url), "utf8");
+const reminderMigration = await readFile(new URL("../supabase/migrations/20261214212002_appointment_reminder_schedule.sql", import.meta.url), "utf8");
 const reminderSecurity = await readFile(new URL("../supabase/migrations/20261214212030_secure_reminder_cron_verification.sql", import.meta.url), "utf8");
 assert.ok(apiSource.includes("runScheduledReminders") && apiSource.includes("/internal/reminders"), "Scheduled reminder endpoint is present");
 assert.ok(apiSource.includes("reminder_24h_sent_at") && apiSource.includes("reminder_2h_sent_at"), "24-hour and 2-hour reminder deduplication is present");
