@@ -154,18 +154,19 @@ function slotsFor(date: string, data: Any, step: number, dur: number): string[] 
 }
 
 async function loadPair(specialistId: unknown, serviceId: unknown) {
-  const [sp, sv, link] = await Promise.all([
+  const [sp, sv, link, priorCharge] = await Promise.all([
     sb.from("specialists").select("*").eq("id", uuid(specialistId)).eq("is_active", true).maybeSingle(),
     sb.from("services").select("*").eq("id", uuid(serviceId)).eq("is_active", true).maybeSingle(),
     sb.from("specialist_services").select("specialist_id,is_active,custom_price,custom_duration_minutes,custom_title,custom_description,equipment_fee,equipment_fee_title")
       .eq("specialist_id", uuid(specialistId)).eq("service_id", uuid(serviceId)).eq("is_active", true).maybeSingle(),
+    sb.from("patient_service_equipment_charges").select("service_id").eq("patient_user_id", user.id).eq("specialist_id", uuid(specialistId)).eq("service_id", uuid(serviceId)).maybeSingle(),
   ]);
   if (!sp.data || !sv.data) throw new HttpError(404, "Спеціаліста або послугу не знайдено");
   if (!link.data) throw bad("Цей спеціаліст тимчасово не приймає записи на цю послугу");
   return { specialist: sp.data, service: { ...sv.data, title: link.data.custom_title ?? sv.data.title,
     description: link.data.custom_description ?? sv.data.description,
     price: link.data.custom_price ?? sv.data.price, duration_minutes: link.data.custom_duration_minutes ?? sv.data.duration_minutes,
-    equipment_fee: Number(link.data.equipment_fee || 0), equipment_fee_title: link.data.equipment_fee_title || "Індивідуальний інвентар" } };
+    equipment_fee: priorCharge.data ? 0 : Number(link.data.equipment_fee || 0), equipment_fee_title: link.data.equipment_fee_title || "Індивідуальний інвентар" } };
 }
 
 // ---------- enrich appointment rows ----------
@@ -237,15 +238,17 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "GET /catalog": {
-      const [sp, sv, ss, reviewRows] = await Promise.all([
+      const [sp, sv, ss, reviewRows, chargedRows] = await Promise.all([
         sb.from("specialists").select("id,display_name,bio,experience_years,photo_url,credentials,credentials_media").eq("is_active", true).order("display_name"),
         sb.from("services").select("id,title,description,duration_minutes,price").eq("is_active", true).order("title"),
         sb.from("specialist_services").select("specialist_id,service_id,is_active,custom_price,custom_duration_minutes,custom_title,custom_description,equipment_fee,equipment_fee_title").eq("is_active", true),
         sb.from("specialist_reviews").select("specialist_id,rating,comment,created_at").eq("is_published", true).order("created_at",{ascending:false}),
+        sb.from("patient_service_equipment_charges").select("specialist_id,service_id").eq("patient_user_id", user.id),
       ]);
       const linkedIds = new Set((ss.data ?? []).map((l: Any) => l.service_id));
       const visibleServices = (sv.data ?? []).filter((s: Any) => linkedIds.has(s.id));
       const activeServices = new Map(visibleServices.map((s: Any) => [s.id, s]));
+      const chargedKeys = new Set((chargedRows.data ?? []).map((x: Any) => `${x.specialist_id}:${x.service_id}`));
       const ratingMap = new Map<string, {sum:number,count:number,latest:Any[]}>();
       for (const review of reviewRows.data ?? []) {
         const row = ratingMap.get(review.specialist_id) ?? {sum:0,count:0,latest:[]};
@@ -263,7 +266,8 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
             const base = activeServices.get(l.service_id) as Any;
             return { ...base, title: l.custom_title ?? base.title, description: l.custom_description ?? base.description,
               price: l.custom_price ?? base.price, duration_minutes: l.custom_duration_minutes ?? base.duration_minutes,
-              equipment_fee: Number(l.equipment_fee || 0), equipment_fee_title: l.equipment_fee_title || "Індивідуальний інвентар" };
+              equipment_fee: chargedKeys.has(`${l.specialist_id}:${l.service_id}`) ? 0 : Number(l.equipment_fee || 0),
+              equipment_fee_title: l.equipment_fee_title || "Індивідуальний інвентар" };
           }) };
       });
       return { specialists, services: visibleServices };
