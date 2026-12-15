@@ -163,6 +163,13 @@ console.log("Database concurrency and Telegram bot source regression checks pass
 const supportTicketsMigration = await readFile(new URL("../supabase/migrations/20261214201048_create_support_tickets_center.sql", import.meta.url), "utf8");
 assert.ok(supportTicketsMigration.includes("create table if not exists public.support_tickets"), "Recovered support ticket migration is tracked");
 assert.ok(supportTicketsMigration.includes("support_tickets_user_created") && supportTicketsMigration.includes("enable row level security"), "Support ticket indexes and RLS are tracked");
+const selfServiceMigration = await readFile(new URL("../supabase/migrations/20261215091000_specialist_self_service_profiles.sql", import.meta.url), "utf8");
+const lifecycleMigration = await readFile(new URL("../supabase/migrations/20261215092000_appointment_lifecycle_and_earnings_privacy.sql", import.meta.url), "utf8");
+const chatCleanupMigration = await readFile(new URL("../supabase/migrations/20261215093000_chat_retention_cleanup_every_minute.sql", import.meta.url), "utf8");
+const chatRetentionOriginal = await readFile(new URL("../supabase/migrations/20261214195526_add_optional_chat_closure_and_retention.sql", import.meta.url), "utf8");
+assert.ok(selfServiceMigration.includes("credentials_media") && selfServiceMigration.includes("52428800"), "Specialist document storage migration is tracked at the 50 MB limit");
+assert.ok(lifecycleMigration.includes("share_earnings") && lifecycleMigration.includes("masaj-complete-expired-appointments"), "Appointment lifecycle and earnings privacy migration is tracked");
+assert.ok(chatRetentionOriginal.includes("'0 * * * *'") && chatCleanupMigration.includes("'* * * * *'"), "Original hourly chat cleanup and later per-minute schedule change are both tracked");
 const atomicOverrideMigration = await readFile(new URL("../supabase/migrations/20261215090000_atomic_schedule_override.sql", import.meta.url), "utf8");
 assert.ok(apiSource.includes('sb.rpc("set_schedule_override"'), "Special date overrides use the atomic database function");
 assert.ok(atomicOverrideMigration.includes("set_schedule_override") && atomicOverrideMigration.includes("security definer"), "Atomic schedule override function is tracked");
