@@ -44,6 +44,9 @@ assert.ok(apiSource.includes("work_schedule_intervals"), "Flexible weekly schedu
 assert.ok(apiSource.includes("custom_duration_minutes"), "Per-specialist duration overrides are supported");
 assert.ok(apiSource.includes("custom_price"), "Per-specialist price overrides are supported");
 assert.ok(js.includes("function viewCab()") && js.includes("service-create"), "Specialist self-service UI is present");
+assert.ok(js.includes("if(S.at==='services'){") && js.includes("catalog-specialist-list"), "Global service catalog loads and displays specialist assignment statuses");
+assert.ok(js.includes("catalog-manage-assignments") && js.includes("Керувати призначеннями"), "Global catalog links directly to assignment management");
+
 assert.ok(js.includes('data-a="service-edit"') && js.includes('service-edit-save'), "Specialists can open and save service editing");
 assert.ok(js.includes("se-equipment-enabled") && js.includes("se-equipment-fee") && js.includes("se-equipment-title"), "Service editing includes optional inventory settings");
 assert.ok(apiSource.includes('case "POST /staff/service/update"') && apiSource.includes('patch.equipment_fee=fee'), "Specialist service update API persists inventory settings");
