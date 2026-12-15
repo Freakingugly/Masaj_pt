@@ -1194,11 +1194,14 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (specialistError) throw dbError(specialistError);
       if (!specialist) throw new HttpError(404, "Спеціаліста не знайдено");
 
-      const { count: appointmentCount, error: countError } = await sb.from("appointments")
-        .select("id", { count: "exact", head: true }).eq("specialist_id", specialistId);
+      const [{ count: appointmentCount, error: countError }, { count: reviewCount, error: reviewError }] = await Promise.all([
+        sb.from("appointments").select("id", { count: "exact", head: true }).eq("specialist_id", specialistId),
+        sb.from("specialist_reviews").select("id", { count: "exact", head: true }).eq("specialist_id", specialistId),
+      ]);
       if (countError) throw dbError(countError);
-      if ((appointmentCount ?? 0) > 0) {
-        throw new HttpError(409, "У спеціаліста є історія записів. Щоб не втратити її, профіль не можна видалити — вимкніть спеціаліста.");
+      if (reviewError) throw dbError(reviewError);
+      if ((appointmentCount ?? 0) > 0 || (reviewCount ?? 0) > 0) {
+        throw new HttpError(409, "У спеціаліста є історія записів або відгуки. Щоб не втратити їх, профіль не можна видалити — вимкніть спеціаліста.");
       }
 
       const { error: deleteError } = await sb.from("specialists").delete().eq("id", specialistId);
