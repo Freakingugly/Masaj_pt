@@ -96,6 +96,9 @@ nav button.on{background:linear-gradient(145deg,#e8eef5,#b7c4d2);color:#172334}
 .availability.paused{background:#423a2c;color:#e4d2ae}
 .danger-text{color:#e3a8ad}
 .service-editor{display:block}
+.service-equipment-editor{display:grid;gap:8px;padding:14px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.025)}
+.service-equipment-editor small,.service-equipment-note{color:var(--muted);font-size:12px;line-height:1.45}
+.service-equipment-note{display:block;margin-top:5px}
 .schedule-day{min-width:0;margin:0 0 10px;padding:13px;border:1px solid var(--line);border-radius:17px;background:linear-gradient(145deg,#17263a,#101b2c);box-shadow:var(--shadow)}
 .schedule-day-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:7px}
 .schedule-day-head b{font-size:14px}
