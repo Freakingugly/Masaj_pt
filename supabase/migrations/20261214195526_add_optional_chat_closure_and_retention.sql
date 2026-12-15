@@ -11,7 +11,7 @@ select cron.unschedule(jobid) from cron.job where jobname='masaj-delete-closed-c
 
 select cron.schedule(
   'masaj-delete-closed-chat-messages',
-  '* * * * *',
+  '0 * * * *',
   $job$
     delete from public.appointment_messages m
     using public.appointments a
