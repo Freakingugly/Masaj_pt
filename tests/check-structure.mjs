@@ -209,3 +209,6 @@ assert.ok(js.includes("result.duplicate_warning") && js.includes("admin-service-
 assert.ok(apiSource.includes('need(user, ["admin"])') && apiSource.includes('case "POST /admin/service/delete"'), "Only administrators can globally delete a service");
 assert.ok(apiSource.includes('const STAFF = ["specialist", "admin"]') && apiSource.includes('need(user, ["admin", "moderator"])'), "Moderator permissions remain unchanged");
 console.log("Service catalog cleanup and duplicate-name checks passed.");
+
+assert.ok(frontendSource.includes('id="admin-specialist-photo-file"') && frontendSource.includes("admin/specialist/photo/upload/sign") && frontendSource.includes("admin/specialist/photo/upload/complete"), "Admins can upload a specialist profile photo from a local file");
+assert.ok(apiSource.includes('case "POST /admin/specialist/photo/upload/sign"') && apiSource.includes('case "POST /admin/specialist/photo/upload/complete"') && apiSource.includes('need(user, ["admin"])'), "Admin specialist photo upload is authorized and stored in specialist-assets");
