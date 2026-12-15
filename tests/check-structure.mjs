@@ -36,7 +36,7 @@ assert.ok(css.includes("overflow-x:hidden"), "Responsive layout rules: prevent h
 
 
 const apiShared = await readFile(new URL("../supabase/functions/api/shared.ts", import.meta.url), "utf8");
-const migration = await readFile(new URL("../supabase/migrations/20261214170000_specialist_flexible_services_and_schedule.sql", import.meta.url), "utf8");
+const migration = await readFile(new URL("../supabase/migrations/20261214161757_specialist_flexible_services_and_schedule.sql", import.meta.url), "utf8");
 for (const route of ["/staff/services", "/staff/service/update", "/staff/service/delete", "/staff/schedule"]) {
   assert.ok(apiSource.includes(route), `Expected specialist management route: ${route}`);
 }
@@ -49,7 +49,7 @@ assert.ok(css.includes(".schedule-day") && css.includes(".service-row"), "Specia
 assert.ok(migration.includes("create table if not exists public.work_schedule_intervals"), "Schedule migration is tracked");
 assert.ok(migration.includes("add column if not exists is_active"), "Per-specialist service availability is tracked");
 
-const snapshots = await readFile(new URL("../supabase/migrations/20261214171000_appointment_service_snapshots.sql", import.meta.url), "utf8");
+const snapshots = await readFile(new URL("../supabase/migrations/20261214162258_appointment_service_snapshots.sql", import.meta.url), "utf8");
 assert.ok(apiSource.includes("service_price_snapshot"), "Appointments preserve specialist-specific prices");
 assert.ok(apiSource.includes("service_duration_snapshot"), "Appointments preserve booked service duration");
 assert.ok(snapshots.includes("service_title_snapshot"), "Appointment snapshot migration is tracked");
@@ -113,7 +113,7 @@ assert.ok(js.includes("filtered.slice(0,S.minePage||10)") && js.includes('data-a
 assert.ok(js.includes("mine-filters") && js.includes("mine-filter-btn") && js.includes("Заплановані") && js.includes("Завершені") && js.includes("Відхилені") && js.includes("Перенесені") && js.includes("filtered.slice(0,S.minePage||10)"), "Appointment history has visible category buttons and incremental rendering");
 assert.ok(js.includes("staff-filter") && js.includes("staff-more") && js.includes("S.staffFilter==='planned'") && js.includes("S.staffPage||10"), "Specialist appointment inbox has matching category filters and incremental rendering");
 assert.ok(apiSource.includes('select("id,status,rejection_reason,chat_closed_at,appointment_date,start_time,service_id,specialist_id,service_title_snapshot,service_price_snapshot,comment,reschedule_status,reschedule_requested_by,reschedule_proposed_date,reschedule_proposed_start_time,reschedule_recipient_user_id")'), "Appointment history API returns only fields needed by the patient view");
-const rescheduleMigration = await readFile(new URL("../supabase/migrations/20261214223000_appointment_reschedule_requests.sql", import.meta.url), "utf8");
+const rescheduleMigration = await readFile(new URL("../supabase/migrations/20261214213131_appointment_reschedule_requests.sql", import.meta.url), "utf8");
 assert.ok(rescheduleMigration.includes("accept_appointment_reschedule_request") && rescheduleMigration.includes("reschedule_recipient_user_id"), "Mutual rescheduling migration and atomic approval function are tracked");
 assert.ok(apiSource.includes('case "POST /staff/decide"'), "Specialist request decision endpoint is present");
 assert.ok(apiSource.includes('case "GET /staff/appointments"'), "Specialist appointment inbox endpoint is present");
@@ -140,8 +140,8 @@ assert.ok(js.includes("const isStaff=()=>S.me&&['specialist','admin'].includes(S
 
 console.log("Patient, specialist, admin, rescheduling, and resumable-upload regression checks passed.");
 
-const reminderMigration = await readFile(new URL("../supabase/migrations/20261214220000_appointment_reminders.sql", import.meta.url), "utf8");
-const reminderSecurity = await readFile(new URL("../supabase/migrations/20261214221000_secure_reminder_cron_verification.sql", import.meta.url), "utf8");
+const reminderMigration = await readFile(new URL("../supabase/migrations/20261214212002_appointment_reminder_schedule.sql", import.meta.url), "utf8");
+const reminderSecurity = await readFile(new URL("../supabase/migrations/20261214212030_secure_reminder_cron_verification.sql", import.meta.url), "utf8");
 assert.ok(apiSource.includes("runScheduledReminders") && apiSource.includes("/internal/reminders"), "Scheduled reminder endpoint is present");
 assert.ok(apiSource.includes("reminder_24h_sent_at") && apiSource.includes("reminder_2h_sent_at"), "24-hour and 2-hour reminder deduplication is present");
 assert.ok(reminderMigration.includes("masaj-appointment-reminders") && reminderMigration.includes("*/5 * * * *"), "Appointment reminder cron schedule is tracked");
@@ -160,3 +160,27 @@ assert.ok(telegramBotShared.includes('if (actor.role === "admin") return true;')
 assert.ok(telegramBot.includes("TELEGRAM_WEBHOOK_SECRET") && telegramBot.includes("x-telegram-bot-api-secret-token"), "Telegram webhook validates its secret token");
 assert.ok(telegramBotShared.includes("ensureUser") && telegramBotShared.includes("canManage"), "Telegram bot authorization helpers are tracked in the repository");
 console.log("Database concurrency and Telegram bot source regression checks passed.");
+const supportTicketsMigration = await readFile(new URL("../supabase/migrations/20261214201048_create_support_tickets_center.sql", import.meta.url), "utf8");
+assert.ok(supportTicketsMigration.includes("create table if not exists public.support_tickets"), "Recovered support ticket migration is tracked");
+assert.ok(supportTicketsMigration.includes("support_tickets_user_created") && supportTicketsMigration.includes("enable row level security"), "Support ticket indexes and RLS are tracked");
+const selfServiceMigration = await readFile(new URL("../supabase/migrations/20261215114537_specialist_self_service_profiles.sql", import.meta.url), "utf8");
+const lifecycleMigration = await readFile(new URL("../supabase/migrations/20261215114538_appointment_lifecycle_and_earnings_privacy.sql", import.meta.url), "utf8");
+const chatCleanupMigration = await readFile(new URL("../supabase/migrations/20261215114541_chat_retention_cleanup_every_minute.sql", import.meta.url), "utf8");
+const chatRetentionOriginal = await readFile(new URL("../supabase/migrations/20261214195526_add_optional_chat_closure_and_retention.sql", import.meta.url), "utf8");
+assert.ok(selfServiceMigration.includes("credentials_media") && selfServiceMigration.includes("52428800"), "Specialist document storage migration is tracked at the 50 MB limit");
+assert.ok(lifecycleMigration.includes("share_earnings") && lifecycleMigration.includes("masaj-complete-expired-appointments"), "Appointment lifecycle and earnings privacy migration is tracked");
+assert.ok(chatRetentionOriginal.includes("'0 * * * *'") && chatCleanupMigration.includes("'* * * * *'"), "Original hourly chat cleanup and later per-minute schedule change are both tracked");
+const atomicOverrideMigration = await readFile(new URL("../supabase/migrations/20261215114535_atomic_schedule_override.sql", import.meta.url), "utf8");
+assert.ok(apiSource.includes('sb.rpc("set_schedule_override"'), "Special date overrides use the atomic database function");
+assert.ok(atomicOverrideMigration.includes("set_schedule_override") && atomicOverrideMigration.includes("security definer"), "Atomic schedule override function is tracked");
+assert.ok(apiSource.includes('author:"Клієнт"') && !apiSource.includes('users.get(r.patient_user_id)'), "Public reviews do not expose patient names or usernames");
+
+
+const serviceEditorMigration = await readFile(new URL("../supabase/migrations/20261215114542_specialist_service_editor_and_first_visit_equipment_fee.sql", import.meta.url), "utf8");
+assert.ok(serviceEditorMigration.includes("custom_title") && serviceEditorMigration.includes("custom_description") && serviceEditorMigration.includes("equipment_fee"), "Specialist services support independent title, description, and equipment fee");
+assert.ok(serviceEditorMigration.includes("patient_service_equipment_charges") && serviceEditorMigration.includes("create_appointment_with_equipment_fee"), "First-visit equipment fee is recorded once per patient, specialist, and service");
+assert.ok(apiSource.includes('sb.rpc("create_appointment_with_equipment_fee"') && apiSource.includes("patch.custom_title"), "Booking and specialist service API use the new service fields");
+const frontendSource = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+assert.ok(frontendSource.includes('id="asp-title-') && frontendSource.includes('id="asp-equipment-fee-'), "Admin UI can edit complete specialist service details and equipment fee");
+assert.ok(frontendSource.includes("одноразово при першому візиті"), "Booking UI explains the first-visit equipment fee");
+console.log("Specialist service editor and first-visit equipment fee checks passed.");

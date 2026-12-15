@@ -154,16 +154,19 @@ function slotsFor(date: string, data: Any, step: number, dur: number): string[] 
 }
 
 async function loadPair(specialistId: unknown, serviceId: unknown) {
-  const [sp, sv, link] = await Promise.all([
+  const [sp, sv, link, priorCharge] = await Promise.all([
     sb.from("specialists").select("*").eq("id", uuid(specialistId)).eq("is_active", true).maybeSingle(),
     sb.from("services").select("*").eq("id", uuid(serviceId)).eq("is_active", true).maybeSingle(),
-    sb.from("specialist_services").select("specialist_id,is_active,custom_price,custom_duration_minutes")
+    sb.from("specialist_services").select("specialist_id,is_active,custom_price,custom_duration_minutes,custom_title,custom_description,equipment_fee,equipment_fee_title")
       .eq("specialist_id", uuid(specialistId)).eq("service_id", uuid(serviceId)).eq("is_active", true).maybeSingle(),
+    sb.from("patient_service_equipment_charges").select("service_id").eq("patient_user_id", user.id).eq("specialist_id", uuid(specialistId)).eq("service_id", uuid(serviceId)).maybeSingle(),
   ]);
   if (!sp.data || !sv.data) throw new HttpError(404, "Спеціаліста або послугу не знайдено");
   if (!link.data) throw bad("Цей спеціаліст тимчасово не приймає записи на цю послугу");
-  return { specialist: sp.data, service: { ...sv.data, price: link.data.custom_price ?? sv.data.price,
-    duration_minutes: link.data.custom_duration_minutes ?? sv.data.duration_minutes } };
+  return { specialist: sp.data, service: { ...sv.data, title: link.data.custom_title ?? sv.data.title,
+    description: link.data.custom_description ?? sv.data.description,
+    price: link.data.custom_price ?? sv.data.price, duration_minutes: link.data.custom_duration_minutes ?? sv.data.duration_minutes,
+    equipment_fee: priorCharge.data ? 0 : Number(link.data.equipment_fee || 0), equipment_fee_title: link.data.equipment_fee_title || "Індивідуальний інвентар" } };
 }
 
 // ---------- enrich appointment rows ----------
@@ -235,15 +238,17 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "GET /catalog": {
-      const [sp, sv, ss, reviewRows] = await Promise.all([
+      const [sp, sv, ss, reviewRows, chargedRows] = await Promise.all([
         sb.from("specialists").select("id,display_name,bio,experience_years,photo_url,credentials,credentials_media").eq("is_active", true).order("display_name"),
         sb.from("services").select("id,title,description,duration_minutes,price").eq("is_active", true).order("title"),
-        sb.from("specialist_services").select("specialist_id,service_id,is_active,custom_price,custom_duration_minutes").eq("is_active", true),
+        sb.from("specialist_services").select("specialist_id,service_id,is_active,custom_price,custom_duration_minutes,custom_title,custom_description,equipment_fee,equipment_fee_title").eq("is_active", true),
         sb.from("specialist_reviews").select("specialist_id,rating,comment,created_at").eq("is_published", true).order("created_at",{ascending:false}),
+        sb.from("patient_service_equipment_charges").select("specialist_id,service_id").eq("patient_user_id", user.id),
       ]);
       const linkedIds = new Set((ss.data ?? []).map((l: Any) => l.service_id));
       const visibleServices = (sv.data ?? []).filter((s: Any) => linkedIds.has(s.id));
       const activeServices = new Map(visibleServices.map((s: Any) => [s.id, s]));
+      const chargedKeys = new Set((chargedRows.data ?? []).map((x: Any) => `${x.specialist_id}:${x.service_id}`));
       const ratingMap = new Map<string, {sum:number,count:number,latest:Any[]}>();
       for (const review of reviewRows.data ?? []) {
         const row = ratingMap.get(review.specialist_id) ?? {sum:0,count:0,latest:[]};
@@ -259,7 +264,10 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
           service_ids: links.map((l: Any) => l.service_id),
           service_options: links.map((l: Any) => {
             const base = activeServices.get(l.service_id) as Any;
-            return { ...base, price: l.custom_price ?? base.price, duration_minutes: l.custom_duration_minutes ?? base.duration_minutes };
+            return { ...base, title: l.custom_title ?? base.title, description: l.custom_description ?? base.description,
+              price: l.custom_price ?? base.price, duration_minutes: l.custom_duration_minutes ?? base.duration_minutes,
+              equipment_fee: chargedKeys.has(`${l.specialist_id}:${l.service_id}`) ? 0 : Number(l.equipment_fee || 0),
+              equipment_fee_title: l.equipment_fee_title || "Індивідуальний інвентар" };
           }) };
       });
       return { specialists, services: visibleServices };
@@ -311,13 +319,14 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (!free.includes(start)) throw new HttpError(409, "Цей час уже недоступний, оберіть інший");
 
       const end = toTime(toMin(start) + service.duration_minutes);
-      const { data: created, error } = await sb.from("appointments").insert({
-        patient_user_id: user.id, specialist_id: specialist.id, service_id: service.id,
-        appointment_date: date, start_time: start, end_time: end,
-        patient_full_name: fullName, patient_phone: phone, comment, status: "pending",
-        service_title_snapshot: service.title, service_price_snapshot: service.price,
-        service_duration_snapshot: service.duration_minutes,
-      }).select().single();
+      const { data: created, error } = await sb.rpc("create_appointment_with_equipment_fee", {
+        p_patient_user_id: user.id, p_specialist_id: specialist.id, p_service_id: service.id,
+        p_appointment_date: date, p_start_time: start, p_end_time: end,
+        p_patient_full_name: fullName, p_patient_phone: phone, p_comment: comment,
+        p_service_title: service.title, p_service_price: service.price,
+        p_service_duration: service.duration_minutes, p_equipment_fee: service.equipment_fee || 0,
+        p_equipment_fee_title: service.equipment_fee_title || "Індивідуальний інвентар",
+      }).single();
       if (error) {
         if (error.code === "23P01") throw new HttpError(409, "Цей час щойно забронював інший клієнт");
         throw dbError(error);
@@ -336,7 +345,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       }
       await tg("sendMessage", {
         chat_id: user.telegram_id, parse_mode: "HTML",
-        text: `🕓 Заявку надіслано майстру. Ми повідомимо, щойно її підтвердять.\n📅 ${fmtDate(date)} о ${start} · ${esc(service.title)}`,
+        text: `🕓 Заявку надіслано майстру. Ми повідомимо, щойно її підтвердять.\n📅 ${fmtDate(date)} о ${start} · ${esc(service.title)}${Number(created.service_equipment_fee_snapshot || 0) > 0 ? `\n🧰 ${esc(created.service_equipment_fee_title_snapshot || "Індивідуальний інвентар")}: ${created.service_equipment_fee_snapshot} грн (одноразово)` : ""}`,
       });
       return { ok: true, id: created.id };
     }
@@ -687,12 +696,14 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     case "GET /staff/services": {
       need(user, STAFF);
       const sid = await targetSpecialistId(user, q.get("specialist_id"));
-      const { data, error } = await sb.from("specialist_services").select("service_id,is_active,custom_price,custom_duration_minutes,services(id,title,description,duration_minutes,price,is_active)")
+      const { data, error } = await sb.from("specialist_services").select("service_id,is_active,custom_price,custom_duration_minutes,custom_title,custom_description,equipment_fee,equipment_fee_title,services(id,title,description,duration_minutes,price,is_active)")
         .eq("specialist_id",sid).order("created_at");
       if(error) throw dbError(error);
-      return { services: (data ?? []).map((x:Any)=>({...x.services, is_available:x.is_active,
+      return { services: (data ?? []).map((x:Any)=>({...x.services, id:x.service_id, title:x.custom_title ?? x.services.title,
+        description:x.custom_description ?? x.services.description, is_available:x.is_active,
         price:x.custom_price ?? x.services.price, duration_minutes:x.custom_duration_minutes ?? x.services.duration_minutes,
-        custom_price:x.custom_price, custom_duration_minutes:x.custom_duration_minutes})) };
+        custom_price:x.custom_price, custom_duration_minutes:x.custom_duration_minutes,
+        equipment_fee:Number(x.equipment_fee || 0), equipment_fee_title:x.equipment_fee_title || "Індивідуальний інвентар"})) };
     }
     case "POST /staff/service": {
       need(user, STAFF);
@@ -716,12 +727,10 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if(body.is_active!==undefined) patch.is_active=body.is_active===true;
       if(body.price!==undefined) { const p=Number(body.price); if(!Number.isFinite(p)||p<0||p>1000000) throw bad("Некоректна ціна"); patch.custom_price=p; }
       if(body.duration_minutes!==undefined) patch.custom_duration_minutes=intIn(body.duration_minutes,5,480,"Тривалість");
-      if(body.title!==undefined || body.description!==undefined) {
-        const sr:Any={};
-        if(body.title!==undefined) sr.title=str(body.title,120,"Назва",true);
-        if(body.description!==undefined) sr.description=str(body.description,1000,"Опис");
-        const {error}=await sb.from("services").update(sr).eq("id",serviceId); if(error) throw dbError(error);
-      }
+      if(body.title!==undefined) patch.custom_title=str(body.title,120,"Назва",true);
+      if(body.description!==undefined) patch.custom_description=str(body.description,1000,"Опис");
+      if(body.equipment_fee!==undefined) { const fee=Number(body.equipment_fee); if(!Number.isFinite(fee)||fee<0||fee>1000000) throw bad("Некоректна доплата"); patch.equipment_fee=fee; }
+      if(body.equipment_fee_title!==undefined) patch.equipment_fee_title=str(body.equipment_fee_title,120,"Назва інвентарю");
       const {data,error}=await sb.from("specialist_services").update(patch).eq("specialist_id",sid).eq("service_id",serviceId).select("service_id").maybeSingle();
       if(error) throw dbError(error); if(!data) throw new HttpError(404,"Послугу спеціаліста не знайдено");
       await audit(user.telegram_id,"specialist_service_updated",serviceId,patch);
@@ -781,21 +790,43 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (!isDate(body.date)) throw bad("Некоректна дата");
       const dayOff = body.is_day_off !== false;
       const intervals = Array.isArray(body.intervals) ? body.intervals : [];
-      const row: Any = { specialist_id: sid, override_date: body.date, is_day_off: dayOff, custom_start: null, custom_end: null };
-      if (!dayOff && intervals.length === 1) { row.custom_start = timeStr(intervals[0].start_time,"початок"); row.custom_end = timeStr(intervals[0].end_time,"кінець"); }
-      if (!dayOff && !intervals.length) {
-        row.custom_start = timeStr(body.custom_start,"початок"); row.custom_end = timeStr(body.custom_end,"кінець");
+      const normalizedIntervals = !dayOff
+        ? intervals.map((x: Any) => ({
+            start_time: timeStr(x.start_time, "початок"),
+            end_time: timeStr(x.end_time, "кінець"),
+          }))
+        : [];
+      normalizedIntervals.sort((a: Any, b: Any) => a.start_time.localeCompare(b.start_time));
+      for (let i = 0; i < normalizedIntervals.length; i++) {
+        if (
+          normalizedIntervals[i].end_time <= normalizedIntervals[i].start_time ||
+          (i > 0 && normalizedIntervals[i].start_time < normalizedIntervals[i - 1].end_time)
+        ) throw bad("Перевірте інтервали часу");
       }
-      if (row.custom_start && row.custom_end <= row.custom_start) throw bad("Кінець має бути пізніше за початок");
-      const { error } = await sb.from("schedule_overrides").upsert(row, { onConflict: "specialist_id,override_date" });
+
+      let customStart: string | null = null;
+      let customEnd: string | null = null;
+      if (!dayOff && normalizedIntervals.length === 1) {
+        customStart = normalizedIntervals[0].start_time;
+        customEnd = normalizedIntervals[0].end_time;
+      } else if (!dayOff && normalizedIntervals.length === 0) {
+        customStart = timeStr(body.custom_start, "початок");
+        customEnd = timeStr(body.custom_end, "кінець");
+      }
+      if (customStart && customEnd && customEnd <= customStart) {
+        throw bad("Кінець має бути пізніше за початок");
+      }
+
+      // The database function applies the override and replaces all intervals atomically.
+      const { error } = await sb.rpc("set_schedule_override", {
+        p_specialist_id: sid,
+        p_override_date: body.date,
+        p_is_day_off: dayOff,
+        p_custom_start: customStart,
+        p_custom_end: customEnd,
+        p_intervals: normalizedIntervals,
+      });
       if (error) throw dbError(error);
-      await sb.from("schedule_override_intervals").delete().eq("specialist_id",sid).eq("override_date",body.date);
-      if (!dayOff && intervals.length) {
-        const rows = intervals.map((x: Any)=>({specialist_id:sid,override_date:body.date,start_time:timeStr(x.start_time,"початок"),end_time:timeStr(x.end_time,"кінець")}));
-        rows.sort((a:Any,b:Any)=>a.start_time.localeCompare(b.start_time));
-        for(let i=0;i<rows.length;i++) if(rows[i].end_time<=rows[i].start_time || (i&&rows[i].start_time<rows[i-1].end_time)) throw bad("Перевірте інтервали часу");
-        const {error: ie}=await sb.from("schedule_override_intervals").insert(rows); if(ie) throw dbError(ie);
-      }
       const { count } = await sb.from("appointments").select("id", { count: "exact", head: true })
         .eq("specialist_id", sid).eq("appointment_date", body.date).in("status", ["pending", "confirmed"]);
       await audit(user.telegram_id, "schedule_override_set", sid, { date: body.date, dayOff, intervals: intervals.length });
@@ -1010,7 +1041,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const page = Math.max(1, Number(q.get("page") || 1));
       const pageSize = 5;
       let query = sb.from("specialist_reviews")
-        .select("id,rating,comment,created_at,patient_user_id,specialist_id", {count:"exact"})
+        .select("id,rating,comment,created_at,specialist_id", {count:"exact"})
         .eq("is_published", true);
       if (specialistId) query = query.eq("specialist_id", uuid(specialistId));
       const from = (page - 1) * pageSize;
@@ -1019,21 +1050,17 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         .range(from, from + pageSize - 1);
       if (error) throw dbError(error);
       const rows = data ?? [];
-      const userIds = [...new Set(rows.map((r: Any) => r.patient_user_id))];
       const specialistIds = [...new Set(rows.map((r: Any) => r.specialist_id))];
-      const [usersResult, specialistsResult] = await Promise.all([
-        userIds.length ? sb.from("users").select("id,full_name,username").in("id",userIds) : Promise.resolve({data:[],error:null}),
-        specialistIds.length ? sb.from("specialists").select("id,display_name").in("id",specialistIds) : Promise.resolve({data:[],error:null}),
-      ]);
-      if (usersResult.error) throw dbError(usersResult.error);
-      if (specialistsResult.error) throw dbError(specialistsResult.error);
-      const users = new Map((usersResult.data ?? []).map((u: Any) => [u.id,u]));
-      const specialists = new Map((specialistsResult.data ?? []).map((x: Any) => [x.id,x]));
+      const { data: specialistRows, error: specialistsError } = specialistIds.length
+        ? await sb.from("specialists").select("id,display_name").in("id", specialistIds)
+        : { data: [], error: null };
+      if (specialistsError) throw dbError(specialistsError);
+      const specialists = new Map((specialistRows ?? []).map((x: Any) => [x.id, x]));
       const total = count ?? 0;
       return {
         reviews: rows.map((r: Any) => ({
           id:r.id, rating:r.rating, comment:r.comment, created_at:r.created_at,
-          author:users.get(r.patient_user_id)?.full_name || (users.get(r.patient_user_id)?.username ? "@"+users.get(r.patient_user_id).username : "Клієнт"),
+          author:"Клієнт",
           specialist_name:specialists.get(r.specialist_id)?.display_name || "Спеціаліст",
         })),
         page, page_size:pageSize, total, pages:Math.ceil(total/pageSize),
@@ -1269,7 +1296,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       need(user, ["admin"]);
       const specialistId = uuid(q.get("specialist_id"));
       const { data, error } = await sb.from("specialist_services")
-        .select("specialist_id,service_id,is_active,custom_price,custom_duration_minutes")
+        .select("specialist_id,service_id,is_active,custom_price,custom_duration_minutes,custom_title,custom_description,equipment_fee,equipment_fee_title")
         .eq("specialist_id", specialistId).order("service_id");
       if (error) throw dbError(error);
       return { services: data ?? [] };
@@ -1285,9 +1312,20 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const { data: existing, error: findError } = await sb.from("specialist_services")
         .select("service_id").eq("specialist_id", specialistId).eq("service_id", serviceId).maybeSingle();
       if (findError) throw dbError(findError);
-      const row = { specialist_id: specialistId, service_id: serviceId, is_active: active, custom_price: price, custom_duration_minutes: duration };
+      const title = body.title === undefined ? undefined : str(body.title,120,"Назва",true);
+      const description = body.description === undefined ? undefined : str(body.description,1000,"Опис");
+      const equipmentFee = body.equipment_fee === undefined || body.equipment_fee === "" ? undefined : Number(body.equipment_fee);
+      if (equipmentFee !== undefined && (!Number.isFinite(equipmentFee) || equipmentFee < 0 || equipmentFee > 1000000)) throw bad("Некоректна доплата за інвентар");
+      const equipmentTitle = body.equipment_fee_title === undefined ? undefined : str(body.equipment_fee_title,120,"Назва інвентарю");
+      const row: Any = { specialist_id: specialistId, service_id: serviceId, is_active: active, custom_price: price, custom_duration_minutes: duration };
+      if(title!==undefined) row.custom_title=title;
+      if(description!==undefined) row.custom_description=description;
+      if(equipmentFee!==undefined) row.equipment_fee=equipmentFee;
+      if(equipmentTitle!==undefined) row.equipment_fee_title=equipmentTitle;
       const result = existing
-        ? await sb.from("specialist_services").update({ is_active: active, custom_price: price, custom_duration_minutes: duration }).eq("specialist_id", specialistId).eq("service_id", serviceId)
+        ? await sb.from("specialist_services").update({ is_active: active, custom_price: price, custom_duration_minutes: duration,
+            ...(title!==undefined?{custom_title:title}:{}), ...(description!==undefined?{custom_description:description}:{}),
+            ...(equipmentFee!==undefined?{equipment_fee:equipmentFee}:{}), ...(equipmentTitle!==undefined?{equipment_fee_title:equipmentTitle}:{}) }).eq("specialist_id", specialistId).eq("service_id", serviceId)
         : await sb.from("specialist_services").insert(row);
       if (result.error) throw dbError(result.error);
       await audit(user.telegram_id, existing ? "admin_specialist_service_updated" : "admin_specialist_service_assigned", serviceId, { specialist_id: specialistId, is_active: active, price, duration });

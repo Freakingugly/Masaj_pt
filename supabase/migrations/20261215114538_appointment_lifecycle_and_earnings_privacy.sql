@@ -1,4 +1,4 @@
--- Appointment lifecycle and specialist earnings privacy
+-- Formalize the lifecycle/privacy SQL that was originally applied manually.
 alter table public.specialists
   add column if not exists share_earnings boolean not null default false;
 
@@ -9,13 +9,16 @@ alter table public.appointments
   add constraint appointments_status_check
   check (status = any (array['pending','confirmed','completed','no_show','rejected','cancelled']::text[]));
 
--- Complete confirmed appointments automatically every minute using Kyiv local time.
 create extension if not exists pg_cron;
+
+select cron.unschedule(jobid)
+from cron.job
+where jobname = 'masaj-complete-expired-appointments';
 
 select cron.schedule(
   'masaj-complete-expired-appointments',
   '* * * * *',
-  $$
+  $job$
     update public.appointments
     set status = 'completed'
     where status = 'confirmed'
@@ -26,5 +29,5 @@ select cron.schedule(
           and end_time <= (now() at time zone 'Europe/Kyiv')::time
         )
       );
-  $$
+  $job$
 );
