@@ -1194,6 +1194,11 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (specialistError) throw dbError(specialistError);
       if (!specialist) throw new HttpError(404, "Спеціаліста не знайдено");
       if (!specialist.is_active) return { ok: true, already_inactive: true };
+      const { count: activeCount, error: activeError } = await sb.from("appointments")
+        .select("id", { count: "exact", head: true }).eq("specialist_id", specialistId)
+        .gte("appointment_date", kyivNow().date).in("status", ["pending", "confirmed"]);
+      if (activeError) throw dbError(activeError);
+      if ((activeCount ?? 0) > 0) throw new HttpError(409, "Неможливо видалити спеціаліста: спочатку завершіть або скасуйте його майбутні записи.");
       const { count, error: countError } = await sb.from("appointments")
         .select("id", { count: "exact", head: true }).eq("specialist_id", specialistId);
       if (countError) throw dbError(countError);
