@@ -1178,6 +1178,62 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       return { specialists, services: sv.data ?? [], users };
     }
 
+    case "POST /admin/specialist/media/upload/sign": {
+      need(user, ["admin"]);
+      const specialistId = uuid(body.specialist_id);
+      const { data: specialist, error: specialistError } = await sb.from("specialists").select("id").eq("id", specialistId).maybeSingle();
+      if (specialistError) throw dbError(specialistError);
+      if (!specialist) throw new HttpError(404, "Спеціаліста не знайдено");
+      const mime = str(body.mime_type, 80, "Формат файлу", true)!;
+      if (!["image/jpeg", "image/png", "image/webp", "application/pdf"].includes(mime)) throw bad("Підтримуються JPG, PNG, WEBP та PDF");
+      intIn(body.size, 1, 50 * 1024 * 1024, "Розмір файлу");
+      const ext = mime === "image/jpeg" ? "jpg" : mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "pdf";
+      const path = specialistId + "/certificate/" + crypto.randomUUID() + "." + ext;
+      const { data, error } = await sb.storage.from("specialist-assets").createSignedUploadUrl(path, { upsert: false });
+      if (error) throw dbError(error);
+      return { path, token: data.token, mime_type: mime };
+    }
+
+    case "POST /admin/specialist/media/upload/complete": {
+      need(user, ["admin"]);
+      const specialistId = uuid(body.specialist_id);
+      const path = str(body.path, 500, "Шлях файлу", true)!;
+      if (!path.startsWith(specialistId + "/certificate/")) throw new HttpError(403, "Недійсний шлях файлу");
+      const mime = str(body.mime_type, 80, "Формат файлу", true)!;
+      if (!["image/jpeg", "image/png", "image/webp", "application/pdf"].includes(mime)) throw bad("Непідтримуваний формат файлу");
+      const { data: files, error: listError } = await sb.storage.from("specialist-assets").list(specialistId + "/certificate", { search: path.split("/").pop() });
+      if (listError) throw dbError(listError);
+      if (!(files ?? []).some((f: Any) => f.name === path.split("/").pop())) throw bad("Файл ще не завантажено");
+      const { data: specialist, error: specialistError } = await sb.from("specialists").select("id,credentials_media").eq("id", specialistId).maybeSingle();
+      if (specialistError) throw dbError(specialistError);
+      if (!specialist) throw new HttpError(404, "Спеціаліста не знайдено");
+      const current = Array.isArray(specialist.credentials_media) ? specialist.credentials_media : [];
+      if (current.length >= 30) throw bad("Можна зберігати не більше 30 документів");
+      const item = { path, name: str(body.file_name, 120, "Назва файлу") || "Документ", mime_type: mime };
+      const { error } = await sb.from("specialists").update({ credentials_media: [...current, item] }).eq("id", specialistId);
+      if (error) throw dbError(error);
+      await audit(user.telegram_id, "admin_specialist_document_uploaded", specialistId, { mime_type: mime });
+      return { ok: true, url: sb.storage.from("specialist-assets").getPublicUrl(path).data.publicUrl };
+    }
+
+    case "POST /admin/specialist/media-delete": {
+      need(user, ["admin"]);
+      const specialistId = uuid(body.specialist_id);
+      const path = str(body.path, 500, "Файл", true);
+      if (!path.startsWith(specialistId + "/certificate/")) throw new HttpError(403, "Не можна видалити цей файл");
+      const { data: specialist, error: specialistError } = await sb.from("specialists").select("credentials_media").eq("id", specialistId).maybeSingle();
+      if (specialistError) throw dbError(specialistError);
+      if (!specialist) throw new HttpError(404, "Спеціаліста не знайдено");
+      const current = Array.isArray(specialist.credentials_media) ? specialist.credentials_media : [];
+      if (!current.some((x: Any) => x.path === path)) throw new HttpError(404, "Файл не знайдено");
+      const { error: storageError } = await sb.storage.from("specialist-assets").remove([path]);
+      if (storageError) throw dbError(storageError);
+      const { error } = await sb.from("specialists").update({ credentials_media: current.filter((x: Any) => x.path !== path) }).eq("id", specialistId);
+      if (error) throw dbError(error);
+      await audit(user.telegram_id, "admin_specialist_document_deleted", specialistId, {});
+      return { ok: true };
+    }
+
     case "POST /admin/specialist/photo/upload/sign": {
       need(user, ["admin"]);
       const specialistId = uuid(body.specialist_id);

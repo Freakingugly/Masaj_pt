@@ -212,3 +212,7 @@ console.log("Service catalog cleanup and duplicate-name checks passed.");
 
 assert.ok(frontendSource.includes('id="admin-specialist-photo-file"') && frontendSource.includes("admin/specialist/photo/upload/sign") && frontendSource.includes("admin/specialist/photo/upload/complete"), "Admins can upload a specialist profile photo from a local file");
 assert.ok(apiSource.includes('case "POST /admin/specialist/photo/upload/sign"') && apiSource.includes('case "POST /admin/specialist/photo/upload/complete"') && apiSource.includes('need(user, ["admin"])'), "Admin specialist photo upload is authorized and stored in specialist-assets");
+
+assert.ok(frontendSource.includes('id="admin-specialist-certificate-files"') && frontendSource.includes("admin/specialist/media/upload/sign") && frontendSource.includes("admin/specialist/media/upload/complete"), "Admins can upload multiple specialist certificates and diplomas");
+assert.ok(frontendSource.includes("admin-specialist-media-delete") && apiSource.includes('case "POST /admin/specialist/media-delete"'), "Admins can remove specialist certificate files");
+assert.ok(apiSource.includes('case "POST /admin/specialist/media/upload/sign"') && apiSource.includes('need(user, ["admin"])'), "Certificate uploads are admin-only and scoped to the selected specialist");
