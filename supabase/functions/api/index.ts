@@ -1186,6 +1186,38 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       return { ok: true, id: specId };
     }
 
+    case "POST /admin/specialist/delete": {
+      need(user, ["admin"]);
+      const specialistId = uuid(body.id);
+      const { data: specialist, error: specialistError } = await sb.from("specialists")
+        .select("id,display_name,user_id,is_active").eq("id", specialistId).maybeSingle();
+      if (specialistError) throw dbError(specialistError);
+      if (!specialist) throw new HttpError(404, "Спеціаліста не знайдено");
+      if (!specialist.is_active) return { ok: true, already_inactive: true };
+      const { count, error: countError } = await sb.from("appointments")
+        .select("id", { count: "exact", head: true }).eq("specialist_id", specialistId);
+      if (countError) throw dbError(countError);
+      const { error: updateError } = await sb.from("specialists")
+        .update({ is_active: false }).eq("id", specialistId);
+      if (updateError) throw dbError(updateError);
+      const { error: servicesError } = await sb.from("specialist_services")
+        .update({ is_active: false }).eq("specialist_id", specialistId);
+      if (servicesError) throw dbError(servicesError);
+      if (specialist.user_id) {
+        const { data: linkedUser, error: userError } = await sb.from("users")
+          .select("id,role").eq("id", specialist.user_id).maybeSingle();
+        if (userError) throw dbError(userError);
+        if (linkedUser?.role === "specialist") {
+          const { error: roleError } = await sb.from("users").update({ role: "patient" }).eq("id", specialist.user_id);
+          if (roleError) throw dbError(roleError);
+        }
+      }
+      await audit(user.telegram_id, "specialist_deactivated", specialistId, {
+        name: specialist.display_name, appointment_history_preserved: count ?? 0
+      });
+      return { ok: true, archived: true, preserved_appointments: count ?? 0 };
+    }
+
     case "POST /admin/service": {
       need(user, ["admin"]);
       const price = Number(body.price);
