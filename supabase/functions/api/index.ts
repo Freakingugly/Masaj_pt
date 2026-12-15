@@ -108,7 +108,7 @@ function dbError(e: Any): HttpError {
 function need(user: Any, roles: string[]) {
   if (!roles.includes(user.role)) throw new HttpError(403, "Недостатньо прав");
 }
-const STAFF = ["specialist", "moderator", "admin"];
+const STAFF = ["specialist", "admin"];
 
 // ---------- availability ----------
 async function loadAvailability(specialistId: string, from: string, to: string): Promise<Any> {
@@ -200,7 +200,7 @@ async function chatAppointment(user: Any, id: string): Promise<Any> {
   if (!L) throw new HttpError(404, "Запис не знайдено");
   const patientAccess = user.role === "patient" && L.a.patient_user_id === user.id;
   const specialistAccess = user.role === "specialist" && L.specialist?.user_id === user.id;
-  const adminAccess = user.role === "admin" || user.role === "moderator";
+  const adminAccess = user.role === "admin";
   if (!patientAccess && !specialistAccess && !adminAccess) throw new HttpError(403, "Немає доступу до цього чату");
   return L;
 }
@@ -221,7 +221,7 @@ async function targetSpecialistId(user: Any, requested: unknown): Promise<string
     if (!sp) throw new HttpError(404, "Профіль спеціаліста не знайдено");
     return sp.id;
   }
-  need(user, ["moderator", "admin"]);
+  need(user, ["admin"]);
   return uuid(requested);
 }
 
@@ -419,7 +419,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const L = await chatAppointment(user, appointmentId);
       if (L.a.chat_closed_at) throw new HttpError(403, "Чат закритий. Надсилання повідомлень недоступне.");
       const isAppointmentParticipant = L.a.patient_user_id === user.id || L.specialist?.user_id === user.id;
-      if ((user.role === "admin" || user.role === "moderator") && !isAppointmentParticipant) {
+      if (user.role === "admin" && !isAppointmentParticipant) {
         throw new HttpError(403, "Адміністратор може писати лише в чатах записів, учасником яких він є");
       }
       const message = str(body.message, 2000, "Повідомлення", true)?.trim();
@@ -480,7 +480,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (!L) throw new HttpError(404, "Запис не знайдено");
       const patientAccess = user.role !== "specialist" && L.a.patient_user_id === user.id;
       const specialistAccess = user.role === "specialist" && L.specialist?.user_id === user.id;
-      const managerAccess = ["admin", "moderator"].includes(user.role) && !patientAccess;
+      const managerAccess = user.role === "admin" && !patientAccess;
       if (!patientAccess && !specialistAccess && !managerAccess) throw new HttpError(403, "Немає доступу до цього запису");
       if (!["pending", "confirmed"].includes(L.a.status)) throw bad("Цей запис уже не можна переносити");
       if (patientAccess && minutesUntil(L.a.appointment_date, L.a.start_time) <= CANCEL_MIN_HOURS * 60) throw bad("Пацієнт може запропонувати перенесення лише якщо до початку запису залишається більше ніж 2 години");
@@ -507,7 +507,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (!L) throw new HttpError(404, "Запис не знайдено");
       const patientAccess = user.role !== "specialist" && L.a.patient_user_id === user.id;
       const specialistAccess = user.role === "specialist" && L.specialist?.user_id === user.id;
-      const managerAccess = ["admin", "moderator"].includes(user.role) && !patientAccess;
+      const managerAccess = user.role === "admin" && !patientAccess;
       if (!patientAccess && !specialistAccess && !managerAccess) throw new HttpError(403, "Немає доступу до цього запису");
       if (!["pending", "confirmed"].includes(L.a.status)) throw bad("Цей запис уже не можна переносити");
       if (patientAccess && minutesUntil(L.a.appointment_date, L.a.start_time) <= CANCEL_MIN_HOURS * 60) throw bad("Пацієнт може запропонувати перенесення лише якщо до початку запису залишається більше ніж 2 години");
@@ -666,7 +666,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
           patient_full_name: r.patient_full_name, patient_phone: r.patient_phone, comment: r.comment,
           rejection_reason: r.rejection_reason, service_title: r.service_title, specialist_name: r.specialist_name,
           chat_closed_at: r.chat_closed_at ?? null, has_review: reviewed.has(r.id), chat_unread: unread.get(r.id) ?? 0,
-          can_request_reschedule: (user.role === "specialist" || (["admin", "moderator"].includes(user.role) && (r.patient_user_id !== user.id || minutesUntil(r.appointment_date, r.start_time) > CANCEL_MIN_HOURS * 60))) && ["pending", "confirmed"].includes(r.status) && r.reschedule_status !== "pending",
+          can_request_reschedule: (user.role === "specialist" || (user.role === "admin" && (r.patient_user_id !== user.id || minutesUntil(r.appointment_date, r.start_time) > CANCEL_MIN_HOURS * 60))) && ["pending", "confirmed"].includes(r.status) && r.reschedule_status !== "pending",
           reschedule_request: ["pending", "confirmed"].includes(r.status) && r.reschedule_status ? {
             status: r.reschedule_status, requested_by: r.reschedule_requested_by,
             proposed_date: r.reschedule_proposed_date,
@@ -1059,7 +1059,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       return { ticket:data };
     }
     case "GET /admin/support": {
-      need(user, ["admin"]);
+      need(user, ["admin", "moderator"]);
       const status=q.get("status");
       let query=sb.from("support_tickets").select("*").order("created_at", {ascending:false}).limit(300);
       if(status&&["open","in_progress","resolved","closed"].includes(status))query=query.eq("status",status);
@@ -1072,7 +1072,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       return {tickets:rows.map((r:Any)=>({...r,author:users.get(r.user_id)?.full_name||users.get(r.user_id)?.username||"Користувач",telegram_id:users.get(r.user_id)?.telegram_id,phone:users.get(r.user_id)?.phone}))};
     }
     case "POST /admin/support/reply": {
-      need(user, ["admin"]);
+      need(user, ["admin", "moderator"]);
       const id=uuid(body.id), status=str(body.status,20,"Статус",true)!;
       if(!["open","in_progress","resolved","closed"].includes(status))throw bad("Некоректний статус звернення");
       const reply=str(body.admin_reply,5000,"Відповідь");
