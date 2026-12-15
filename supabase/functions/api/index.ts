@@ -157,13 +157,15 @@ async function loadPair(specialistId: unknown, serviceId: unknown) {
   const [sp, sv, link] = await Promise.all([
     sb.from("specialists").select("*").eq("id", uuid(specialistId)).eq("is_active", true).maybeSingle(),
     sb.from("services").select("*").eq("id", uuid(serviceId)).eq("is_active", true).maybeSingle(),
-    sb.from("specialist_services").select("specialist_id,is_active,custom_price,custom_duration_minutes")
+    sb.from("specialist_services").select("specialist_id,is_active,custom_price,custom_duration_minutes,custom_title,custom_description,equipment_fee,equipment_fee_title")
       .eq("specialist_id", uuid(specialistId)).eq("service_id", uuid(serviceId)).eq("is_active", true).maybeSingle(),
   ]);
   if (!sp.data || !sv.data) throw new HttpError(404, "Спеціаліста або послугу не знайдено");
   if (!link.data) throw bad("Цей спеціаліст тимчасово не приймає записи на цю послугу");
-  return { specialist: sp.data, service: { ...sv.data, price: link.data.custom_price ?? sv.data.price,
-    duration_minutes: link.data.custom_duration_minutes ?? sv.data.duration_minutes } };
+  return { specialist: sp.data, service: { ...sv.data, title: link.data.custom_title ?? sv.data.title,
+    description: link.data.custom_description ?? sv.data.description,
+    price: link.data.custom_price ?? sv.data.price, duration_minutes: link.data.custom_duration_minutes ?? sv.data.duration_minutes,
+    equipment_fee: Number(link.data.equipment_fee || 0), equipment_fee_title: link.data.equipment_fee_title || "Індивідуальний інвентар" } };
 }
 
 // ---------- enrich appointment rows ----------
@@ -238,7 +240,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const [sp, sv, ss, reviewRows] = await Promise.all([
         sb.from("specialists").select("id,display_name,bio,experience_years,photo_url,credentials,credentials_media").eq("is_active", true).order("display_name"),
         sb.from("services").select("id,title,description,duration_minutes,price").eq("is_active", true).order("title"),
-        sb.from("specialist_services").select("specialist_id,service_id,is_active,custom_price,custom_duration_minutes").eq("is_active", true),
+        sb.from("specialist_services").select("specialist_id,service_id,is_active,custom_price,custom_duration_minutes,custom_title,custom_description,equipment_fee,equipment_fee_title").eq("is_active", true),
         sb.from("specialist_reviews").select("specialist_id,rating,comment,created_at").eq("is_published", true).order("created_at",{ascending:false}),
       ]);
       const linkedIds = new Set((ss.data ?? []).map((l: Any) => l.service_id));
@@ -259,7 +261,9 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
           service_ids: links.map((l: Any) => l.service_id),
           service_options: links.map((l: Any) => {
             const base = activeServices.get(l.service_id) as Any;
-            return { ...base, price: l.custom_price ?? base.price, duration_minutes: l.custom_duration_minutes ?? base.duration_minutes };
+            return { ...base, title: l.custom_title ?? base.title, description: l.custom_description ?? base.description,
+              price: l.custom_price ?? base.price, duration_minutes: l.custom_duration_minutes ?? base.duration_minutes,
+              equipment_fee: Number(l.equipment_fee || 0), equipment_fee_title: l.equipment_fee_title || "Індивідуальний інвентар" };
           }) };
       });
       return { specialists, services: visibleServices };
@@ -311,13 +315,14 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (!free.includes(start)) throw new HttpError(409, "Цей час уже недоступний, оберіть інший");
 
       const end = toTime(toMin(start) + service.duration_minutes);
-      const { data: created, error } = await sb.from("appointments").insert({
-        patient_user_id: user.id, specialist_id: specialist.id, service_id: service.id,
-        appointment_date: date, start_time: start, end_time: end,
-        patient_full_name: fullName, patient_phone: phone, comment, status: "pending",
-        service_title_snapshot: service.title, service_price_snapshot: service.price,
-        service_duration_snapshot: service.duration_minutes,
-      }).select().single();
+      const { data: created, error } = await sb.rpc("create_appointment_with_equipment_fee", {
+        p_patient_user_id: user.id, p_specialist_id: specialist.id, p_service_id: service.id,
+        p_appointment_date: date, p_start_time: start, p_end_time: end,
+        p_patient_full_name: fullName, p_patient_phone: phone, p_comment: comment,
+        p_service_title: service.title, p_service_price: service.price,
+        p_service_duration: service.duration_minutes, p_equipment_fee: service.equipment_fee || 0,
+        p_equipment_fee_title: service.equipment_fee_title || "Індивідуальний інвентар",
+      }).single();
       if (error) {
         if (error.code === "23P01") throw new HttpError(409, "Цей час щойно забронював інший клієнт");
         throw dbError(error);
@@ -336,7 +341,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       }
       await tg("sendMessage", {
         chat_id: user.telegram_id, parse_mode: "HTML",
-        text: `🕓 Заявку надіслано майстру. Ми повідомимо, щойно її підтвердять.\n📅 ${fmtDate(date)} о ${start} · ${esc(service.title)}`,
+        text: `🕓 Заявку надіслано майстру. Ми повідомимо, щойно її підтвердять.\n📅 ${fmtDate(date)} о ${start} · ${esc(service.title)}${Number(created.service_equipment_fee_snapshot || 0) > 0 ? `\n🧰 ${esc(created.service_equipment_fee_title_snapshot || "Індивідуальний інвентар")}: ${created.service_equipment_fee_snapshot} грн (одноразово)` : ""}`,
       });
       return { ok: true, id: created.id };
     }
@@ -687,12 +692,14 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     case "GET /staff/services": {
       need(user, STAFF);
       const sid = await targetSpecialistId(user, q.get("specialist_id"));
-      const { data, error } = await sb.from("specialist_services").select("service_id,is_active,custom_price,custom_duration_minutes,services(id,title,description,duration_minutes,price,is_active)")
+      const { data, error } = await sb.from("specialist_services").select("service_id,is_active,custom_price,custom_duration_minutes,custom_title,custom_description,equipment_fee,equipment_fee_title,services(id,title,description,duration_minutes,price,is_active)")
         .eq("specialist_id",sid).order("created_at");
       if(error) throw dbError(error);
-      return { services: (data ?? []).map((x:Any)=>({...x.services, is_available:x.is_active,
+      return { services: (data ?? []).map((x:Any)=>({...x.services, id:x.service_id, title:x.custom_title ?? x.services.title,
+        description:x.custom_description ?? x.services.description, is_available:x.is_active,
         price:x.custom_price ?? x.services.price, duration_minutes:x.custom_duration_minutes ?? x.services.duration_minutes,
-        custom_price:x.custom_price, custom_duration_minutes:x.custom_duration_minutes})) };
+        custom_price:x.custom_price, custom_duration_minutes:x.custom_duration_minutes,
+        equipment_fee:Number(x.equipment_fee || 0), equipment_fee_title:x.equipment_fee_title || "Індивідуальний інвентар"})) };
     }
     case "POST /staff/service": {
       need(user, STAFF);
@@ -716,12 +723,10 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if(body.is_active!==undefined) patch.is_active=body.is_active===true;
       if(body.price!==undefined) { const p=Number(body.price); if(!Number.isFinite(p)||p<0||p>1000000) throw bad("Некоректна ціна"); patch.custom_price=p; }
       if(body.duration_minutes!==undefined) patch.custom_duration_minutes=intIn(body.duration_minutes,5,480,"Тривалість");
-      if(body.title!==undefined || body.description!==undefined) {
-        const sr:Any={};
-        if(body.title!==undefined) sr.title=str(body.title,120,"Назва",true);
-        if(body.description!==undefined) sr.description=str(body.description,1000,"Опис");
-        const {error}=await sb.from("services").update(sr).eq("id",serviceId); if(error) throw dbError(error);
-      }
+      if(body.title!==undefined) patch.custom_title=str(body.title,120,"Назва",true);
+      if(body.description!==undefined) patch.custom_description=str(body.description,1000,"Опис");
+      if(body.equipment_fee!==undefined) { const fee=Number(body.equipment_fee); if(!Number.isFinite(fee)||fee<0||fee>1000000) throw bad("Некоректна доплата"); patch.equipment_fee=fee; }
+      if(body.equipment_fee_title!==undefined) patch.equipment_fee_title=str(body.equipment_fee_title,120,"Назва інвентарю");
       const {data,error}=await sb.from("specialist_services").update(patch).eq("specialist_id",sid).eq("service_id",serviceId).select("service_id").maybeSingle();
       if(error) throw dbError(error); if(!data) throw new HttpError(404,"Послугу спеціаліста не знайдено");
       await audit(user.telegram_id,"specialist_service_updated",serviceId,patch);
