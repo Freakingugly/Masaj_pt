@@ -69,6 +69,7 @@ assert.ok(js.includes("credentials") && apiSource.includes("credentials"), "Opti
 assert.ok(js.includes('specialist-massages') && js.includes('specialist-massage-tag') && js.includes('p.service_options'), 'Specialist cards display their own active massage services');
 
 assert.ok(apiSource.includes('GET /chat') && apiSource.includes('POST /chat/send'), "Appointment chat API supports reading and sending messages");
+assert.ok(apiSource.includes('case "POST /chat/delete"') && apiSource.includes('const ownsAsPatient = L.a.patient_user_id === user.id && ["patient","admin"].includes(user.role);') && apiSource.includes('const ownsAsSpecialist = L.specialist?.user_id === user.id && ["specialist","admin"].includes(user.role);') && apiSource.includes("if (!ownsAsPatient && !ownsAsSpecialist)"), "Admin can delete rejected chat only when acting as the appointment owner");
 assert.ok(apiSource.includes('chatAppointment') && apiSource.includes('appointment_messages') && apiSource.includes('unreadChatCounts'), "Appointment chat is private to booking participants and tracks unread messages");
 assert.ok(js.includes("function viewChat()") && js.includes("chat-open") && js.includes("chat-send"), "Patients and specialists can open and use the appointment chat");
 assert.ok(js.includes("Чат зі спеціалістом") && js.includes("Чат із пацієнтом") && js.includes("startChatPolling"), "Chat is available in both patient and specialist booking views with live refresh");
