@@ -165,7 +165,7 @@ async function onMessage(msg: Any) {
 
   if (text?.startsWith("/start")) {
     if (st) await clearState(from.id);
-    const staff = user.role !== "patient" ? "\n\nВи маєте роль «" + user.role + "». Заявки приходять сюди, управління — у розділі «Кабінет» застосунку." : "";
+    const staff = ["specialist", "admin"].includes(user.role) ? "\n\nВи маєте роль «" + user.role + "». Заявки приходять сюди, управління — у розділі «Кабінет» застосунку." : "";
     await tg("sendMessage", {
       chat_id: from.id,
       text: "Вітаю! 🌿 Це бот запису на масаж. Натисніть кнопку нижче, щоб обрати майстра, послугу та зручний час." + staff,
