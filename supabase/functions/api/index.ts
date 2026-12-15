@@ -781,21 +781,43 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (!isDate(body.date)) throw bad("Некоректна дата");
       const dayOff = body.is_day_off !== false;
       const intervals = Array.isArray(body.intervals) ? body.intervals : [];
-      const row: Any = { specialist_id: sid, override_date: body.date, is_day_off: dayOff, custom_start: null, custom_end: null };
-      if (!dayOff && intervals.length === 1) { row.custom_start = timeStr(intervals[0].start_time,"початок"); row.custom_end = timeStr(intervals[0].end_time,"кінець"); }
-      if (!dayOff && !intervals.length) {
-        row.custom_start = timeStr(body.custom_start,"початок"); row.custom_end = timeStr(body.custom_end,"кінець");
+      const normalizedIntervals = !dayOff
+        ? intervals.map((x: Any) => ({
+            start_time: timeStr(x.start_time, "початок"),
+            end_time: timeStr(x.end_time, "кінець"),
+          }))
+        : [];
+      normalizedIntervals.sort((a: Any, b: Any) => a.start_time.localeCompare(b.start_time));
+      for (let i = 0; i < normalizedIntervals.length; i++) {
+        if (
+          normalizedIntervals[i].end_time <= normalizedIntervals[i].start_time ||
+          (i > 0 && normalizedIntervals[i].start_time < normalizedIntervals[i - 1].end_time)
+        ) throw bad("Перевірте інтервали часу");
       }
-      if (row.custom_start && row.custom_end <= row.custom_start) throw bad("Кінець має бути пізніше за початок");
-      const { error } = await sb.from("schedule_overrides").upsert(row, { onConflict: "specialist_id,override_date" });
+
+      let customStart: string | null = null;
+      let customEnd: string | null = null;
+      if (!dayOff && normalizedIntervals.length === 1) {
+        customStart = normalizedIntervals[0].start_time;
+        customEnd = normalizedIntervals[0].end_time;
+      } else if (!dayOff && normalizedIntervals.length === 0) {
+        customStart = timeStr(body.custom_start, "початок");
+        customEnd = timeStr(body.custom_end, "кінець");
+      }
+      if (customStart && customEnd && customEnd <= customStart) {
+        throw bad("Кінець має бути пізніше за початок");
+      }
+
+      // The database function applies the override and replaces all intervals atomically.
+      const { error } = await sb.rpc("set_schedule_override", {
+        p_specialist_id: sid,
+        p_override_date: body.date,
+        p_is_day_off: dayOff,
+        p_custom_start: customStart,
+        p_custom_end: customEnd,
+        p_intervals: normalizedIntervals,
+      });
       if (error) throw dbError(error);
-      await sb.from("schedule_override_intervals").delete().eq("specialist_id",sid).eq("override_date",body.date);
-      if (!dayOff && intervals.length) {
-        const rows = intervals.map((x: Any)=>({specialist_id:sid,override_date:body.date,start_time:timeStr(x.start_time,"початок"),end_time:timeStr(x.end_time,"кінець")}));
-        rows.sort((a:Any,b:Any)=>a.start_time.localeCompare(b.start_time));
-        for(let i=0;i<rows.length;i++) if(rows[i].end_time<=rows[i].start_time || (i&&rows[i].start_time<rows[i-1].end_time)) throw bad("Перевірте інтервали часу");
-        const {error: ie}=await sb.from("schedule_override_intervals").insert(rows); if(ie) throw dbError(ie);
-      }
       const { count } = await sb.from("appointments").select("id", { count: "exact", head: true })
         .eq("specialist_id", sid).eq("appointment_date", body.date).in("status", ["pending", "confirmed"]);
       await audit(user.telegram_id, "schedule_override_set", sid, { date: body.date, dayOff, intervals: intervals.length });
@@ -1010,7 +1032,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const page = Math.max(1, Number(q.get("page") || 1));
       const pageSize = 5;
       let query = sb.from("specialist_reviews")
-        .select("id,rating,comment,created_at,patient_user_id,specialist_id", {count:"exact"})
+        .select("id,rating,comment,created_at,specialist_id", {count:"exact"})
         .eq("is_published", true);
       if (specialistId) query = query.eq("specialist_id", uuid(specialistId));
       const from = (page - 1) * pageSize;
@@ -1019,21 +1041,17 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         .range(from, from + pageSize - 1);
       if (error) throw dbError(error);
       const rows = data ?? [];
-      const userIds = [...new Set(rows.map((r: Any) => r.patient_user_id))];
       const specialistIds = [...new Set(rows.map((r: Any) => r.specialist_id))];
-      const [usersResult, specialistsResult] = await Promise.all([
-        userIds.length ? sb.from("users").select("id,full_name,username").in("id",userIds) : Promise.resolve({data:[],error:null}),
-        specialistIds.length ? sb.from("specialists").select("id,display_name").in("id",specialistIds) : Promise.resolve({data:[],error:null}),
-      ]);
-      if (usersResult.error) throw dbError(usersResult.error);
-      if (specialistsResult.error) throw dbError(specialistsResult.error);
-      const users = new Map((usersResult.data ?? []).map((u: Any) => [u.id,u]));
-      const specialists = new Map((specialistsResult.data ?? []).map((x: Any) => [x.id,x]));
+      const { data: specialistRows, error: specialistsError } = specialistIds.length
+        ? await sb.from("specialists").select("id,display_name").in("id", specialistIds)
+        : { data: [], error: null };
+      if (specialistsError) throw dbError(specialistsError);
+      const specialists = new Map((specialistRows ?? []).map((x: Any) => [x.id, x]));
       const total = count ?? 0;
       return {
         reviews: rows.map((r: Any) => ({
           id:r.id, rating:r.rating, comment:r.comment, created_at:r.created_at,
-          author:users.get(r.patient_user_id)?.full_name || (users.get(r.patient_user_id)?.username ? "@"+users.get(r.patient_user_id).username : "Клієнт"),
+          author:"Клієнт",
           specialist_name:specialists.get(r.specialist_id)?.display_name || "Спеціаліст",
         })),
         page, page_size:pageSize, total, pages:Math.ceil(total/pageSize),
