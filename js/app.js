@@ -6,7 +6,7 @@ const hap=t=>tg&&tg.HapticFeedback&&tg.HapticFeedback.selectionChanged();
 const fd=d=>d.split('-').reverse().join('.');
 const money=p=>Math.round(p)+' грн';
 const ST={pending:'Очікує підтвердження',confirmed:'Підтверджено',completed:'Завершено',no_show:'Не з’явився',rejected:'Відхилено',cancelled:'Скасовано'};
-const S={tab:'book',step:1,mode:'spec',spec:null,svc:null,off:0,days:[],date:null,slots:[],slot:null,f:{name:'',phone:'+380',comment:''},ct:'req',profile:null,publicReviews:[],reviewPage:1,reviewPages:1,reviewTotal:0,supportTickets:[],adminSupport:[],supportFilter:'all',minePage:10,mineFilter:'planned',mineHideHistory:false};
+const S={tab:'book',step:1,mode:'spec',spec:null,svc:null,off:0,days:[],date:null,slots:[],slot:null,f:{name:'',phone:'+380',comment:''},ct:'req',profile:null,publicReviews:[],reviewPage:1,reviewPages:1,reviewTotal:0,supportTickets:[],adminSupport:[],supportFilter:'all',minePage:10,mineFilter:'planned',staffPage:10,staffFilter:'planned',mineHideHistory:false};
 
 async function api(path,body){
   const r=await fetch(API+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json','X-Telegram-Init-Data':tg?tg.initData:''},body:body?JSON.stringify(body):undefined});
@@ -223,8 +223,20 @@ function viewCab(){
   }
   if(S.ct==='req'){
     if(!S.reqs)return tabs+'<div class="empty">Завантаження…</div>';
-    if(!S.reqs.length)return tabs+'<div class="empty">Немає майбутніх записів</div>';
-    return tabs+S.reqs.map(a=>`<div class="card col"><div class="top appointment-head"><b class="appointment-time">${fd(a.date)} · ${a.start_time}–${a.end_time}</b><span class="st ${a.status}">${ST[a.status]}</span></div><div>${esc(a.patient_full_name)} · <a href="tel:${esc(a.patient_phone)}" style="color:var(--ac)">${esc(a.patient_phone)}</a></div><small>${esc(a.service_title)} · ${esc(a.specialist_name)}</small>${a.comment?`<small>«${esc(a.comment)}»</small>`:''}<button class="btn chat-open-btn" data-a="chat-open" data-id="${a.id}">${a.chat_closed_at?'🔒 Чат завершено':'💬 Чат із пацієнтом'} ${a.chat_unread?`<span class="chat-unread">${a.chat_unread}</span>`:''}</button>${rescheduleControls(a)}${a.status==='rejected'&&!a.chat_closed_at?'<button class="btn r" data-a="chat-delete-rejected" data-id="'+a.id+'">🗑 Видалити чат зараз</button>':''}${a.status==='completed'&&a.has_review&&!a.chat_closed_at?`<button class="btn r" data-a="chat-close-for-all" data-id="${a.id}">🔒 Завершити чат і видалити переписку через 3 дні</button>`:''}${a.status=='pending'?`<div class="row"><button class="btn" data-a="ok" data-id="${a.id}">Підтвердити</button><button class="btn r" data-a="no" data-id="${a.id}">Відхилити</button></div>`:a.status=='confirmed'?`<div class="row"><button class="btn" data-a="appointment-complete" data-id="${a.id}">✓ Завершити</button><button class="btn r" data-a="appointment-no-show" data-id="${a.id}">Не з’явився</button></div>`:a.status=='completed'?`<button class="btn r" data-a="appointment-no-show" data-id="${a.id}">Позначити: не з’явився</button>`:''}</div>`).join('');
+    const isTransferred=a=>a.reschedule_request?.status==='accepted'||a.reschedule_status==='accepted'||a.was_rescheduled===true;
+    const filtered=S.reqs.filter(a=>{
+      if(S.staffFilter==='planned')return ['pending','confirmed'].includes(a.status);
+      if(S.staffFilter==='completed')return a.status==='completed'||a.status==='no_show';
+      if(S.staffFilter==='rejected')return a.status==='rejected';
+      if(S.staffFilter==='cancelled')return a.status==='cancelled';
+      if(S.staffFilter==='transferred')return isTransferred(a);
+      return true;
+    });
+    const visible=filtered.slice(0,S.staffPage||10);
+    const filterOptions=[['planned','Заплановані'],['completed','Завершені'],['rejected','Відхилені'],['cancelled','Скасовані'],['transferred','Перенесені'],['all','Усі']];
+    const tools='<div class="mine-filters" role="group" aria-label="Фільтр записів спеціаліста">'+filterOptions.map(([value,label])=>'<button type="button" class="mine-filter-btn '+(S.staffFilter===value?'on':'')+'" data-a="staff-filter" data-v="'+value+'" aria-pressed="'+(S.staffFilter===value?'true':'false')+'">'+label+'</button>').join('')+'</div>';
+    const cards=visible.map(a=>'<div class="card col"><div class="top appointment-head"><b class="appointment-time">'+fd(a.date)+' · '+a.start_time+'–'+a.end_time+'</b><span class="st '+a.status+'">'+(ST[a.status]||a.status)+'</span></div><div>'+esc(a.patient_full_name)+' · <a href="tel:'+esc(a.patient_phone)+'" style="color:var(--ac)">'+esc(a.patient_phone)+'</a></div><small>'+esc(a.service_title)+' · '+esc(a.specialist_name)+'</small>'+(a.comment?'<small>«'+esc(a.comment)+'»</small>':'')+'<button class="btn chat-open-btn" data-a="chat-open" data-id="'+a.id+'">'+(a.chat_closed_at?'🔒 Чат завершено':'💬 Чат із пацієнтом')+(a.chat_unread?'<span class="chat-unread">'+a.chat_unread+'</span>':'')+'</button>'+rescheduleControls(a)+(a.status==='rejected'&&!a.chat_closed_at?'<button class="btn r" data-a="chat-delete-rejected" data-id="'+a.id+'">🗑 Видалити чат зараз</button>':'')+(a.status==='completed'&&a.has_review&&!a.chat_closed_at?'<button class="btn r" data-a="chat-close-for-all" data-id="'+a.id+'">🔒 Завершити чат і видалити переписку через 3 дні</button>':'')+(a.status==='pending'?'<div class="row"><button class="btn" data-a="ok" data-id="'+a.id+'">Підтвердити</button><button class="btn r" data-a="no" data-id="'+a.id+'">Відхилити</button></div>':a.status==='confirmed'?'<div class="row"><button class="btn" data-a="appointment-complete" data-id="'+a.id+'">✓ Завершити</button><button class="btn r" data-a="appointment-no-show" data-id="'+a.id+'">Не з’явився</button></div>':a.status==='completed'?'<button class="btn r" data-a="appointment-no-show" data-id="'+a.id+'">Позначити: не з’явився</button>':'')+'</div>').join('');
+    return tabs+tools+'<small class="hint">Показано '+visible.length+' із '+filtered.length+'</small>'+(cards||'<div class="empty">Записів у цій категорії немає.</div>')+(visible.length<filtered.length?'<button class="btn g" data-a="staff-more">Показати ще</button>':'');
   }
   if(S.ct==='services'){
     if(!S.staffServices)return tabs+sel+'<div class="empty">Завантаження послуг…</div>';
@@ -400,6 +412,8 @@ function render(){
 function act(a,d,el){
   hap();
   if(a==='mine-more'){S.minePage=(S.minePage||10)+10;render()}
+  else if(a==='staff-more'){S.staffPage=(S.staffPage||10)+10;render()}
+  else if(a==='staff-filter'&&['planned','completed','rejected','cancelled','transferred','all'].includes(d.v)){S.staffFilter=d.v;S.staffPage=10;render()}
   else if(a==='mine-filter'&&['planned','completed','rejected','cancelled','transferred','all'].includes(d.v)){S.mineFilter=d.v;S.minePage=10;render()}
   else if(a=='tab'){if(S.chatId){S.chatId=null;S.chatData=null;stopChatPolling()}S.tab=d.v;if(S.tab=='mine')loadMine();else if(S.tab=='cab')loadCab();else if(S.tab=='support'){S.supportTickets=null;run(async()=>{S.supportTickets=(await api('/support/tickets')).tickets})}else if(S.tab=='admin'){S.at='overview';S.editSpec=undefined;S.editSvc=undefined;loadAdmin()}else render()}
   else if(a==='admin-menu-open'){S.adminMenuOpen=true;render()}
