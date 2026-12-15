@@ -184,3 +184,14 @@ const frontendSource = await readFile(new URL("../js/app.js", import.meta.url), 
 assert.ok(frontendSource.includes('id="asp-title-') && frontendSource.includes('id="asp-equipment-fee-'), "Admin UI can edit complete specialist service details and equipment fee");
 assert.ok(frontendSource.includes("одноразово при першому візиті"), "Booking UI explains the first-visit equipment fee");
 console.log("Specialist service editor and first-visit equipment fee checks passed.");
+
+const serviceCleanupMigration = await readFile(new URL("../supabase/migrations/20261215120334_service_catalog_cleanup.sql", import.meta.url), "utf8");
+assert.ok(serviceCleanupMigration.includes("remove_specialist_service") && serviceCleanupMigration.includes("admin_remove_service"), "Service cleanup RPCs are tracked");
+assert.ok(serviceCleanupMigration.includes("patient_service_equipment_charges") && serviceCleanupMigration.includes("service_archived"), "Service history is preserved when a service is removed");
+assert.ok(apiSource.includes("const activeSpecialistIds = new Set") && apiSource.includes("const activeLinks = (ss.data ?? []).filter"), "Patient catalog only exposes services linked to active specialists");
+assert.ok(apiSource.includes('sb.rpc("remove_specialist_service"') && apiSource.includes('sb.rpc("admin_remove_service"'), "Specialist and admin service deletion use safe database cleanup");
+assert.ok(apiSource.includes("duplicateWarning") && apiSource.includes("toLocaleLowerCase(\"uk-UA\")"), "Duplicate-name warning is scoped to the same specialist without blocking creation");
+assert.ok(js.includes("result.duplicate_warning") && js.includes("admin-service-delete"), "Specialists receive a non-blocking duplicate warning and admins can delete services");
+assert.ok(apiSource.includes('need(user, ["admin"])') && apiSource.includes('case "POST /admin/service/delete"'), "Only administrators can globally delete a service");
+assert.ok(apiSource.includes('const STAFF = ["specialist", "admin"]') && apiSource.includes('need(user, ["admin", "moderator"])'), "Moderator permissions remain unchanged");
+console.log("Service catalog cleanup and duplicate-name checks passed.");
