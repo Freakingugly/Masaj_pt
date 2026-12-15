@@ -410,3 +410,116 @@ nav button.on{background:linear-gradient(145deg,#e8eef5,#b7c4d2);color:#172334}
 .mine-filter-btn{display:flex;align-items:center;justify-content:center;min-width:0;min-height:42px;padding:9px 8px;border:1px solid rgba(229,237,247,.18);border-radius:12px;background:#1c2b40;color:#d8e2ed;font-size:13px;font-weight:750;line-height:1.25;white-space:normal;overflow-wrap:anywhere}
 .mine-filter-btn.on{background:#dce4ed;border-color:#dce4ed;color:#142033;box-shadow:0 3px 12px #0003}
 @media(min-width:700px){.mine-filters{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+
+/* === Emerald & Gold Spa Identity === */
+:root{
+ --brand:#c6a15a;--brand-strong:#f1d79b;--brand-soft:#3b3020;
+ --bg:#07120f;--surface:#10231c;--surface-2:#183329;--text:#f4f0e5;--muted:#b7b5a6;
+ --line:rgba(214,187,126,.22);--radius:20px;--shadow:0 16px 42px rgba(0,0,0,.34);
+ color-scheme:dark;
+}
+html{background:#07120f}
+body{
+ background:
+  radial-gradient(ellipse at 50% -12%,rgba(174,133,62,.18),transparent 42%),
+  radial-gradient(ellipse at 0% 42%,rgba(28,83,57,.32),transparent 44%),
+  radial-gradient(ellipse at 100% 78%,rgba(19,66,45,.28),transparent 42%),
+  linear-gradient(180deg,#07120f 0%,#0b1b14 48%,#07120f 100%);
+ color:var(--text)
+}
+body:before{
+ content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.17;
+ background-image:radial-gradient(ellipse at 12% 18%,rgba(213,178,105,.16),transparent 28%),radial-gradient(ellipse at 88% 70%,rgba(59,111,72,.2),transparent 32%);
+}
+h1,h2,h3{color:#f5f0e3}
+a{color:#e4c987}
+.card,.schedule-day,.calendar-panel,.service-choice,.calendar-summary{
+ border-color:rgba(211,178,111,.2);
+ background:linear-gradient(145deg,rgba(24,55,41,.96),rgba(11,31,23,.98));
+ box-shadow:var(--shadow)
+}
+.card.on,.service-choice.selected{
+ border-color:#c9a45d;
+ background:linear-gradient(145deg,#284b36,#173425);
+ box-shadow:0 0 0 1px rgba(211,177,105,.2) inset,0 16px 38px #0006
+}
+.hero{
+ color:#fbf3df;border-bottom-color:rgba(222,190,124,.3);
+ background:
+  linear-gradient(90deg,rgba(4,18,12,.92),rgba(7,24,15,.76) 56%,rgba(8,25,16,.62)),
+  radial-gradient(ellipse at 78% 18%,rgba(204,163,82,.3),transparent 48%),
+  linear-gradient(135deg,#183c29,#07150e 76%);
+}
+.hero:after{background:linear-gradient(115deg,transparent 18%,rgba(221,190,126,.09) 48%,transparent 76%)}
+.hero p{color:#d2cfbd}
+.eyebrow,.specialist-kicker{color:#d7b66e}
+.booking-intro h1,.booking-step-head h1{color:#f6f0e1}
+.booking-intro p,.booking-step-head p{color:#c2c1b2}
+.specialist-slide{
+ border-color:rgba(218,185,112,.25);
+ background:linear-gradient(150deg,#1b402c,#0b2116 78%);
+ box-shadow:0 22px 52px rgba(0,0,0,.4)
+}
+.specialist-portrait{background:radial-gradient(circle at 50% 25%,#3d6547,#142b1d 72%)}
+.specialist-experience,.specialist-bottom{color:#e5d8b7}
+.specialist-bio{color:#c7c5b6}
+.credential{border-color:rgba(218,185,112,.22);background:rgba(201,164,93,.09);color:#e6d8b8}
+.specialist-arrow{background:linear-gradient(145deg,#f1d99d,#b78b42);color:#172318}
+.seg{border-color:rgba(212,181,115,.2);background:rgba(6,21,14,.8)}
+.seg button.on,nav button.on,.d.on,.calendar-day.selected{
+ background:linear-gradient(145deg,#f2dfad,#bd944d);color:#1c281c;box-shadow:0 5px 16px #0005
+}
+.seg button{color:#c2bead}
+.cal button,.chip,.carousel-controls button,.calendar-nav{
+ border-color:rgba(214,183,116,.28);background:#183528;color:#f0e5c8
+}
+.grid b,.calendar-weekdays span{color:#b9b7a7}
+.d,.d:not(:disabled):not(.on),.calendar-day{background:#173225;color:#eee7d5}
+.d.on,.calendar-day.selected{color:#1b281d}
+.calendar-day.available{border-color:rgba(212,181,115,.25);background:linear-gradient(145deg,#254a34,#183324)}
+.calendar-day.available i{background:#dfc17b}
+.calendar-day.today:not(.selected){box-shadow:inset 0 0 0 1px #c7a15a}
+.slots .s{border-color:rgba(212,181,115,.3);background:#173225;color:#eee6d2}
+.slots .s.on{background:linear-gradient(145deg,#f1dca6,#bc9148);border-color:#f1dca6;color:#1c281c}
+label,.field-label{color:#d1c8ad}
+input,textarea,select{
+ border-color:rgba(211,181,119,.24);background:#091a12;color:#f4f0e5;
+ box-shadow:inset 0 1px 3px #0005
+}
+input:focus,textarea:focus,select:focus{border-color:#c9a45d;box-shadow:0 0 0 3px rgba(201,164,93,.17)}
+input[type=checkbox]{accent-color:#c6a15a}
+.btn{
+ border-color:#d8b66d;background:linear-gradient(145deg,#f1d99f,#b98e47);
+ color:#1b281d;box-shadow:0 8px 22px rgba(0,0,0,.32)
+}
+.btn.g{background:#193728;border-color:rgba(214,183,116,.26);color:#e8dfc9;box-shadow:none}
+.btn.r{background:linear-gradient(145deg,#a95650,#743b35);border-color:#b86c60;color:#fff}
+nav{
+ border-color:rgba(211,181,119,.28);background:rgba(6,22,14,.91);
+ box-shadow:0 14px 38px #0009
+}
+nav button{color:#c0bdaE}
+nav button.on{color:#1b281d}
+.st{border-color:rgba(222,193,132,.2);color:#f2e7ce}
+.pending{background:#756039}.confirmed{background:#285d43}.rejected{background:#713e3b}.cancelled{background:#48594b}
+.tags i,.availability{border-color:rgba(214,183,116,.2);background:#203d2b;color:#e9dfc7}
+.availability.available{background:#1d4934;color:#c4e2c7}
+.availability.paused{background:#51432b;color:#ead7a9}
+.box{border-color:rgba(211,181,119,.25);background:linear-gradient(160deg,#173627,#0a1b12)}
+.selected-specialist-mini{border-color:rgba(211,181,119,.24);background:#10271a}
+.selected-specialist-mini button,.calendar-summary button{color:#e1c98e}
+.mini-avatar{background:#34563b;color:#f5eddb}
+.prog i{background:#314838}
+.prog i.on{background:linear-gradient(90deg,#b98f48,#f0d89e);box-shadow:0 0 12px #c9a45a55}
+.service-choice-mark{border-color:#b99a5c;color:#f0d99e}
+.icon-btn{border-color:#69413b;background:#38241f;color:#f0b8a8}
+.add-interval{border-color:rgba(214,183,116,.34);background:rgba(22,51,34,.7);color:#e7d8b5}
+.admin-stats b{color:#e5c77f}
+.empty{color:#c1beaf}
+.hint,.hint-inline{color:#b9b7a7}
+.danger-text{color:#e7a8a0}
+@media(hover:hover) and (pointer:fine){
+ nav button:hover,.chip:hover,.cal button:hover{background:#294b34}
+ .btn:hover{filter:brightness(1.08)}
+}
