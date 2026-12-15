@@ -445,7 +445,7 @@ function act(a,d,el){
   else if(a=='admin-ok')run(async()=>{await api('/staff/decide',{id:d.id,decision:'confirm'});S.adminApps=(await api('/staff/appointments'+(S.adminWhen==='past'?'?when=past':''))).appointments})
   else if(a=='admin-no')rejectModal(d.id,true)
   else if(a=='new-spec'){S.editSpec=null;render()}
-  else if(a=='delete-spec'){const p=S.admin.specialists.find(x=>x.id===d.id);if(p)tg.showConfirm('Прибрати спеціаліста «'+p.display_name+'» з активного списку? Його профіль буде деактивовано, історія записів і відгуків збережеться.',ok=>ok&&run(async()=>{const r=await api('/admin/specialist/delete',{id:d.id});S.editSpec=undefined;S.admin=await api('/admin/overview');say('Спеціаліста деактивовано. Історію збережено'+(r.preserved_appointments?' ('+r.preserved_appointments+' записів)':''))}))}
+  else if(a=='delete-spec'){const p=S.admin.specialists.find(x=>x.id===d.id);if(p)tg.showConfirm('Видалити профіль спеціаліста «'+p.display_name+'» назавжди? Графік і прив’язки послуг також буде видалено. Якщо є історія записів, сервер не дозволить видалення.',ok=>ok&&run(async()=>{await api('/admin/specialist/delete',{id:d.id});S.editSpec=undefined;S.admin=await api('/admin/overview');say('Профіль спеціаліста видалено. Його Telegram-акаунт залишився звичайним пацієнтом.')}))}
   else if(a=='edit-spec'){S.editSpec=S.admin.specialists.find(x=>x.id===d.id);render()}
   else if(a=='new-service'){S.editSvc=null;render()}
   else if(a=='edit-service'){S.editSvc=S.admin.services.find(x=>x.id===d.id);render()}
