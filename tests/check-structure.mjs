@@ -160,6 +160,9 @@ assert.ok(telegramBotShared.includes('if (actor.role === "admin") return true;')
 assert.ok(telegramBot.includes("TELEGRAM_WEBHOOK_SECRET") && telegramBot.includes("x-telegram-bot-api-secret-token"), "Telegram webhook validates its secret token");
 assert.ok(telegramBotShared.includes("ensureUser") && telegramBotShared.includes("canManage"), "Telegram bot authorization helpers are tracked in the repository");
 console.log("Database concurrency and Telegram bot source regression checks passed.");
+const supportTicketsMigration = await readFile(new URL("../supabase/migrations/20261214201048_create_support_tickets_center.sql", import.meta.url), "utf8");
+assert.ok(supportTicketsMigration.includes("create table if not exists public.support_tickets"), "Recovered support ticket migration is tracked");
+assert.ok(supportTicketsMigration.includes("support_tickets_user_created") && supportTicketsMigration.includes("enable row level security"), "Support ticket indexes and RLS are tracked");
 const atomicOverrideMigration = await readFile(new URL("../supabase/migrations/20261215090000_atomic_schedule_override.sql", import.meta.url), "utf8");
 assert.ok(apiSource.includes('sb.rpc("set_schedule_override"'), "Special date overrides use the atomic database function");
 assert.ok(atomicOverrideMigration.includes("set_schedule_override") && atomicOverrideMigration.includes("security definer"), "Atomic schedule override function is tracked");
