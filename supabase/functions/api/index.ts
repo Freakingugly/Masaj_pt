@@ -1292,7 +1292,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       need(user, ["admin"]);
       const specialistId = uuid(q.get("specialist_id"));
       const { data, error } = await sb.from("specialist_services")
-        .select("specialist_id,service_id,is_active,custom_price,custom_duration_minutes")
+        .select("specialist_id,service_id,is_active,custom_price,custom_duration_minutes,custom_title,custom_description,equipment_fee,equipment_fee_title")
         .eq("specialist_id", specialistId).order("service_id");
       if (error) throw dbError(error);
       return { services: data ?? [] };
@@ -1308,9 +1308,20 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const { data: existing, error: findError } = await sb.from("specialist_services")
         .select("service_id").eq("specialist_id", specialistId).eq("service_id", serviceId).maybeSingle();
       if (findError) throw dbError(findError);
-      const row = { specialist_id: specialistId, service_id: serviceId, is_active: active, custom_price: price, custom_duration_minutes: duration };
+      const title = body.title === undefined ? undefined : str(body.title,120,"Назва",true);
+      const description = body.description === undefined ? undefined : str(body.description,1000,"Опис");
+      const equipmentFee = body.equipment_fee === undefined || body.equipment_fee === "" ? undefined : Number(body.equipment_fee);
+      if (equipmentFee !== undefined && (!Number.isFinite(equipmentFee) || equipmentFee < 0 || equipmentFee > 1000000)) throw bad("Некоректна доплата за інвентар");
+      const equipmentTitle = body.equipment_fee_title === undefined ? undefined : str(body.equipment_fee_title,120,"Назва інвентарю");
+      const row: Any = { specialist_id: specialistId, service_id: serviceId, is_active: active, custom_price: price, custom_duration_minutes: duration };
+      if(title!==undefined) row.custom_title=title;
+      if(description!==undefined) row.custom_description=description;
+      if(equipmentFee!==undefined) row.equipment_fee=equipmentFee;
+      if(equipmentTitle!==undefined) row.equipment_fee_title=equipmentTitle;
       const result = existing
-        ? await sb.from("specialist_services").update({ is_active: active, custom_price: price, custom_duration_minutes: duration }).eq("specialist_id", specialistId).eq("service_id", serviceId)
+        ? await sb.from("specialist_services").update({ is_active: active, custom_price: price, custom_duration_minutes: duration,
+            ...(title!==undefined?{custom_title:title}:{}), ...(description!==undefined?{custom_description:description}:{}),
+            ...(equipmentFee!==undefined?{equipment_fee:equipmentFee}:{}), ...(equipmentTitle!==undefined?{equipment_fee_title:equipmentTitle}:{}) }).eq("specialist_id", specialistId).eq("service_id", serviceId)
         : await sb.from("specialist_services").insert(row);
       if (result.error) throw dbError(result.error);
       await audit(user.telegram_id, existing ? "admin_specialist_service_updated" : "admin_specialist_service_assigned", serviceId, { specialist_id: specialistId, is_active: active, price, duration });
