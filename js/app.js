@@ -160,7 +160,7 @@ function openRescheduleRequestModal(id){
     await api('/appointments/reschedule-request',{id,date:date.value,start_time:time.value});
     modal.remove();
     if(S.tab==='mine')S.mine=(await api('/appointments/mine')).appointments;
-    else {S.reqs=(await api('/staff/appointments')).appointments;if(S.ct==='cal')S.staffCalendar=S.reqs;}
+    else {S.reqs=await fetchStaffAppointments();if(S.ct==='cal')S.staffCalendar=S.reqs;}
     render();say('Запит на перенесення надіслано. Запис зміниться після згоди іншої сторони.');
   })};
 }
@@ -185,9 +185,13 @@ function viewMine(){
 // ---------- staff cabinet ----------
 const isStaff=()=>S.me&&S.me.user.role!=='patient';
 const spId=()=>S.me.user.role==='specialist'?'':`${S.tsp}`;
+async function fetchStaffAppointments(){
+  const [future,past]=await Promise.all([api('/staff/appointments'),api('/staff/appointments?when=past')]);
+  return [...(future.appointments||[]),...(past.appointments||[])];
+}
 function loadCab(){return run(async()=>{
   if(S.me.user.role!=='specialist')S.tsp=S.tsp||S.cat.specialists[0]?.id;
-  if(S.ct==='req')S.reqs=(await api('/staff/appointments')).appointments;
+  if(S.ct==='req')S.reqs=await fetchStaffAppointments();
   else if(S.ct==='stats')S.staffStats=await api('/staff/stats');
   else if(S.ct==='profile')S.profile=(await api('/staff/profile')).profile;
   else if(S.ct==='sch'){
