@@ -1,6 +1,6 @@
 # Supabase migration reconciliation
 
-**Production safety:** do not run `supabase db push`, `supabase migration repair`, reset, or apply SQL to production until the baseline and seed history are recovered or a formally reviewed replacement plan is approved, and a verified backup exists.
+**Production safety:** no production migration, migration repair, reset, Edge Function deployment, or schema change has been executed during this work. Keep that boundary until the changes have passed isolated testing and a verified backup exists.
 
 ## Production migration history
 
@@ -24,28 +24,42 @@ The production project reports 17 applied versions:
 - `20261214220147` — `deduplicate_appointment_overlap_and_index_foreign_keys`
 - `20261214220259` — `enforce_ten_minute_booking_buffer`
 
-## Recovered / reconciled files
+## Recovered and reconciled history
 
-- The three duplicate `20261214190000` prefixes have been removed.
-- Migration filenames with clear one-to-one matches have been aligned to production versions.
-- `20261214201048_create_support_tickets_center.sql` was reconstructed from the live production catalog: table columns/defaults, checks, foreign keys, indexes, RLS state and grants. Production currently has zero support-ticket rows. This is a catalog-based reconstruction, **not the original source SQL**, and must be reviewed before using it to bootstrap a new database.
-- The chat-retention migration filename now matches the exact recorded production migration name.
+- The original baseline schema and seed SQL were recovered from `supabase_migrations.schema_migrations.statements` and restored under their original versions.
+- The support-ticket migration was also recovered from the same migration-history table and restored exactly.
+- The duplicate `20261214190000` prefixes were removed. All 17 production migration versions now have corresponding local files.
+- The original chat-retention migration ran hourly. A later repository change switched the live cron job to every minute. The original migration file now reflects the recorded SQL, and a separate pending migration tracks the later schedule change.
+- The original reminder migration record contains a literal secret. That literal is intentionally **not** copied into GitHub. The local migration creates a random secret only when one does not already exist. Production Vault metadata shows the reminder secret was subsequently updated/rotated; the current cron job and verifier use Vault dynamically.
+- The local overlap migration differs only in formatting/comments from the recorded SQL.
+- The reminder migration is intentionally safer than the historical recorded SQL because it does not embed the old literal secret.
 
-## Still unresolved
+## Previously manual production changes now tracked as pending migrations
 
-1. `20261214110757_massage_booking_schema` — original baseline SQL is not present in the repository's reachable migration history.
-2. `20261214110804_massage_booking_seed` — original seed SQL is not present. Current production rows cannot be assumed to equal the original seed data.
-3. `20261214180000_appointment_lifecycle_and_earnings_privacy.sql` — local migration has no matching production history version, although its `share_earnings` column, appointment status constraint and cron job exist in production. Establish whether it was applied manually or its version history was lost.
-4. `20261215091000_specialist_self_service_profiles.sql` — local migration has no matching production history version, although `credentials_media` and the `specialist-assets` bucket exist. Establish whether it was applied manually or folded into another deployment.
-5. `20261215090000_atomic_schedule_override.sql` is a new pending migration created by this fix. It has **not** been applied to production.
+The following objects already exist in production, but their original SQL was applied outside the recorded 17-version migration history:
 
-## Safe next steps
+- `share_earnings`, the appointment status check, and the `masaj-complete-expired-appointments` cron job.
+- `credentials_media` and the `specialist-assets` bucket (now 50 MB).
 
-1. Recover original baseline and seed SQL from the original operator/deployment machine, Supabase SQL editor history, backups, or another trusted copy. Do not synthesize them from current data.
-2. Compare each recovered migration body with production schema and data.
-3. Determine the true origin of lifecycle and specialist self-service changes; do not mark them applied solely because objects exist.
-4. Review the catalog-reconstructed support migration against a fresh disposable database.
-5. Run all migrations in order on an isolated test database and run API/Edge Function tests.
-6. Only after all checks and a verified backup, prepare a separate, explicitly approved production rollout.
+They are now represented by idempotent pending migrations with new versions so a fresh environment can reproduce the current setup. These new versions are not recorded as applied in production.
 
-The API branch calls `set_schedule_override`; its SQL migration must be applied before that API version is deployed. Production Edge Functions and database remain unchanged.
+## New changes in this review branch
+
+- `20261215090000_atomic_schedule_override.sql` adds the transactional schedule override RPC. Production does not have this function yet.
+- `20261215091000_specialist_self_service_profiles.sql` formalizes the previously manual profile-document setup.
+- `20261215092000_appointment_lifecycle_and_earnings_privacy.sql` formalizes the previously manual lifecycle/privacy setup.
+- `20261215093000_chat_retention_cleanup_every_minute.sql` formalizes the live per-minute cleanup schedule.
+
+The updated API calls `set_schedule_override`, so its SQL migration must be applied before that API version is deployed.
+
+## Safe rollout sequence
+
+1. Review this branch and the exact migration diffs.
+2. Create or use an isolated Supabase test database and apply all migrations from an empty database.
+3. Test the schedule RPC for valid intervals, invalid intervals, overlaps, day-off updates, and rollback preservation.
+4. Test API review privacy and existing appointment flows.
+5. Take and verify a production backup.
+6. Apply the reviewed pending migrations to production, then deploy the matching Edge Function.
+7. Verify cron jobs, bookings, specialist schedule editing, and public reviews.
+
+Do not use `supabase migration repair`, reset, or mark versions applied as a shortcut. The goal is to keep the recorded history and executable SQL reproducible without discarding production data.
