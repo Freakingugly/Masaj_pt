@@ -1193,21 +1193,17 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         .select("id,display_name,user_id,is_active").eq("id", specialistId).maybeSingle();
       if (specialistError) throw dbError(specialistError);
       if (!specialist) throw new HttpError(404, "Спеціаліста не знайдено");
-      if (!specialist.is_active) return { ok: true, already_inactive: true };
-      const { count: activeCount, error: activeError } = await sb.from("appointments")
-        .select("id", { count: "exact", head: true }).eq("specialist_id", specialistId)
-        .gte("appointment_date", kyivNow().date).in("status", ["pending", "confirmed"]);
-      if (activeError) throw dbError(activeError);
-      if ((activeCount ?? 0) > 0) throw new HttpError(409, "Неможливо видалити спеціаліста: спочатку завершіть або скасуйте його майбутні записи.");
-      const { count, error: countError } = await sb.from("appointments")
+
+      const { count: appointmentCount, error: countError } = await sb.from("appointments")
         .select("id", { count: "exact", head: true }).eq("specialist_id", specialistId);
       if (countError) throw dbError(countError);
-      const { error: updateError } = await sb.from("specialists")
-        .update({ is_active: false }).eq("id", specialistId);
-      if (updateError) throw dbError(updateError);
-      const { error: servicesError } = await sb.from("specialist_services")
-        .update({ is_active: false }).eq("specialist_id", specialistId);
-      if (servicesError) throw dbError(servicesError);
+      if ((appointmentCount ?? 0) > 0) {
+        throw new HttpError(409, "У спеціаліста є історія записів. Щоб не втратити її, профіль не можна видалити — вимкніть спеціаліста.");
+      }
+
+      const { error: deleteError } = await sb.from("specialists").delete().eq("id", specialistId);
+      if (deleteError) throw dbError(deleteError);
+
       if (specialist.user_id) {
         const { data: linkedUser, error: userError } = await sb.from("users")
           .select("id,role").eq("id", specialist.user_id).maybeSingle();
@@ -1217,10 +1213,10 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
           if (roleError) throw dbError(roleError);
         }
       }
-      await audit(user.telegram_id, "specialist_deactivated", specialistId, {
-        name: specialist.display_name, appointment_history_preserved: count ?? 0
+      await audit(user.telegram_id, "specialist_deleted", specialistId, {
+        name: specialist.display_name, appointment_history_preserved: 0
       });
-      return { ok: true, archived: true, preserved_appointments: count ?? 0 };
+      return { ok: true, deleted: true };
     }
 
     case "POST /admin/service": {
