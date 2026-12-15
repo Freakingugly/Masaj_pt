@@ -554,3 +554,5 @@ nav button.on{color:#1b281d}
 }
 .booking-step-head h1,.booking-step-head p,.booking-step-head .eyebrow{position:relative;z-index:1}
 @media(max-width:390px){.booking-intro{min-height:225px;padding:26px 18px}.booking-step-head{min-height:140px;padding:20px 16px}}
+
+.staff-service-card{gap:12px}.staff-service-card>.service-row{width:100%;min-width:0}.staff-service-card .service-info{min-width:0;flex:1 1 auto}.staff-service-card .service-editor{width:100%;min-width:0}.staff-service-card .service-actions{flex-wrap:wrap;justify-content:flex-end}
