@@ -1,8 +1,10 @@
 # Supabase migration reconciliation
 
-**Do not run `supabase db push`, `supabase migration repair`, reset, or apply migrations to production until this document is resolved and a database backup is available.**
+**Production safety:** do not run `supabase db push`, `supabase migration repair`, reset, or apply SQL to production until the baseline and seed history are recovered or a formally reviewed replacement plan is approved, and a verified backup exists.
 
-The production project currently reports these 17 applied versions:
+## Production migration history
+
+The production project reports 17 applied versions:
 
 - `20261214110757` — `massage_booking_schema`
 - `20261214110804` — `massage_booking_seed`
@@ -22,31 +24,28 @@ The production project currently reports these 17 applied versions:
 - `20261214220147` — `deduplicate_appointment_overlap_and_index_foreign_keys`
 - `20261214220259` — `enforce_ten_minute_booking_buffer`
 
-Migration filenames in this branch have been aligned to the corresponding production timestamps where the migration names clearly correspond. The three duplicate `20261214190000` prefixes have therefore been removed.
+## Recovered / reconciled files
 
-## Remaining discrepancies
+- The three duplicate `20261214190000` prefixes have been removed.
+- Migration filenames with clear one-to-one matches have been aligned to production versions.
+- `20261214201048_create_support_tickets_center.sql` was reconstructed from the live production catalog: table columns/defaults, checks, foreign keys, indexes, RLS state and grants. Production currently has zero support-ticket rows. This is a catalog-based reconstruction, **not the original source SQL**, and must be reviewed before using it to bootstrap a new database.
+- The chat-retention migration filename now matches the exact recorded production migration name.
 
-Production has three versions for which this repository has no matching migration file:
+## Still unresolved
 
-- `20261214110757_massage_booking_schema`
-- `20261214110804_massage_booking_seed`
-- `20261214201048_create_support_tickets_center`
+1. `20261214110757_massage_booking_schema` — original baseline SQL is not present in the repository's reachable migration history.
+2. `20261214110804_massage_booking_seed` — original seed SQL is not present. Current production rows cannot be assumed to equal the original seed data.
+3. `20261214180000_appointment_lifecycle_and_earnings_privacy.sql` — local migration has no matching production history version, although its `share_earnings` column, appointment status constraint and cron job exist in production. Establish whether it was applied manually or its version history was lost.
+4. `20261215091000_specialist_self_service_profiles.sql` — local migration has no matching production history version, although `credentials_media` and the `specialist-assets` bucket exist. Establish whether it was applied manually or folded into another deployment.
+5. `20261215090000_atomic_schedule_override.sql` is a new pending migration created by this fix. It has **not** been applied to production.
 
-This repository also contains migrations whose versions are not in production history:
+## Safe next steps
 
-- `20261214180000_appointment_lifecycle_and_earnings_privacy.sql`
-- `20261215090000_atomic_schedule_override.sql` (new in this branch)
-- `20261215091000_specialist_self_service_profiles.sql`
+1. Recover original baseline and seed SQL from the original operator/deployment machine, Supabase SQL editor history, backups, or another trusted copy. Do not synthesize them from current data.
+2. Compare each recovered migration body with production schema and data.
+3. Determine the true origin of lifecycle and specialist self-service changes; do not mark them applied solely because objects exist.
+4. Review the catalog-reconstructed support migration against a fresh disposable database.
+5. Run all migrations in order on an isolated test database and run API/Edge Function tests.
+6. Only after all checks and a verified backup, prepare a separate, explicitly approved production rollout.
 
-The live database already has the `specialists.credentials_media` column, the `specialist-assets` bucket, and the support-ticket table. That confirms those schema objects exist, but does not prove which migration created them or whether the historical SQL is identical.
-
-## Safe completion sequence
-
-1. Take and verify a production backup.
-2. Recover the exact original SQL for the three production-only versions from Git history/deployment records, especially the baseline schema and seed migrations. Do not recreate a baseline from guesses.
-3. Compare the SQL for every matching timestamp against the actual deployed schema and deployment records. Migration history stores version/name metadata, not the SQL body.
-4. Determine whether the lifecycle and specialist self-service migrations were applied manually or folded into another deployed migration. Check the cron job and all affected columns/constraints.
-5. Only after that evidence is complete, prepare a reviewed migration-history reconciliation plan. Do not mark a migration applied merely because some of its objects exist.
-6. Test the final migration set against a disposable Supabase branch/database before any production operation.
-
-The new atomic schedule RPC migration must be applied before deploying the updated API function that calls it. Until the migration history is reconciled, keep both changes on this review branch and do not deploy the Edge Function.
+The API branch calls `set_schedule_override`; its SQL migration must be applied before that API version is deployed. Production Edge Functions and database remain unchanged.
