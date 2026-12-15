@@ -216,3 +216,5 @@ assert.ok(apiSource.includes('case "POST /admin/specialist/photo/upload/sign"') 
 assert.ok(frontendSource.includes('id="admin-specialist-certificate-files"') && frontendSource.includes("admin/specialist/media/upload/sign") && frontendSource.includes("admin/specialist/media/upload/complete"), "Admins can upload multiple specialist certificates and diplomas");
 assert.ok(frontendSource.includes("admin-specialist-media-delete") && apiSource.includes('case "POST /admin/specialist/media-delete"'), "Admins can remove specialist certificate files");
 assert.ok(apiSource.includes('case "POST /admin/specialist/media/upload/sign"') && apiSource.includes('need(user, ["admin"])'), "Certificate uploads are admin-only and scoped to the selected specialist");
+
+assert.ok(apiSource.includes('credentials_media: (Array.isArray(s.credentials_media)') && apiSource.includes('admin/specialist/media/upload/complete'), "Admin specialist overview returns document URLs after upload");

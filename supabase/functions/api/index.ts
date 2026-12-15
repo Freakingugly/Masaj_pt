@@ -1173,6 +1173,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const specialists = (sp.data ?? []).map((s: Any) => ({
         ...s,
         telegram_id: (uMap.get(s.user_id) as Any)?.telegram_id ?? null,
+        credentials_media: (Array.isArray(s.credentials_media) ? s.credentials_media : []).map((x: Any) => ({ ...x, url: sb.storage.from("specialist-assets").getPublicUrl(x.path).data.publicUrl })),
         service_ids: (ss.data ?? []).filter((l: Any) => l.specialist_id === s.id).map((l: Any) => l.service_id),
       }));
       return { specialists, services: sv.data ?? [], users };
