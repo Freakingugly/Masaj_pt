@@ -22,6 +22,15 @@ create table if not exists public.patient_service_equipment_charges (
   primary key (patient_user_id, specialist_id, service_id)
 );
 
+insert into public.patient_service_equipment_charges
+  (patient_user_id, specialist_id, service_id, appointment_id, amount)
+select distinct on (patient_user_id, specialist_id, service_id)
+  patient_user_id, specialist_id, service_id, id, 0
+from public.appointments
+where status = 'completed'
+order by patient_user_id, specialist_id, service_id, appointment_date, start_time, created_at, id
+on conflict (patient_user_id, specialist_id, service_id) do nothing;
+
 alter table public.patient_service_equipment_charges enable row level security;
 revoke all on public.patient_service_equipment_charges from anon, authenticated;
 
