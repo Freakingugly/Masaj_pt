@@ -245,7 +245,9 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         sb.from("specialist_reviews").select("specialist_id,rating,comment,created_at").eq("is_published", true).order("created_at",{ascending:false}),
         sb.from("patient_service_equipment_charges").select("specialist_id,service_id").eq("patient_user_id", user.id),
       ]);
-      const linkedIds = new Set((ss.data ?? []).map((l: Any) => l.service_id));
+      const activeSpecialistIds = new Set((sp.data ?? []).map((specialist: Any) => specialist.id));
+      const activeLinks = (ss.data ?? []).filter((link: Any) => activeSpecialistIds.has(link.specialist_id));
+      const linkedIds = new Set(activeLinks.map((link: Any) => link.service_id));
       const visibleServices = (sv.data ?? []).filter((s: Any) => linkedIds.has(s.id));
       const activeServices = new Map(visibleServices.map((s: Any) => [s.id, s]));
       const chargedKeys = new Set((chargedRows.data ?? []).map((x: Any) => `${x.specialist_id}:${x.service_id}`));
@@ -257,7 +259,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         ratingMap.set(review.specialist_id,row);
       }
       const specialists = (sp.data ?? []).map((s: Any) => {
-        const links = (ss.data ?? []).filter((l: Any) => l.specialist_id === s.id && activeServices.has(l.service_id));
+        const links = activeLinks.filter((l: Any) => l.specialist_id === s.id && activeServices.has(l.service_id));
         const rating = ratingMap.get(s.id) ?? {sum:0,count:0};
         return { ...s, rating_average: rating.count ? Math.round(rating.sum / rating.count * 10) / 10 : null, rating_count: rating.count, review_preview: rating.latest,
           credentials_media: (Array.isArray(s.credentials_media) ? s.credentials_media : []).map((x: Any) => ({ ...x, url: sb.storage.from("specialist-assets").getPublicUrl(x.path).data.publicUrl })),
@@ -713,12 +715,17 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const duration = intIn(body.duration_minutes,5,480,"Тривалість");
       const price = Number(body.price);
       if(!Number.isFinite(price)||price<0||price>1000000) throw bad("Некоректна ціна");
+      const {data:existingLinks,error:duplicateCheckError}=await sb.from("specialist_services")
+        .select("custom_title,services(title)").eq("specialist_id",sid);
+      if(duplicateCheckError) throw dbError(duplicateCheckError);
+      const duplicateWarning=(existingLinks ?? []).some((link: Any) =>
+        String(link.custom_title ?? link.services?.title ?? "").trim().toLocaleLowerCase("uk-UA") === title.trim().toLocaleLowerCase("uk-UA"));
       const {data:service,error:se}=await sb.from("services").insert({title,description,duration_minutes:duration,price,is_active:true}).select("id").single();
       if(se) throw dbError(se);
       const {error:le}=await sb.from("specialist_services").insert({specialist_id:sid,service_id:service.id,is_active:true});
       if(le) { await sb.from("services").delete().eq("id",service.id); throw dbError(le); }
       await audit(user.telegram_id,"specialist_service_created",service.id,{title});
-      return {ok:true,id:service.id};
+      return {ok:true,id:service.id,duplicate_warning:duplicateWarning};
     }
     case "POST /staff/service/update": {
       need(user, STAFF);
@@ -739,10 +746,13 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     case "POST /staff/service/delete": {
       need(user, STAFF);
       const sid=await targetSpecialistId(user,body.specialist_id), serviceId=uuid(body.service_id);
-      const {data,error}=await sb.from("specialist_services").delete().eq("specialist_id",sid).eq("service_id",serviceId).select("service_id").maybeSingle();
-      if(error) throw dbError(error); if(!data) throw new HttpError(404,"Послугу спеціаліста не знайдено");
-      await audit(user.telegram_id,"specialist_service_removed",serviceId,{});
-      return {ok:true};
+      const {data,error}=await sb.rpc("remove_specialist_service",{p_specialist_id:sid,p_service_id:serviceId});
+      if(error) {
+        if(error.code==="P0002") throw new HttpError(404,"Послугу спеціаліста не знайдено");
+        throw dbError(error);
+      }
+      await audit(user.telegram_id,"specialist_service_removed",serviceId,data ?? {});
+      return {ok:true,...(data ?? {})};
     }
 
     case "GET /staff/schedule": {
@@ -1272,6 +1282,18 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       }
       await audit(user.telegram_id, body.id ? "service_updated" : "service_created", id, { title: row.title });
       return { ok: true, id };
+    }
+
+    case "POST /admin/service/delete": {
+      need(user, ["admin"]);
+      const serviceId = uuid(body.service_id);
+      const { data, error } = await sb.rpc("admin_remove_service", { p_service_id: serviceId });
+      if (error) {
+        if (error.code === "P0002") throw new HttpError(404, "Послугу не знайдено");
+        throw dbError(error);
+      }
+      await audit(user.telegram_id, "service_removed", serviceId, data ?? {});
+      return { ok: true, ...(data ?? {}) };
     }
 
     case "POST /admin/role": {
