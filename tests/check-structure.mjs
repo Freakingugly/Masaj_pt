@@ -16,7 +16,7 @@ assert.ok(js.includes("functions/v1/api"), "API endpoint is configured");
 for (const route of ["/me", "/catalog", "/days", "/slots", "/appointments", "/staff/schedule"]) {
   assert.ok(js.includes(route), `Expected API flow: ${route}`);
 }
-assert.ok(apiSource.includes('case "POST /admin/specialist/delete"') && apiSource.includes('.update({ is_active: false }).eq("id", specialistId)'), "Specialist deletion archives the profile without deleting history");
+assert.ok(apiSource.includes('case "POST /admin/specialist/delete"') && apiSource.includes('.update({ is_active: false }).eq("id", specialistId)') && apiSource.includes('Неможливо видалити спеціаліста: спочатку завершіть або скасуйте його майбутні записи.'), "Specialist deletion archives the profile without deleting history");
 assert.ok(js.includes('data-a="delete-spec"') && js.includes("api('/admin/specialist/delete'") && js.includes('data-a="new-spec"'), "Admin can add and archive specialists");
 assert.ok(js.includes("function viewAdmin()"), "Admin panel view is present");
 assert.ok(js.includes("isAdmin()?[['admin','Адмін']]"), "Admin navigation is role-gated");
