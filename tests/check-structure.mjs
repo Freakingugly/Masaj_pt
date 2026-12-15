@@ -185,7 +185,7 @@ assert.ok(frontendSource.includes('id="asp-title-') && frontendSource.includes('
 assert.ok(frontendSource.includes("одноразово при першому візиті"), "Booking UI explains the first-visit equipment fee");
 console.log("Specialist service editor and first-visit equipment fee checks passed.");
 
-const serviceCleanupMigration = await readFile(new URL("../supabase/migrations/20261215130000_service_catalog_cleanup.sql", import.meta.url), "utf8");
+const serviceCleanupMigration = await readFile(new URL("../supabase/migrations/20261215120334_service_catalog_cleanup.sql", import.meta.url), "utf8");
 assert.ok(serviceCleanupMigration.includes("remove_specialist_service") && serviceCleanupMigration.includes("admin_remove_service"), "Service cleanup RPCs are tracked");
 assert.ok(serviceCleanupMigration.includes("patient_service_equipment_charges") && serviceCleanupMigration.includes("service_archived"), "Service history is preserved when a service is removed");
 assert.ok(apiSource.includes("const activeSpecialistIds = new Set") && apiSource.includes("const activeLinks = (ss.data ?? []).filter"), "Patient catalog only exposes services linked to active specialists");
