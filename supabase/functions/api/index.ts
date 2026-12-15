@@ -372,8 +372,9 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     case "POST /chat/delete": {
       const appointmentId = uuid(body.appointment_id);
       const L = await chatAppointment(user, appointmentId);
-      if (!["patient","specialist"].includes(user.role) ||
-          (L.a.patient_user_id !== user.id && L.specialist?.user_id !== user.id)) {
+      const ownsAsPatient = L.a.patient_user_id === user.id && ["patient","admin"].includes(user.role);
+      const ownsAsSpecialist = L.specialist?.user_id === user.id && ["specialist","admin"].includes(user.role);
+      if (!ownsAsPatient && !ownsAsSpecialist) {
         throw new HttpError(403, "Немає доступу до цього чату");
       }
       if (L.a.status !== "rejected") {
