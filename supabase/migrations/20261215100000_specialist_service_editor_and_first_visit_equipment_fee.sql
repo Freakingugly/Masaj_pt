@@ -14,11 +14,12 @@ alter table public.appointments
 
 create table if not exists public.patient_service_equipment_charges (
   patient_user_id uuid not null references public.users(id) on delete restrict,
+  specialist_id uuid not null references public.specialists(id) on delete restrict,
   service_id uuid not null references public.services(id) on delete restrict,
-  appointment_id uuid not null unique references public.appointments(id) on delete cascade,
+  appointment_id uuid not null unique references public.appointments(id) on delete cascade deferrable initially deferred,
   amount numeric(10,2) not null check (amount >= 0),
   created_at timestamptz not null default now(),
-  primary key (patient_user_id, service_id)
+  primary key (patient_user_id, specialist_id, service_id)
 );
 
 alter table public.patient_service_equipment_charges enable row level security;
@@ -51,9 +52,9 @@ declare
 begin
   if coalesce(p_equipment_fee, 0) > 0 then
     insert into public.patient_service_equipment_charges
-      (patient_user_id, service_id, appointment_id, amount)
-    values (p_patient_user_id, p_service_id, v_appointment_id, p_equipment_fee)
-    on conflict (patient_user_id, service_id) do nothing;
+      (patient_user_id, specialist_id, service_id, appointment_id, amount)
+    values (p_patient_user_id, p_specialist_id, p_service_id, v_appointment_id, p_equipment_fee)
+    on conflict (patient_user_id, specialist_id, service_id) do nothing;
     if found then
       v_fee := p_equipment_fee;
       v_fee_title := nullif(trim(p_equipment_fee_title), '');
