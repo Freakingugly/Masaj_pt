@@ -32,6 +32,7 @@ assert.ok(css.includes("@media(max-width:390px)"), "Responsive layout rules: sma
 assert.ok(css.includes("overflow-x:hidden"), "Responsive layout rules: prevent horizontal page overflow");
 
 const apiSource = await readFile(new URL("../supabase/functions/api/index.ts", import.meta.url), "utf8");
+const apiShared = await readFile(new URL("../supabase/functions/api/shared.ts", import.meta.url), "utf8");
 const migration = await readFile(new URL("../supabase/migrations/20261214170000_specialist_flexible_services_and_schedule.sql", import.meta.url), "utf8");
 for (const route of ["/staff/services", "/staff/service/update", "/staff/service/delete", "/staff/schedule"]) {
   assert.ok(apiSource.includes(route), `Expected specialist management route: ${route}`);
