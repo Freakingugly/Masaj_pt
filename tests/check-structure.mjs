@@ -44,6 +44,10 @@ assert.ok(apiSource.includes("work_schedule_intervals"), "Flexible weekly schedu
 assert.ok(apiSource.includes("custom_duration_minutes"), "Per-specialist duration overrides are supported");
 assert.ok(apiSource.includes("custom_price"), "Per-specialist price overrides are supported");
 assert.ok(js.includes("function viewCab()") && js.includes("service-create"), "Specialist self-service UI is present");
+assert.ok(js.includes('ss-equipment-enabled') && js.includes('ss-equipment-fields'), "Specialist can optionally enable and configure inventory when creating a service");
+assert.ok(apiSource.includes('equipment_fee:equipmentFee,equipment_fee_title:equipmentTitle'), "Optional inventory fee is saved on the specialist service assignment");
+assert.ok(js.includes('admin-service-unassigned') && css.includes('.admin-service-unassigned') && css.includes('.service-row-head'), "Admin unassigned service cards use a full-width stacked layout");
+
 assert.ok(js.includes("sched-add") && js.includes("sched-del"), "Multiple schedule intervals can be edited");
 assert.ok(css.includes(".schedule-day") && css.includes(".service-row"), "Specialist settings are styled");
 assert.ok(migration.includes("create table if not exists public.work_schedule_intervals"), "Schedule migration is tracked");
