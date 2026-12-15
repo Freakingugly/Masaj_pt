@@ -44,6 +44,9 @@ assert.ok(apiSource.includes("work_schedule_intervals"), "Flexible weekly schedu
 assert.ok(apiSource.includes("custom_duration_minutes"), "Per-specialist duration overrides are supported");
 assert.ok(apiSource.includes("custom_price"), "Per-specialist price overrides are supported");
 assert.ok(js.includes("function viewCab()") && js.includes("service-create"), "Specialist self-service UI is present");
+assert.ok(js.includes('data-a="edit-spec"') && js.includes('Редагувати профіль'), "Admin specialists list has an explicit profile editing button");
+assert.ok(js.includes("Редагувати профіль спеціаліста") && js.includes('data-a="save-spec"'), "Admin profile editor form is clearly labeled and saveable");
+
 assert.ok(js.includes("if(S.at==='services'){") && js.includes("catalog-specialist-list"), "Global service catalog loads and displays specialist assignment statuses");
 assert.ok(js.includes("catalog-manage-assignments") && js.includes("Керувати призначеннями"), "Global catalog links directly to assignment management");
 
