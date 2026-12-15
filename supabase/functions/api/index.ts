@@ -720,9 +720,13 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if(duplicateCheckError) throw dbError(duplicateCheckError);
       const duplicateWarning=(existingLinks ?? []).some((link: Any) =>
         String(link.custom_title ?? link.services?.title ?? "").trim().toLocaleLowerCase("uk-UA") === title.trim().toLocaleLowerCase("uk-UA"));
+      const equipmentEnabled = body.equipment_enabled === true;
+      const equipmentFee = equipmentEnabled ? Number(body.equipment_fee ?? 0) : 0;
+      if (!Number.isFinite(equipmentFee) || equipmentFee < 0 || equipmentFee > 1000000) throw bad("Некоректна доплата за інвентар");
+      const equipmentTitle = equipmentEnabled ? (str(body.equipment_fee_title,120,"Назва інвентарю") || "Індивідуальний інвентар") : "Індивідуальний інвентар";
       const {data:service,error:se}=await sb.from("services").insert({title,description,duration_minutes:duration,price,is_active:true}).select("id").single();
       if(se) throw dbError(se);
-      const {error:le}=await sb.from("specialist_services").insert({specialist_id:sid,service_id:service.id,is_active:true});
+      const {error:le}=await sb.from("specialist_services").insert({specialist_id:sid,service_id:service.id,is_active:true,equipment_fee:equipmentFee,equipment_fee_title:equipmentTitle});
       if(le) { await sb.from("services").delete().eq("id",service.id); throw dbError(le); }
       await audit(user.telegram_id,"specialist_service_created",service.id,{title});
       return {ok:true,id:service.id,duplicate_warning:duplicateWarning};
