@@ -175,3 +175,12 @@ assert.ok(apiSource.includes('sb.rpc("set_schedule_override"'), "Special date ov
 assert.ok(atomicOverrideMigration.includes("set_schedule_override") && atomicOverrideMigration.includes("security definer"), "Atomic schedule override function is tracked");
 assert.ok(apiSource.includes('author:"Клієнт"') && !apiSource.includes('users.get(r.patient_user_id)'), "Public reviews do not expose patient names or usernames");
 
+
+const serviceEditorMigration = await readFile(new URL("../supabase/migrations/20261215100000_specialist_service_editor_and_first_visit_equipment_fee.sql", import.meta.url), "utf8");
+assert.ok(serviceEditorMigration.includes("custom_title") && serviceEditorMigration.includes("custom_description") && serviceEditorMigration.includes("equipment_fee"), "Specialist services support independent title, description, and equipment fee");
+assert.ok(serviceEditorMigration.includes("patient_service_equipment_charges") && serviceEditorMigration.includes("create_appointment_with_equipment_fee"), "First-visit equipment fee is recorded once per patient, specialist, and service");
+assert.ok(apiSource.includes('sb.rpc("create_appointment_with_equipment_fee"') && apiSource.includes("patch.custom_title"), "Booking and specialist service API use the new service fields");
+const frontendSource = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+assert.ok(frontendSource.includes('id="asp-title-') && frontendSource.includes('id="asp-equipment-fee-'), "Admin UI can edit complete specialist service details and equipment fee");
+assert.ok(frontendSource.includes("одноразово при першому візиті"), "Booking UI explains the first-visit equipment fee");
+console.log("Specialist service editor and first-visit equipment fee checks passed.");
