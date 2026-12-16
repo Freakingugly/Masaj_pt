@@ -338,7 +338,7 @@ assert.ok(specialistModule.includes("loc-fee-mode") && specialistModule.includes
 assert.ok(css.includes(".specialist-location-summary") && css.includes(".location-filter"), "Service area UI styles are present");
 assert.ok(html.includes("20261216.10"), "Service area assets use refreshed cache version");
 
-assert.ok(specialistModule.includes("x[3]==='кабінет'") && specialistModule.includes("x[3]==='обидва'"), "Additional locations support studio, travel, or both");
+assert.ok(js.includes("x[3]==='кабінет'") && js.includes("x[3]==='обидва'"), "Additional locations support studio, travel, or both");
 assert.ok(apiSource.includes('["studio","visit","both"].includes(x?.mode)'), "API validates each additional location mode");
 
 const serviceAreaMigration = await readFile(new URL("../supabase/migrations/20261216073042_specialist_service_areas.sql", import.meta.url), "utf8");
