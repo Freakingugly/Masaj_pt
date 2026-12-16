@@ -488,6 +488,9 @@ a{color:#e4c987}
 .calendar-day.available{border-color:rgba(212,181,115,.25);background:linear-gradient(145deg,#254a34,#183324)}
 .calendar-day.available i{background:#dfc17b}
 .calendar-day.today:not(.selected){box-shadow:inset 0 0 0 1px #c7a15a}
+.staff-calendar-panel .calendar-day.working:not(.selected){background:#f3f5f7;color:#172334;border-color:rgba(255,255,255,.7);opacity:1}
+.staff-calendar-panel .calendar-day.working.has-bookings:not(.selected) i{background:#24364d}
+.staff-calendar-panel .calendar-day.unavailable:not(.selected){opacity:.28}
 .slots .s{border-color:rgba(212,181,115,.3);background:#173225;color:#eee6d2}
 .slots .s.on{background:linear-gradient(145deg,#f1dca6,#bc9148);border-color:#f1dca6;color:#1c281c}
 label,.field-label{color:#d1c8ad}
