@@ -237,3 +237,6 @@ assert.ok(js.includes("loc-studio") && js.includes("loc-base-visit") && js.inclu
 assert.ok(js.includes("loc-fee-mode") && js.includes("loc-fee-amount"), "Specialist can define travel fee terms");
 assert.ok(css.includes(".specialist-location-summary") && css.includes(".location-filter"), "Service area UI styles are present");
 assert.ok(html.includes("20261216.02"), "Service area assets use refreshed cache version");
+
+assert.ok(js.includes("x[3]==='кабінет'") && js.includes("x[3]==='обидва'"), "Additional locations support studio, travel, or both");
+assert.ok(apiSource.includes('["studio","visit","both"].includes(x?.mode)'), "API validates each additional location mode");
