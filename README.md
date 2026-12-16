@@ -76,3 +76,7 @@ GitHub Actions автоматично запускає статичні пере
 
 ### Patient area module
 `js/modules/patient-area.js` contains patient appointment history, chat rendering and polling, and rescheduling proposal UI. It receives state, API, rendering and utility dependencies through `createPatientArea`.
+
+
+### Specialist area module
+`js/modules/specialist-area.js` contains specialist/admin cabinet data loading, appointment inbox, calendar, schedule, service and profile views, plus rejection dialog. Shared state, API, rendering helpers and rescheduling controls are injected through `createSpecialistArea`.
