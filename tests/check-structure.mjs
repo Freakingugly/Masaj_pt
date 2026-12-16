@@ -172,7 +172,7 @@ for (const route of ["/me", "/catalog", "/days", "/slots", "/appointments", "/st
   assert.ok((js + actionsModule).includes(route), `Expected API flow: ${route}`);
 }
 assert.ok(apiSource.includes('case "POST /admin/specialist/delete"') && apiSource.includes('.from("specialists").delete().eq("id", specialistId)') && apiSource.includes('У спеціаліста є історія записів або відгуки. Щоб не втратити їх'), "Specialist deletion permanently removes only profiles without appointment history");
-assert.ok(adminModule.includes('data-a="delete-spec"') && js.includes("api('/admin/specialist/delete'") && adminModule.includes('data-a="new-spec"'), "Admin can add and archive specialists");
+assert.ok(adminModule.includes('data-a="delete-spec"') && actionsModule.includes("api('/admin/specialist/delete'") && adminModule.includes('data-a="new-spec"'), "Admin can add and archive specialists");
 assert.ok(adminModule.includes("function viewAdmin()"), "Admin panel view is present");
 assert.ok(js.includes("isAdmin()?[['admin','Адмін']]"), "Admin navigation is role-gated");
 for (const route of ["/admin/overview", "/admin/specialist", "/admin/service", "/admin/role", "/admin/audit"]) {
@@ -393,7 +393,7 @@ assert.ok(specialistModule.includes("loc-fee-mode") && specialistModule.includes
 assert.ok(css.includes(".specialist-location-summary") && css.includes(".location-filter"), "Service area UI styles are present");
 assert.ok(html.includes("20261216.13"), "Service area assets use refreshed cache version");
 
-assert.ok(js.includes("x[3]==='кабінет'") && js.includes("x[3]==='обидва'"), "Additional locations support studio, travel, or both");
+assert.ok(actionsModule.includes("x[3]==='кабінет'") && actionsModule.includes("x[3]==='обидва'"), "Additional locations support studio, travel, or both");
 assert.ok(apiSource.includes('["studio","visit","both"].includes(x?.mode)'), "API validates each additional location mode");
 
 const serviceAreaMigration = await readFile(new URL("../supabase/migrations/20261216073042_specialist_service_areas.sql", import.meta.url), "utf8");
