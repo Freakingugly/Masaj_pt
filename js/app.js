@@ -157,7 +157,7 @@ function act(a,d,el){
   else if(a=='off-hours')run(async()=>{const v=$('#od').value,start_time=$('#od-start').value,end_time=$('#od-end').value;if(!v)throw new Error('Оберіть дату');if(!start_time||!end_time||end_time<=start_time)throw new Error('Перевірте час початку та завершення');const r=await api('/staff/override',{specialist_id:spId()||undefined,date:v,is_day_off:false,intervals:[{start_time,end_time}]});S.sch=await api('/staff/schedule'+(spId()?'?specialist_id='+spId():''));if(r.existing_active_appointments)say(`Увага: на цю дату вже є активних записів: ${r.existing_active_appointments}. Їх потрібно обробити вручну.`)});
   else if(a=='deloff')run(async()=>{await api('/staff/override/delete',{specialist_id:spId()||undefined,date:d.v});S.sch=await api('/staff/schedule'+(spId()?'?specialist_id='+spId():''))});
 }
-window.MasajEvents.bindEvents({state:S,api,run,render,act,loadCab,loadAdmin,mask,$,documentRef:document});
+window.MasajEvents.bindEvents({state:S,api,run,render,act,loadCab,loadAdmin,mask,$,say,documentRef:document});
 
 (async function init(){
   if(!tg||!tg.initData)return render();
