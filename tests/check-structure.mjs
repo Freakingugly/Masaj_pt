@@ -345,7 +345,7 @@ const serviceEditorMigration = await readFile(new URL("../supabase/migrations/20
 assert.ok(serviceEditorMigration.includes("custom_title") && serviceEditorMigration.includes("custom_description") && serviceEditorMigration.includes("equipment_fee"), "Specialist services support independent title, description, and equipment fee");
 assert.ok(serviceEditorMigration.includes("patient_service_equipment_charges") && serviceEditorMigration.includes("create_appointment_with_equipment_fee"), "First-visit equipment fee is recorded once per patient, specialist, and service");
 assert.ok(apiSource.includes('sb.rpc("create_appointment_with_equipment_fee"') && apiSource.includes("patch.custom_title"), "Booking and specialist service API use the new service fields");
-const frontendSource = adminModule + js;
+const frontendSource = adminModule + js + eventsModule;
 assert.ok(frontendSource.includes('id="asp-title-') && frontendSource.includes('id="asp-equipment-fee-'), "Admin UI can edit complete specialist service details and equipment fee");
 assert.ok(bookingViewsModule.includes("одноразово при першому візиті"), "Booking UI explains the first-visit equipment fee");
 console.log("Specialist service editor and first-visit equipment fee checks passed.");
