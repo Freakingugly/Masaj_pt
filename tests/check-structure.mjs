@@ -382,7 +382,7 @@ for (const documentTitle of ["Користувацька угода","Прави
 }
 assert.ok(informationModule.includes("безпосередньо спеціалісту після особистої зустрічі") && informationModule.includes("готівкою або переказом на банківську картку"), "Current payment terms direct clients to pay specialists after the in-person service");
 assert.ok(css.includes(".legal-footer-link") && css.includes(".legal-document") && css.includes(".legal-copy"), "Legal document center uses compact responsive styling");
-assert.ok(html.includes("20261216.13"), "Legal document frontend assets use refreshed cache version");
+assert.ok(html.includes("20261216.14"), "Legal document frontend assets use refreshed cache version");
 console.log("Legal documents center regression checks passed.");
 
 assert.ok(apiSource.includes("location_settings"), "Specialist service-area settings are stored by the API");
@@ -391,7 +391,7 @@ assert.ok(locationModule.includes("function specialistPlaces(p)") && bookingView
 assert.ok(specialistModule.includes("loc-studio") && specialistModule.includes("loc-base-visit") && specialistModule.includes("loc-radius") && specialistModule.includes("loc-additional") && specialistModule.includes("loc-excluded"), "Specialist can configure studio, travel radius, included and excluded places");
 assert.ok(specialistModule.includes("loc-fee-mode") && specialistModule.includes("loc-fee-amount"), "Specialist can define travel fee terms");
 assert.ok(css.includes(".specialist-location-summary") && css.includes(".location-filter"), "Service area UI styles are present");
-assert.ok(html.includes("20261216.13"), "Service area assets use refreshed cache version");
+assert.ok(html.includes("20261216.14"), "Service area assets use refreshed cache version");
 
 assert.ok(actionsModule.includes("x[3]==='кабінет'") && actionsModule.includes("x[3]==='обидва'"), "Additional locations support studio, travel, or both");
 assert.ok(apiSource.includes('["studio","visit","both"].includes(x?.mode)'), "API validates each additional location mode");
