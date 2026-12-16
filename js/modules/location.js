@@ -1,4 +1,5 @@
 (function attachMasajLocation(global){
+  const $=selector=>global.document.querySelector(selector);
   const normPlace=v=>String(v||'').trim().toLocaleLowerCase('uk-UA').replace(/\s+/g,' ');
   function specialistPlaces(p){const cfg=p.location_settings||{},rows=[],base=cfg.base||{};if(base.settlement&&(base.studio!==false||base.visit===true))rows.push({region:base.region||'',district:base.district||'',settlement:base.settlement,mode:base.studio&&base.visit?'both':base.visit?'visit':'studio'});(Array.isArray(cfg.additional)?cfg.additional:[]).forEach(x=>{if(x.settlement)rows.push({...x,mode:['studio','both'].includes(x.mode)?x.mode:'visit'})});const excluded=new Set((Array.isArray(cfg.travel?.exclude)?cfg.travel.exclude:[]).map(normPlace));return rows.filter(x=>!excluded.has(normPlace(x.settlement)))}
   function placeKey(x){return [normPlace(x.region),normPlace(x.district),normPlace(x.settlement)].join('|')}
