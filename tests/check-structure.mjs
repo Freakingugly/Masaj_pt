@@ -150,15 +150,15 @@ assert.ok(js.includes("Редагувати профіль спеціаліст�
 assert.ok(js.includes("if(S.at==='services'){") && js.includes("catalog-specialist-list"), "Global service catalog loads and displays specialist assignment statuses");
 assert.ok(js.includes("catalog-manage-assignments") && js.includes("Керувати призначеннями"), "Global catalog links directly to assignment management");
 
-assert.ok(js.includes('data-a="service-edit"') && js.includes('service-edit-save'), "Specialists can open and save service editing");
-assert.ok(js.includes("se-equipment-enabled") && js.includes("se-equipment-fee") && js.includes("se-equipment-title"), "Service editing includes optional inventory settings");
+assert.ok(specialistModule.includes('data-a="service-edit"') && specialistModule.includes('service-edit-save'), "Specialists can open and save service editing");
+assert.ok(specialistModule.includes("se-equipment-enabled") && specialistModule.includes("se-equipment-fee") && specialistModule.includes("se-equipment-title"), "Service editing includes optional inventory settings");
 assert.ok(apiSource.includes('case "POST /staff/service/update"') && apiSource.includes('patch.equipment_fee=fee'), "Specialist service update API persists inventory settings");
 
-assert.ok(js.includes('ss-equipment-enabled') && js.includes('ss-equipment-fields'), "Specialist can optionally enable and configure inventory when creating a service");
+assert.ok(specialistModule.includes('ss-equipment-enabled') && specialistModule.includes('ss-equipment-fields'), "Specialist can optionally enable and configure inventory when creating a service");
 assert.ok(apiSource.includes('equipment_fee:equipmentFee,equipment_fee_title:equipmentTitle'), "Optional inventory fee is saved on the specialist service assignment");
 assert.ok(js.includes('admin-service-unassigned') && css.includes('.admin-service-unassigned') && css.includes('.service-row-head'), "Admin unassigned service cards use a full-width stacked layout");
 
-assert.ok(js.includes("sched-add") && js.includes("sched-del"), "Multiple schedule intervals can be edited");
+assert.ok(specialistModule.includes("sched-add") && specialistModule.includes("sched-del"), "Multiple schedule intervals can be edited");
 assert.ok(css.includes(".schedule-day") && css.includes(".service-row"), "Specialist settings are styled");
 assert.ok(migration.includes("create table if not exists public.work_schedule_intervals"), "Schedule migration is tracked");
 assert.ok(migration.includes("add column if not exists is_active"), "Per-specialist service availability is tracked");
@@ -195,7 +195,7 @@ assert.ok(patientModule.includes("Чат зі спеціалістом") && pati
 
 assert.ok(apiSource.includes('case "GET /staff/profile"') && apiSource.includes('case "POST /staff/profile/upload"'), "Specialists can edit their own profiles and upload a photo");
 assert.ok(apiSource.includes('case "POST /staff/profile/media-delete"') && apiSource.includes("credentials_media"), "Specialists can manage certificate and diploma files");
-assert.ok(js.includes("profile-photo-file") && js.includes("profile-certificate-files") && js.includes("profile-save"), "Specialist cabinet includes profile editor and uploads");
+assert.ok(specialistModule.includes("profile-photo-file") && specialistModule.includes("profile-certificate-files") && specialistModule.includes("profile-save"), "Specialist cabinet includes profile editor and uploads");
 assert.ok(css.includes(".specialist-profile-editor") && css.includes(".profile-document-row"), "Specialist profile editor and document list are styled");
 
 
