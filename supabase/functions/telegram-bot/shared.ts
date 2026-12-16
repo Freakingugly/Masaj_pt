@@ -14,21 +14,44 @@ export const TZ = "Europe/Kyiv";
 // deno-lint-ignore no-explicit-any
 type Any = any;
 
+const TELEGRAM_MAX_ATTEMPTS = 3;
+const TELEGRAM_BASE_RETRY_MS = 500;
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 export async function tg(method: string, body: Record<string, unknown>): Promise<Any> {
   if (!BOT_TOKEN) return { ok: false, description: "TELEGRAM_BOT_TOKEN is not set" };
-  try {
-    const r = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/${method}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    const j = await r.json();
-    if (!j.ok) console.error("telegram", method, j.description);
-    return j;
-  } catch (e) {
-    console.error("telegram fetch error", method, e);
-    return { ok: false, description: String(e) };
+  let last: Any = { ok: false, description: "Telegram request was not completed" };
+  for (let attempt = 1; attempt <= TELEGRAM_MAX_ATTEMPTS; attempt++) {
+    try {
+      const r = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/${method}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const j = await r.json().catch(() => ({
+        ok: false,
+        description: `Telegram returned HTTP ${r.status} without a valid JSON response`,
+      })) as Any;
+      if (j?.ok) return j;
+      last = j;
+      const errorCode = Number(j?.error_code ?? r.status);
+      const retryable = r.status === 429 || r.status >= 500 || errorCode === 429 || errorCode >= 500;
+      if (!retryable || attempt === TELEGRAM_MAX_ATTEMPTS) break;
+      const retryAfter = Number(j?.parameters?.retry_after ?? 0);
+      const waitMs = retryAfter > 0 ? retryAfter * 1000 : TELEGRAM_BASE_RETRY_MS * 2 ** (attempt - 1);
+      if (waitMs > 60_000) break;
+      console.warn("telegram retry", method, { attempt, errorCode, waitMs });
+      await sleep(waitMs);
+    } catch (e) {
+      last = { ok: false, description: String(e) };
+      if (attempt === TELEGRAM_MAX_ATTEMPTS) break;
+      const waitMs = TELEGRAM_BASE_RETRY_MS * 2 ** (attempt - 1);
+      console.warn("telegram network retry", method, { attempt, waitMs });
+      await sleep(waitMs);
+    }
   }
+  console.error("telegram delivery failed", method, last?.description ?? "Unknown error");
+  return last;
 }
 
 export const esc = (s: unknown) =>
