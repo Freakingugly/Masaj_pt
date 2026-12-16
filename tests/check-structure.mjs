@@ -4,7 +4,12 @@ import vm from "node:vm";
 
 const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
 const js = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
-const actionsModule = await readFile(new URL("../js/modules/actions.js", import.meta.url), "utf8");
+const actionDispatcherModule = await readFile(new URL("../js/modules/actions.js", import.meta.url), "utf8");
+const patientActionsModule = await readFile(new URL("../js/modules/patient-actions.js", import.meta.url), "utf8");
+const specialistActionsModule = await readFile(new URL("../js/modules/specialist-actions.js", import.meta.url), "utf8");
+const adminActionsModule = await readFile(new URL("../js/modules/admin-actions.js", import.meta.url), "utf8");
+const navigationActionsModule = await readFile(new URL("../js/modules/navigation-actions.js", import.meta.url), "utf8");
+const actionsModule = [actionDispatcherModule,patientActionsModule,specialistActionsModule,adminActionsModule,navigationActionsModule].join("\\n");
 const locationModule = await readFile(new URL("../js/modules/location.js", import.meta.url), "utf8");
 const apiModule = await readFile(new URL("../js/modules/api-client.js", import.meta.url), "utf8");
 const reviewsModule = await readFile(new URL("../js/modules/reviews.js", import.meta.url), "utf8");
@@ -28,6 +33,10 @@ assert.match(html, /\.\/js\/modules\/booking-views\.js/);
 assert.match(html, /\.\/js\/modules\/patient-area\.js/);
 assert.match(html, /\.\/js\/modules\/specialist-area\.js/);
 assert.match(html, /\.\/js\/modules\/information-views\.js/);
+assert.match(html, /\.\/js\/modules\/patient-actions\.js/);
+assert.match(html, /\.\/js\/modules\/specialist-actions\.js/);
+assert.match(html, /\.\/js\/modules\/admin-actions\.js/);
+assert.match(html, /\.\/js\/modules\/navigation-actions\.js/);
 assert.match(html, /\.\/js\/modules\/actions\.js/);
 assert.match(html, /\.\/js\/modules\/events\.js/);
 assert.match(html, /\.\/js\/app\.js/);
@@ -39,8 +48,15 @@ assert.ok(html.indexOf("./js/modules/booking-views.js") < html.indexOf("./js/mod
 assert.ok(html.indexOf("./js/modules/patient-area.js") < html.indexOf("./js/modules/specialist-area.js"), "Patient area loads before specialist area");
 assert.ok(html.indexOf("./js/modules/specialist-area.js") < html.indexOf("./js/modules/admin-area.js"), "Specialist area loads before admin area");
 assert.ok(html.indexOf("./js/modules/admin-area.js") < html.indexOf("./js/modules/information-views.js"), "Admin area loads before information views");
-assert.ok(html.indexOf("./js/modules/information-views.js") < html.indexOf("./js/modules/actions.js"), "Information views load before action dispatcher");
+assert.ok(html.indexOf("./js/modules/information-views.js") < html.indexOf("./js/modules/patient-actions.js"), "View modules load before action handlers");
+assert.ok(html.indexOf("./js/modules/patient-actions.js") < html.indexOf("./js/modules/actions.js"), "Patient actions load before dispatcher");
+assert.ok(html.indexOf("./js/modules/specialist-actions.js") < html.indexOf("./js/modules/actions.js"), "Specialist actions load before dispatcher");
+assert.ok(html.indexOf("./js/modules/admin-actions.js") < html.indexOf("./js/modules/actions.js"), "Admin actions load before dispatcher");
+assert.ok(html.indexOf("./js/modules/navigation-actions.js") < html.indexOf("./js/modules/actions.js"), "Navigation actions load before dispatcher");
 assert.ok(html.indexOf("./js/modules/actions.js") < html.indexOf("./js/modules/events.js"), "Action dispatcher loads before events module");
+assert.ok(actionDispatcherModule.includes("MasajPatientActions") && actionDispatcherModule.includes("MasajSpecialistActions") && actionDispatcherModule.includes("MasajAdminActions") && actionDispatcherModule.includes("MasajNavigationActions"), "Dispatcher composes all four domain action modules");
+assert.ok(patientActionsModule.includes("reschedule-respond") && specialistActionsModule.includes("reschedule-propose"), "Rescheduling actions are separated by patient and specialist roles");
+assert.ok(adminActionsModule.includes("admin-service-delete") && navigationActionsModule.includes("legal-open"), "Admin and navigation actions are isolated");
 assert.ok(html.indexOf("./js/modules/events.js") < html.indexOf("./js/app.js"), "Events module loads before main app");
 const utilsSandbox={window:{}};
 vm.runInNewContext(utilsModule,utilsSandbox);
@@ -382,7 +398,7 @@ for (const documentTitle of ["Користувацька угода","Прави
 }
 assert.ok(informationModule.includes("безпосередньо спеціалісту після особистої зустрічі") && informationModule.includes("готівкою або переказом на банківську картку"), "Current payment terms direct clients to pay specialists after the in-person service");
 assert.ok(css.includes(".legal-footer-link") && css.includes(".legal-document") && css.includes(".legal-copy"), "Legal document center uses compact responsive styling");
-assert.ok(html.includes("20261216.14"), "Legal document frontend assets use refreshed cache version");
+assert.ok(html.includes("20261216.15"), "Legal document frontend assets use refreshed cache version");
 console.log("Legal documents center regression checks passed.");
 
 assert.ok(apiSource.includes("location_settings"), "Specialist service-area settings are stored by the API");
@@ -391,7 +407,7 @@ assert.ok(locationModule.includes("function specialistPlaces(p)") && bookingView
 assert.ok(specialistModule.includes("loc-studio") && specialistModule.includes("loc-base-visit") && specialistModule.includes("loc-radius") && specialistModule.includes("loc-additional") && specialistModule.includes("loc-excluded"), "Specialist can configure studio, travel radius, included and excluded places");
 assert.ok(specialistModule.includes("loc-fee-mode") && specialistModule.includes("loc-fee-amount"), "Specialist can define travel fee terms");
 assert.ok(css.includes(".specialist-location-summary") && css.includes(".location-filter"), "Service area UI styles are present");
-assert.ok(html.includes("20261216.14"), "Service area assets use refreshed cache version");
+assert.ok(html.includes("20261216.15"), "Service area assets use refreshed cache version");
 
 assert.ok(actionsModule.includes("x[3]==='кабінет'") && actionsModule.includes("x[3]==='обидва'"), "Additional locations support studio, travel, or both");
 assert.ok(apiSource.includes('["studio","visit","both"].includes(x?.mode)'), "API validates each additional location mode");
