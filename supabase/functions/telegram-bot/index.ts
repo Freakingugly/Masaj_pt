@@ -19,6 +19,30 @@ Deno.serve(async (req) => {
   }
   let update: Any;
   try { update = await req.json(); } catch { return new Response("bad request", { status: 400 }); }
+  const telegramId = Number(update.callback_query?.from?.id ?? update.message?.from?.id ?? 0);
+  if (telegramId > 0) {
+    const { data, error } = await sb.rpc("consume_api_rate_limit", {
+      p_bucket_key: `telegram:${telegramId}:updates`,
+      p_limit: 60,
+      p_window_seconds: 60,
+    });
+    if (error) {
+      console.error("Telegram bot rate limit check failed", error);
+    } else {
+      const limit = Array.isArray(data) ? data[0] : data;
+      if (limit?.allowed === false) {
+        if (update.callback_query?.id) {
+          await tg("answerCallbackQuery", {
+            callback_query_id: update.callback_query.id,
+            text: "Забагато дій за короткий час. Спробуйте трохи пізніше.",
+            show_alert: true,
+          });
+        }
+        console.warn("Telegram bot update rate limited", telegramId);
+        return new Response("ok");
+      }
+    }
+  }
   try {
     if (update.callback_query) await onCallback(update.callback_query);
     else if (update.message) await onMessage(update.message);
