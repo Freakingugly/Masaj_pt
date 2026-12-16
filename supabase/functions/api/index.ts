@@ -1358,6 +1358,23 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         is_active: body.is_active !== false,
         slot_step_minutes: body.slot_step_minutes ? intIn(body.slot_step_minutes, 5, 240, "Крок слотів") : 30,
       };
+      if (body.location_settings !== undefined) {
+        const cfg=body.location_settings;
+        if(!cfg||typeof cfg!=="object"||Array.isArray(cfg))throw bad("Некоректні налаштування місця роботи");
+        const base=cfg.base&&typeof cfg.base==="object"?cfg.base:{};
+        const cleanText=(v:unknown,max:number)=>String(v??"").trim().slice(0,max);
+        const region=cleanText(base.region,80),district=cleanText(base.district,100),settlement=cleanText(base.settlement,100);
+        if((region||district||settlement)&&(!region||!settlement))throw bad("Вкажіть область і населений пункт");
+        const studio=base.studio!==false,visit=base.visit===true;
+        if(settlement&&!studio&&!visit)throw bad("Оберіть кабінет або виїзд для основного місця");
+        const travel=cfg.travel&&typeof cfg.travel==="object"?cfg.travel:{},radius=Number(travel.radius_km||0),fee=Number(travel.fee_amount||0);
+        if(![0,10,20,30,50,75,100].includes(radius)||!Number.isFinite(fee)||fee<0||fee>100000)throw bad("Перевірте радіус і доплату за виїзд");
+        const feeMode=["none","fixed","distance"].includes(travel.fee_mode)?travel.fee_mode:"none";
+        const additional=Array.isArray(cfg.additional)?cfg.additional.slice(0,100).map((x:Any)=>{const mode=["studio","visit","both"].includes(x?.mode)?x.mode:"visit";const item={settlement:cleanText(x?.settlement,100),district:cleanText(x?.district,100),region:cleanText(x?.region,80),mode};if(!item.settlement||!item.region)throw bad("Для додаткового населеного пункту вкажіть назву й область");return item;}):[];
+        const exclude=Array.isArray(travel.exclude)?travel.exclude.slice(0,100).map((x:unknown)=>cleanText(x,100)).filter(Boolean):[];
+        if(travel.enabled===true&&!visit&&additional.length===0)throw bad("Для виїзду вкажіть основний або додатковий населений пункт");
+        patch.location_settings={base:{region,district,settlement,studio,visit},travel:{enabled:travel.enabled===true,radius_km:radius,fee_mode:feeMode,fee_amount:fee,exclude},additional};
+      }
       let linkUserId: string | undefined;
       if (body.telegram_id) {
         const tgid = Number(body.telegram_id);
