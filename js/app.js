@@ -43,7 +43,6 @@ function main(){
 // ---------- my appointments ----------
 // ---------- staff cabinet ----------
 const isStaff=()=>S.me&&['specialist','admin'].includes(S.me.user.role);
-const spId=()=>S.me.user.role==='specialist'?'':`${S.tsp}`;
 /* ---------- admin panel ---------- */
 const isAdmin=()=>S.me?.user?.role==='admin';
 function loadAdmin(){return run(async()=>{
