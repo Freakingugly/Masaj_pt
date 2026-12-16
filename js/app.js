@@ -68,7 +68,7 @@ function render(){
     S.step>1?bk.show():bk.hide();
   }else{mb.hide();bk.hide()}
 }
-const act=window.MasajActions.createActionDispatcher({S,tg,hap,$,run,say,render,discoverNearbySettlements,stopChatPolling,loadMine,loadCab,loadAdmin,isAdmin,rejectModal,loadPublicReviews,openRescheduleRequestModal,openChat,fetchStaffAppointments,spId,api});
+const act=window.MasajActions.createActionDispatcher({S,tg,hap,$,run,say,render,discoverNearbySettlements,stopChatPolling,loadMine,loadCab,loadAdmin,isAdmin,rejectModal,loadPublicReviews,openRescheduleRequestModal,openChat,fetchStaffAppointments,spId,api,loadDays});
 window.MasajEvents.bindEvents({state:S,api,run,render,act,loadCab,loadAdmin,mask,$,say,documentRef:document});
 
 (async function init(){
