@@ -9,6 +9,7 @@ const apiModule = await readFile(new URL("../js/modules/api-client.js", import.m
 const reviewsModule = await readFile(new URL("../js/modules/reviews.js", import.meta.url), "utf8");
 const utilsModule = await readFile(new URL("../js/modules/utils.js", import.meta.url), "utf8");
 const bookingViewsModule = await readFile(new URL("../js/modules/booking-views.js", import.meta.url), "utf8");
+const patientModule = await readFile(new URL("../js/modules/patient-area.js", import.meta.url), "utf8");
 const apiSource = await readFile(new URL("../supabase/functions/api/index.ts", import.meta.url), "utf8");
 const css = await readFile(new URL("../css/styles.css", import.meta.url), "utf8");
 
@@ -19,12 +20,14 @@ assert.match(html, /\.\/js\/modules\/location\.js/);
 assert.match(html, /\.\/js\/modules\/api-client\.js/);
 assert.match(html, /\.\/js\/modules\/reviews\.js/);
 assert.match(html, /\.\/js\/modules\/booking-views\.js/);
+assert.match(html, /\.\/js\/modules\/patient-area\.js/);
 assert.match(html, /\.\/js\/app\.js/);
 assert.ok(html.indexOf("./js/modules/utils.js") < html.indexOf("./js/app.js"), "Utilities load before main app");
 assert.ok(html.indexOf("./js/modules/location.js") < html.indexOf("./js/app.js"), "Location module loads before main app");
 assert.ok(html.indexOf("./js/modules/api-client.js") < html.indexOf("./js/app.js"), "API client loads before main app");
 assert.ok(html.indexOf("./js/modules/reviews.js") < html.indexOf("./js/app.js"), "Reviews module loads before main app");
-assert.ok(html.indexOf("./js/modules/booking-views.js") < html.indexOf("./js/app.js"), "Booking views load before main app");
+assert.ok(html.indexOf("./js/modules/booking-views.js") < html.indexOf("./js/modules/patient-area.js"), "Booking views load before patient area");
+assert.ok(html.indexOf("./js/modules/patient-area.js") < html.indexOf("./js/app.js"), "Patient area loads before main app");
 const utilsSandbox={window:{}};
 vm.runInNewContext(utilsModule,utilsSandbox);
 const utils=utilsSandbox.window.MasajUtils;
@@ -81,6 +84,17 @@ vm.runInNewContext(apiModule,failingApi);
 const failingRequest=failingApi.window.MasajApi.createClient({baseUrl:"https://example.test/api"});
 await assert.rejects(()=>failingRequest("/admin"),/Forbidden/);
 
+assert.ok(js.includes("window.MasajPatientArea.createPatientArea"), "Main app injects patient area dependencies");
+const patientSandbox={window:{},document:{querySelector:()=>null},setInterval:()=>1,clearInterval:()=>{}};
+vm.runInNewContext(patientModule,patientSandbox);
+const patientState={mine:[{id:"a1",service_title:"Класичний масаж",specialist_name:"Майстер",date:"2026-12-20",start_time:"10:00",status:"confirmed",can_cancel:true,chat_unread:2}],mineFilter:"planned",minePage:10,me:{user:{role:"patient"}},chatData:{appointment:{id:"a1",is_patient:true,specialist_name:"Майстер",status:"confirmed",service_title:"Класичний масаж",date:"2026-12-20",start_time:"10:00"},messages:[{mine:true,body:"Доброго дня",created_at:"2026-12-16T08:00:00Z"}]},chatDraft:""};
+const patientArea=patientSandbox.window.MasajPatientArea.createPatientArea({state:patientState,api:async()=>({appointments:[]}),run:fn=>fn(),render:()=>{},say:()=>{},escapeHtml:value=>String(value??"").replaceAll("<","&lt;"),formatDate:value=>value,statusLabels:{confirmed:"Підтверджено"},fetchStaffAppointments:async()=>[]});
+assert.match(patientArea.viewMine(),/Класичний масаж/);
+assert.match(patientArea.viewMine(),/mine-filter-btn/);
+assert.match(patientArea.viewChat(),/Чат зі спеціалістом/);
+assert.match(patientArea.chatMessagesHtml(),/Доброго дня/);
+assert.equal(typeof patientArea.openRescheduleRequestModal,"function");
+assert.equal(typeof patientArea.startChatPolling,"function");
 assert.match(html, /telegram-web-app\.js/);
 assert.doesNotMatch(html, /<style[\s>]/i, "CSS must live in css/styles.css");
 assert.doesNotMatch(html, /<script>\s*[\s\S]*?<\/script>/i, "App JS must live in js/app.js");
@@ -161,8 +175,8 @@ assert.ok(bookingViewsModule.includes('specialist-massages') && bookingViewsModu
 assert.ok(apiSource.includes('GET /chat') && apiSource.includes('POST /chat/send'), "Appointment chat API supports reading and sending messages");
 assert.ok(apiSource.includes('case "POST /chat/delete"') && apiSource.includes('const ownsAsPatient = L.a.patient_user_id === user.id && ["patient","admin"].includes(user.role);') && apiSource.includes('const ownsAsSpecialist = L.specialist?.user_id === user.id && ["specialist","admin"].includes(user.role);') && apiSource.includes("if (!ownsAsPatient && !ownsAsSpecialist)"), "Admin can delete rejected chat only when acting as the appointment owner");
 assert.ok(apiSource.includes('chatAppointment') && apiSource.includes('appointment_messages') && apiSource.includes('unreadChatCounts'), "Appointment chat is private to booking participants and tracks unread messages");
-assert.ok(js.includes("function viewChat()") && js.includes("chat-open") && js.includes("chat-send"), "Patients and specialists can open and use the appointment chat");
-assert.ok(js.includes("Чат зі спеціалістом") && js.includes("Чат із пацієнтом") && js.includes("startChatPolling"), "Chat is available in both patient and specialist booking views with live refresh");
+assert.ok(patientModule.includes("function viewChat()") && js.includes("chat-open") && js.includes("chat-send"), "Patients and specialists can open and use the appointment chat");
+assert.ok(patientModule.includes("Чат зі спеціалістом") && patientModule.includes("Чат із пацієнтом") && patientModule.includes("startChatPolling"), "Chat is available in both patient and specialist booking views with live refresh");
 
 
 assert.ok(apiSource.includes('case "GET /staff/profile"') && apiSource.includes('case "POST /staff/profile/upload"'), "Specialists can edit their own profiles and upload a photo");
@@ -189,14 +203,14 @@ assert.ok(patientApi.includes('can_request_reschedule: r.patient_user_id === use
 assert.ok(patientApi.includes('r.patient_user_id !== user.id || minutesUntil(r.appointment_date, r.start_time) > CANCEL_MIN_HOURS * 60'), "Admin and moderator owners obey the strict cutoff; managers may propose for other users");
 assert.ok(patientApi.includes('if (patientAccess && minutesUntil(L.a.appointment_date, L.a.start_time) <= CANCEL_MIN_HOURS * 60)'), "Patients are restricted at exactly two hours and any time later");
 assert.ok((patientApi.match(/const patientAccess = user\.role !== "specialist" && (?:!\["admin", "moderator"\]\.includes\(user\.role\) && )?(?:L\.a|row)\.patient_user_id === user\.id;/g)||[]).length >= 3, "Appointment owners can respond as the patient participant while managers use manager authorization");
-assert.ok(js.includes("staffCanPropose=role==='specialist'||(['admin','moderator'].includes(role)&&a.can_request_reschedule===true)") && js.includes("більше ніж 2 години") && js.includes("rescheduleControls(a)"), "Specialists and administrators can propose at any time; patients need strictly more than two hours");
+assert.ok(patientModule.includes("staffCanPropose=role==='specialist'||(['admin','moderator'].includes(role)&&a.can_request_reschedule===true)") && patientModule.includes("більше ніж 2 години") && patientModule.includes("rescheduleControls(a)"), "Specialists and administrators can propose at any time; patients need strictly more than two hours");
 assert.ok(!patientApi.includes('Час для погодження перенесення минув'), "Recipients can respond to a specialist proposal at any time");
 assert.ok(patientApi.includes('appointment_reschedule_requested_by_') && patientApi.includes('appointment_reschedule_accepted'), "Appointment rescheduling requires a request and approval");
 assert.ok(patientApi.includes('accept_appointment_reschedule_request') && patientApi.includes('reschedule_status'), "Reschedule acceptance is atomic and tracked");
 assert.ok(patientApi.includes('GET /appointments/reschedule-slots') && patientApi.includes('POST /appointments/reschedule-request/respond'), "Reschedule requests use live free slots and explicit responses");
 assert.ok(js.includes('reschedule-propose') && js.includes('reschedule-respond') && js.includes('Очікуємо відповідь іншої сторони'), "Patient and specialist use mutual approval UI");
-assert.ok(js.includes("filtered.slice(0,S.minePage||10)") && js.includes('data-a="mine-more"'), "Filtered appointment history renders incrementally in batches");
-assert.ok(js.includes("mine-filters") && js.includes("mine-filter-btn") && js.includes("Заплановані") && js.includes("Завершені") && js.includes("Відхилені") && js.includes("Перенесені") && js.includes("filtered.slice(0,S.minePage||10)"), "Appointment history has visible category buttons and incremental rendering");
+assert.ok(patientModule.includes("filtered.slice(0,S.minePage||10)") && patientModule.includes('data-a="mine-more"'), "Filtered appointment history renders incrementally in batches");
+assert.ok(patientModule.includes("mine-filters") && patientModule.includes("mine-filter-btn") && patientModule.includes("Заплановані") && patientModule.includes("Завершені") && patientModule.includes("Відхилені") && patientModule.includes("Перенесені") && patientModule.includes("filtered.slice(0,S.minePage||10)"), "Appointment history has visible category buttons and incremental rendering");
 assert.ok(js.includes("staff-filter") && js.includes("staff-more") && js.includes("S.staffFilter==='planned'") && js.includes("S.staffPage||10"), "Specialist appointment inbox has matching category filters and incremental rendering");
 assert.ok(apiSource.includes('select("id,status,rejection_reason,chat_closed_at,appointment_date,start_time,service_id,specialist_id,service_title_snapshot,service_price_snapshot,comment,reschedule_status,reschedule_requested_by,reschedule_proposed_date,reschedule_proposed_start_time,reschedule_recipient_user_id")'), "Appointment history API returns only fields needed by the patient view");
 const rescheduleMigration = await readFile(new URL("../supabase/migrations/20261214213131_appointment_reschedule_requests.sql", import.meta.url), "utf8");
@@ -299,7 +313,7 @@ for (const documentTitle of ["Користувацька угода","Прави
 }
 assert.ok(js.includes("безпосередньо спеціалісту після особистої зустрічі") && js.includes("готівкою або переказом на банківську картку"), "Current payment terms direct clients to pay specialists after the in-person service");
 assert.ok(css.includes(".legal-footer-link") && css.includes(".legal-document") && css.includes(".legal-copy"), "Legal document center uses compact responsive styling");
-assert.ok(html.includes("20261216.08"), "Legal document frontend assets use refreshed cache version");
+assert.ok(html.includes("20261216.09"), "Legal document frontend assets use refreshed cache version");
 console.log("Legal documents center regression checks passed.");
 
 assert.ok(apiSource.includes("location_settings"), "Specialist service-area settings are stored by the API");
@@ -308,7 +322,7 @@ assert.ok(locationModule.includes("function specialistPlaces(p)") && bookingView
 assert.ok(js.includes("loc-studio") && js.includes("loc-base-visit") && js.includes("loc-radius") && js.includes("loc-additional") && js.includes("loc-excluded"), "Specialist can configure studio, travel radius, included and excluded places");
 assert.ok(js.includes("loc-fee-mode") && js.includes("loc-fee-amount"), "Specialist can define travel fee terms");
 assert.ok(css.includes(".specialist-location-summary") && css.includes(".location-filter"), "Service area UI styles are present");
-assert.ok(html.includes("20261216.08"), "Service area assets use refreshed cache version");
+assert.ok(html.includes("20261216.09"), "Service area assets use refreshed cache version");
 
 assert.ok(js.includes("x[3]==='кабінет'") && js.includes("x[3]==='обидва'"), "Additional locations support studio, travel, or both");
 assert.ok(apiSource.includes('["studio","visit","both"].includes(x?.mode)'), "API validates each additional location mode");
