@@ -32,5 +32,7 @@ jobs:
         run: node --check js/modules/specialist-area.js
       - name: Check admin area module syntax
         run: node --check js/modules/admin-area.js
+      - name: Check information views module syntax
+        run: node --check js/modules/information-views.js
       - name: Check project structure
         run: node tests/check-structure.mjs
