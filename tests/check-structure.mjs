@@ -169,7 +169,7 @@ assert.doesNotMatch(html, /<style[\s>]/i, "CSS must live in css/styles.css");
 assert.doesNotMatch(html, /<script>\s*[\s\S]*?<\/script>/i, "App JS must live in js/app.js");
 assert.ok(js.includes("functions/v1/api"), "API endpoint is configured");
 for (const route of ["/me", "/catalog", "/days", "/slots", "/appointments", "/staff/schedule"]) {
-  assert.ok(js.includes(route), `Expected API flow: ${route}`);
+  assert.ok((js + actionsModule).includes(route), `Expected API flow: ${route}`);
 }
 assert.ok(apiSource.includes('case "POST /admin/specialist/delete"') && apiSource.includes('.from("specialists").delete().eq("id", specialistId)') && apiSource.includes('У спеціаліста є історія записів або відгуки. Щоб не втратити їх'), "Specialist deletion permanently removes only profiles without appointment history");
 assert.ok(adminModule.includes('data-a="delete-spec"') && js.includes("api('/admin/specialist/delete'") && adminModule.includes('data-a="new-spec"'), "Admin can add and archive specialists");
@@ -227,24 +227,24 @@ const adminApi = await readFile(new URL("../supabase/functions/api/index.ts", im
 assert.ok(adminApi.includes("/admin/specialist-services"), "Admin can inspect a specialist service list");
 assert.ok(adminApi.includes("/admin/specialist-service/update"), "Admin can assign and configure a specialist service");
 assert.ok(adminApi.includes("/admin/specialist-service/delete"), "Admin can remove a service from one specialist");
-assert.ok(adminModule.includes("viewAdminAppointments") && js.includes("admin-ok"), "Admin can manage appointments across specialists");
-assert.ok(adminModule.includes("viewAdminSpecialistServices") && js.includes("admin-service-toggle"), "Admin can manage specialist-specific services");
+assert.ok(adminModule.includes("viewAdminAppointments") && actionsModule.includes("admin-ok"), "Admin can manage appointments across specialists");
+assert.ok(adminModule.includes("viewAdminSpecialistServices") && actionsModule.includes("admin-service-toggle"), "Admin can manage specialist-specific services");
 
-assert.ok(adminModule.includes("viewAdminSchedule") && js.includes("admin-sched-save"), "Admin can edit specialist-specific schedules");
+assert.ok(adminModule.includes("viewAdminSchedule") && actionsModule.includes("admin-sched-save"), "Admin can edit specialist-specific schedules");
 assert.ok(adminModule.includes("admin-schedule-specialist") && adminModule.includes("admin-sched-off"), "Admin can select a specialist and manage special dates");
 assert.ok(apiSource.includes('case "GET /staff/schedule"') && apiSource.includes('need(user, STAFF)') && apiSource.includes('const STAFF = ["specialist", "admin"]'), "Admin schedule API access is role-checked");
 
 assert.ok(bookingViewsModule.includes("function viewStep1()") && bookingViewsModule.includes("specialist-carousel"), "Booking starts with a swipeable specialist carousel");
 assert.ok(bookingViewsModule.includes("function viewStep2()") && bookingViewsModule.includes("service-choice"), "Massage selection follows specialist selection");
 assert.ok(bookingViewsModule.includes("function viewStep3()") && bookingViewsModule.includes("calendar-panel") && bookingViewsModule.includes("calendar-day"), "Booking uses the interactive availability calendar");
-assert.ok(js.includes("credentials") && apiSource.includes("credentials"), "Optional specialist certificates and diplomas are supported");
+assert.ok(actionsModule.includes("credentials") && apiSource.includes("credentials"), "Optional specialist certificates and diplomas are supported");
 
 assert.ok(bookingViewsModule.includes('specialist-massages') && bookingViewsModule.includes('specialist-massage-tag') && bookingViewsModule.includes('p.service_options'), 'Specialist cards display their own active massage services');
 
 assert.ok(apiSource.includes('GET /chat') && apiSource.includes('POST /chat/send'), "Appointment chat API supports reading and sending messages");
 assert.ok(apiSource.includes('case "POST /chat/delete"') && apiSource.includes('const ownsAsPatient = L.a.patient_user_id === user.id && ["patient","admin"].includes(user.role);') && apiSource.includes('const ownsAsSpecialist = L.specialist?.user_id === user.id && ["specialist","admin"].includes(user.role);') && apiSource.includes("if (!ownsAsPatient && !ownsAsSpecialist)"), "Admin can delete rejected chat only when acting as the appointment owner");
 assert.ok(apiSource.includes('chatAppointment') && apiSource.includes('appointment_messages') && apiSource.includes('unreadChatCounts'), "Appointment chat is private to booking participants and tracks unread messages");
-assert.ok(patientModule.includes("function viewChat()") && js.includes("chat-open") && js.includes("chat-send"), "Patients and specialists can open and use the appointment chat");
+assert.ok(patientModule.includes("function viewChat()") && actionsModule.includes("chat-open") && actionsModule.includes("chat-send"), "Patients and specialists can open and use the appointment chat");
 assert.ok(patientModule.includes("Чат зі спеціалістом") && patientModule.includes("Чат із пацієнтом") && patientModule.includes("startChatPolling"), "Chat is available in both patient and specialist booking views with live refresh");
 
 
@@ -349,7 +349,7 @@ const serviceEditorMigration = await readFile(new URL("../supabase/migrations/20
 assert.ok(serviceEditorMigration.includes("custom_title") && serviceEditorMigration.includes("custom_description") && serviceEditorMigration.includes("equipment_fee"), "Specialist services support independent title, description, and equipment fee");
 assert.ok(serviceEditorMigration.includes("patient_service_equipment_charges") && serviceEditorMigration.includes("create_appointment_with_equipment_fee"), "First-visit equipment fee is recorded once per patient, specialist, and service");
 assert.ok(apiSource.includes('sb.rpc("create_appointment_with_equipment_fee"') && apiSource.includes("patch.custom_title"), "Booking and specialist service API use the new service fields");
-const frontendSource = adminModule + js + eventsModule;
+const frontendSource = adminModule + js + eventsModule + actionsModule;
 assert.ok(frontendSource.includes('id="asp-title-') && frontendSource.includes('id="asp-equipment-fee-'), "Admin UI can edit complete specialist service details and equipment fee");
 assert.ok(bookingViewsModule.includes("одноразово при першому візиті"), "Booking UI explains the first-visit equipment fee");
 console.log("Specialist service editor and first-visit equipment fee checks passed.");
@@ -360,7 +360,7 @@ assert.ok(serviceCleanupMigration.includes("patient_service_equipment_charges") 
 assert.ok(apiSource.includes("const activeSpecialistIds = new Set") && apiSource.includes("const activeLinks = (ss.data ?? []).filter"), "Patient catalog only exposes services linked to active specialists");
 assert.ok(apiSource.includes('sb.rpc("remove_specialist_service"') && apiSource.includes('sb.rpc("admin_remove_service"'), "Specialist and admin service deletion use safe database cleanup");
 assert.ok(apiSource.includes("duplicateWarning") && apiSource.includes("toLocaleLowerCase(\"uk-UA\")"), "Duplicate-name warning is scoped to the same specialist without blocking creation");
-assert.ok(js.includes("result.duplicate_warning") && js.includes("admin-service-delete"), "Specialists receive a non-blocking duplicate warning and admins can delete services");
+assert.ok(actionsModule.includes("result.duplicate_warning") && actionsModule.includes("admin-service-delete"), "Specialists receive a non-blocking duplicate warning and admins can delete services");
 assert.ok(apiSource.includes('need(user, ["admin"])') && apiSource.includes('case "POST /admin/service/delete"'), "Only administrators can globally delete a service");
 assert.ok(apiSource.includes('const STAFF = ["specialist", "admin"]') && apiSource.includes('need(user, ["admin", "moderator"])'), "Moderator permissions remain unchanged");
 console.log("Service catalog cleanup and duplicate-name checks passed.");
