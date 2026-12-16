@@ -50,5 +50,7 @@ jobs:
         run: node --check supabase/functions/api/schedule-guards.mjs
       - name: Test schedule guard behavior
         run: node --test tests/schedule-guards.test.mjs
+      - name: Test Telegram retry behavior
+        run: node --test tests/telegram-retries.test.mjs
       - name: Check project structure
         run: node tests/check-structure.mjs
