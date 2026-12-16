@@ -344,6 +344,14 @@ const telegramBotShared = await readFile(new URL("../supabase/functions/telegram
 assert.ok(telegramBotShared.includes('if (actor.role === "admin") return true;') && !telegramBotShared.includes('actor.role === "moderator"'), "Moderator cannot manage appointments through Telegram bot helper");
 assert.ok(telegramBot.includes("TELEGRAM_WEBHOOK_SECRET") && telegramBot.includes("x-telegram-bot-api-secret-token"), "Telegram webhook validates its secret token");
 assert.ok(telegramBotShared.includes("ensureUser") && telegramBotShared.includes("canManage"), "Telegram bot authorization helpers are tracked in the repository");
+const rateLimitMigration = await readFile(new URL("../supabase/migrations/20261216102946_api_rate_limits_and_antispam.sql", import.meta.url), "utf8");
+assert.ok(rateLimitMigration.includes("public.api_rate_limits") && rateLimitMigration.includes("enable row level security"), "Rate-limit storage is protected by RLS");
+assert.ok(rateLimitMigration.includes("SECURITY INVOKER") && rateLimitMigration.includes("GRANT EXECUTE ON FUNCTION public.consume_api_rate_limit") && rateLimitMigration.includes("TO service_role"), "Rate-limit RPC runs with caller privileges and is restricted to service role");
+assert.ok(apiSource.includes("consume_api_rate_limit") && apiSource.includes("enforceApiRateLimits") && apiSource.includes('"Retry-After"'), "API enforces database-backed rate limits and returns Retry-After");
+for (const limit of ['"/appointments": { bucket: "appointments", limit: 5, seconds: 600 }','"/chat/send": { bucket: "chat-send", limit: 20, seconds: 60 }','"/support/tickets": { bucket: "support-create", limit: 3, seconds: 3600 }']) {
+  assert.ok(apiSource.includes(limit), `API has a dedicated anti-spam rule: ${limit}`);
+}
+assert.ok(telegramBot.includes("consume_api_rate_limit") && telegramBot.includes("p_limit: 60") && telegramBot.includes("Telegram bot update rate limited"), "Telegram bot webhook rate-limits each sender");
 for (const [name, source] of [["API", apiShared], ["Telegram bot", telegramBotShared]]) {
   assert.ok(source.includes("TELEGRAM_MAX_ATTEMPTS = 3"), `${name} retries Telegram delivery up to three attempts`);
   assert.ok(source.includes("retry_after") && source.includes("r.status >= 500"), `${name} respects Telegram rate limits and retries server errors`);
