@@ -117,7 +117,7 @@ vm.runInNewContext(eventsModule,eventSandbox);
 const eventState={locationFilter:"",chatDraft:"",f:{name:"",phone:"+380",comment:""},mineFilter:"planned",minePage:10};
 const eventCalls=[];
 const eventDollar=selector=>({hidden:false,reset(){eventCalls.push("reset:"+selector)},value:""});
-eventSandbox.window.MasajEvents.bindEvents({state:eventState,api:async()=>({tickets:[]}),run:fn=>{eventCalls.push("run");return fn()},render:()=>eventCalls.push("render"),act:(...args)=>eventCalls.push(["act",...args]),loadCab:()=>eventCalls.push("loadCab"),loadAdmin:()=>eventCalls.push("loadAdmin"),mask:value=>"masked:"+value,$:eventDollar,documentRef:eventDoc});
+eventSandbox.window.MasajEvents.bindEvents({state:eventState,api:async()=>({tickets:[]}),run:fn=>{eventCalls.push("run");return fn()},render:()=>eventCalls.push("render"),act:(...args)=>eventCalls.push(["act",...args]),loadCab:()=>eventCalls.push("loadCab"),loadAdmin:()=>eventCalls.push("loadAdmin"),mask:value=>"masked:"+value,say:message=>eventCalls.push(["say",message]),$:eventDollar,documentRef:eventDoc});
 assert.deepEqual(Object.keys(eventHandlers).sort(),["change","click","input","keydown","submit"]);
 eventHandlers.click({target:{closest:()=>({tagName:"BUTTON",dataset:{a:"tab",v:"mine"}})}});
 assert.equal(eventCalls[0][0],"act");
