@@ -429,9 +429,11 @@ for (const documentTitle of ["Користувацька угода","Прави
 }
 assert.ok(informationModule.includes("безпосередньо спеціалісту після особистої зустрічі") && informationModule.includes("готівкою або переказом на банківську картку"), "Current payment terms direct clients to pay specialists after the in-person service");
 assert.ok(css.includes(".legal-footer-link") && css.includes(".legal-document") && css.includes(".legal-copy"), "Legal document center uses compact responsive styling");
-assert.ok(html.includes("20261216.19"), "Frontend assets use refreshed cache version after booking location UI changes");
+assert.ok(html.includes("20261216.20"), "Frontend assets use refreshed cache version after booking location UI changes");
 console.log("Legal documents center regression checks passed.");
 
+assert.ok(adminModule.includes("Array.isArray(S.admin.services)?S.admin.services:[]") && adminModule.includes("Array.isArray(S.admin.specialists)?S.admin.specialists:[]"), "Admin editor safely handles null specialist and service collections");
+assert.ok(adminActionsModule.includes("Array.from($('input[data-service]:checked')||[])"), "Admin save safely handles an empty or null service checkbox collection");
 assert.ok(adminModule.includes("admin-location-editor") && adminModule.includes('id="loc-region"') && adminModule.includes('id="loc-travel"'), "Admin specialist editor exposes service area and travel settings");
 assert.ok(adminActionsModule.includes("location_settings") && adminActionsModule.includes("loc-additional"), "Admin specialist editor saves service area and travel settings");
 assert.ok(apiSource.includes('case "POST /admin/specialist"') && apiSource.includes("patch.location_settings"), "Admin API validates and persists specialist service-area settings");
