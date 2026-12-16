@@ -1,22 +1,14 @@
 const tg=window.Telegram&&Telegram.WebApp,API="https://fzhhiwyyvvzmakmhumdj.supabase.co/functions/v1/api";
+const {esc,fd,money,ST,mask,phoneOk}=window.MasajUtils;
 const {normPlace,specialistPlaces,placeKey}=window.MasajLocation;
-const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const say=m=>tg&&tg.initData?tg.showAlert(m):alert(m);
 const hap=t=>tg&&tg.HapticFeedback&&tg.HapticFeedback.selectionChanged();
-const fd=d=>d.split('-').reverse().join('.');
-const money=p=>Math.round(p)+' грн';
-const ST={pending:'Очікує підтвердження',confirmed:'Підтверджено',completed:'Завершено',no_show:'Не з’явився',rejected:'Відхилено',cancelled:'Скасовано'};
 const S={tab:'book',step:1,mode:'spec',spec:null,svc:null,off:0,days:[],date:null,slots:[],slot:null,f:{name:'',phone:'+380',comment:''},ct:'req',profile:null,publicReviews:[],reviewPage:1,reviewPages:1,reviewTotal:0,supportTickets:[],adminSupport:[],supportFilter:'all',minePage:10,mineFilter:'planned',staffPage:10,staffFilter:'planned',mineHideHistory:false};
 
 const api=window.MasajApi.createClient({baseUrl:API,getInitData:()=>tg?tg.initData:''});
 const run=f=>f().catch(e=>say(e.message)).finally(render);
 const {viewPublicReviews,loadPublicReviews}=window.MasajReviews.createReviews({state:S,api,escapeHtml:esc});
-
-
-function mask(v){const d=v.replace(/\D/g,'').replace(/^380|^0/,'').slice(0,9);let r='+380';
-  if(d)r+=' ('+d.slice(0,2);if(d.length>2)r+=') '+d.slice(2,5);if(d.length>5)r+='-'+d.slice(5,7);if(d.length>7)r+='-'+d.slice(7,9);return r}
-const phoneOk=v=>v.replace(/\D/g,'').length===12;
 
 
 const discoverNearbySettlements=window.MasajLocation.discoverNearbySettlements;
