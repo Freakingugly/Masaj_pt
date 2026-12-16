@@ -22,6 +22,7 @@ const informationModule = await readFile(new URL("../js/modules/information-view
 const eventsModule = await readFile(new URL("../js/modules/events.js", import.meta.url), "utf8");
 const apiSource = await readFile(new URL("../supabase/functions/api/index.ts", import.meta.url), "utf8");
 const apiShared = await readFile(new URL("../supabase/functions/api/shared.ts", import.meta.url), "utf8");
+const scheduleGuardsSource = await readFile(new URL("../supabase/functions/api/schedule-guards.mjs", import.meta.url), "utf8");
 const css = await readFile(new URL("../css/styles.css", import.meta.url), "utf8");
 
 assert.match(html, /<html lang="uk">/);
@@ -231,7 +232,7 @@ assert.ok(adminModule.includes('admin-service-unassigned') && css.includes('.adm
 
 assert.ok(specialistModule.includes("sched-add") && specialistModule.includes("sched-del"), "Multiple schedule intervals can be edited");
 assert.ok(apiSource.includes("affected_active_appointments") && apiSource.includes("Existing bookings are never cancelled when the weekly schedule changes"), "Weekly schedule changes preserve existing bookings and report affected appointments");
-assert.ok(apiSource.includes("intervalsByDay.get(weekday)") && apiSource.includes("appointment.start_time") && apiSource.includes("appointment.end_time"), "Weekly schedule checks whether each future booking still fits the new working intervals");
+assert.ok(apiSource.includes("countAppointmentsOutsideWeeklySchedule") && scheduleGuardsSource.includes("intervalsByDay.get(weekday)") && scheduleGuardsSource.includes("appointment.start_time") && scheduleGuardsSource.includes("appointment.end_time"), "Weekly schedule checks whether each future booking still fits the new working intervals");
 assert.ok(specialistActionsModule.includes("Вони НЕ скасовані") && specialistActionsModule.includes("узгодь перенесення або скасування"), "Specialists are clearly instructed to handle affected bookings manually");
 assert.ok(specialistActionsModule.includes("result.affected_active_appointments") && specialistActionsModule.includes("r.existing_active_appointments"), "Weekly and special-date schedule changes warn about existing appointments");
 assert.ok(css.includes(".schedule-day") && css.includes(".service-row"), "Specialist settings are styled");
