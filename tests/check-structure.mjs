@@ -11,6 +11,7 @@ const utilsModule = await readFile(new URL("../js/modules/utils.js", import.meta
 const bookingViewsModule = await readFile(new URL("../js/modules/booking-views.js", import.meta.url), "utf8");
 const patientModule = await readFile(new URL("../js/modules/patient-area.js", import.meta.url), "utf8");
 const specialistModule = await readFile(new URL("../js/modules/specialist-area.js", import.meta.url), "utf8");
+const adminModule = await readFile(new URL("../js/modules/admin-area.js", import.meta.url), "utf8");
 const apiSource = await readFile(new URL("../supabase/functions/api/index.ts", import.meta.url), "utf8");
 const css = await readFile(new URL("../css/styles.css", import.meta.url), "utf8");
 
@@ -30,7 +31,8 @@ assert.ok(html.indexOf("./js/modules/api-client.js") < html.indexOf("./js/app.js
 assert.ok(html.indexOf("./js/modules/reviews.js") < html.indexOf("./js/app.js"), "Reviews module loads before main app");
 assert.ok(html.indexOf("./js/modules/booking-views.js") < html.indexOf("./js/modules/patient-area.js"), "Booking views load before patient area");
 assert.ok(html.indexOf("./js/modules/patient-area.js") < html.indexOf("./js/modules/specialist-area.js"), "Patient area loads before specialist area");
-assert.ok(html.indexOf("./js/modules/specialist-area.js") < html.indexOf("./js/app.js"), "Specialist area loads before main app");
+assert.ok(html.indexOf("./js/modules/specialist-area.js") < html.indexOf("./js/modules/admin-area.js"), "Specialist area loads before admin area");
+assert.ok(html.indexOf("./js/modules/admin-area.js") < html.indexOf("./js/app.js"), "Admin area loads before main app");
 const utilsSandbox={window:{}};
 vm.runInNewContext(utilsModule,utilsSandbox);
 const utils=utilsSandbox.window.MasajUtils;
@@ -99,6 +101,7 @@ assert.match(patientArea.chatMessagesHtml(),/Доброго дня/);
 assert.equal(typeof patientArea.openRescheduleRequestModal,"function");
 assert.equal(typeof patientArea.startChatPolling,"function");
 assert.ok(js.includes("window.MasajSpecialistArea.createSpecialistArea"), "Main app injects dependencies into specialist area module");
+assert.ok(js.includes("window.MasajAdminArea.createAdminArea"), "Main app injects dependencies into admin area module");
 const specialistSandbox={window:{},document:{querySelector:()=>null}};
 vm.runInNewContext(specialistModule,specialistSandbox);
 const specialistState={me:{user:{role:"specialist"}},ct:"req",reqs:[],staffFilter:"planned",staffPage:10};
@@ -108,6 +111,14 @@ assert.match(specialistArea.viewCab(),/staff-filter/);
 assert.equal(specialistArea.spId(),"");
 assert.equal((await specialistArea.fetchStaffAppointments()).length,0);
 assert.equal(typeof specialistArea.loadCab,"function");
+const adminSandbox={window:{}};
+vm.runInNewContext(adminModule,adminSandbox);
+const adminState={me:{user:{role:"admin"}},at:"overview",admin:{specialists:[],services:[],users:[]},adminSupport:[],supportFilter:"all"};
+const adminArea=adminSandbox.window.MasajAdminArea.createAdminArea({state:adminState,api:async()=>({specialists:[],services:[],users:[],logs:[],reviews:[],tickets:[],appointments:[]}),run:fn=>fn(),escapeHtml:value=>String(value??"").replaceAll("<","&lt;"),formatDate:value=>value,money:value=>value+" грн",statusLabels:{},rescheduleControls:()=>""});
+assert.equal(adminArea.isAdmin(),true);
+assert.match(adminArea.viewAdmin(),/Адміністрування/);
+assert.match(adminArea.adminTabs(),/РОЗДІЛ АДМІНІСТРУВАННЯ/);
+assert.equal(typeof adminArea.loadAdmin,"function");
 assert.equal(typeof specialistArea.rejectModal,"function");
 assert.match(html, /telegram-web-app\.js/);
 assert.doesNotMatch(html, /<style[\s>]/i, "CSS must live in css/styles.css");
@@ -117,8 +128,8 @@ for (const route of ["/me", "/catalog", "/days", "/slots", "/appointments", "/st
   assert.ok(js.includes(route), `Expected API flow: ${route}`);
 }
 assert.ok(apiSource.includes('case "POST /admin/specialist/delete"') && apiSource.includes('.from("specialists").delete().eq("id", specialistId)') && apiSource.includes('У спеціаліста є історія записів або відгуки. Щоб не втратити їх'), "Specialist deletion permanently removes only profiles without appointment history");
-assert.ok(js.includes('data-a="delete-spec"') && js.includes("api('/admin/specialist/delete'") && js.includes('data-a="new-spec"'), "Admin can add and archive specialists");
-assert.ok(js.includes("function viewAdmin()"), "Admin panel view is present");
+assert.ok(adminModule.includes('data-a="delete-spec"') && js.includes("api('/admin/specialist/delete'") && adminModule.includes('data-a="new-spec"'), "Admin can add and archive specialists");
+assert.ok(adminModule.includes("function viewAdmin()"), "Admin panel view is present");
 assert.ok(js.includes("isAdmin()?[['admin','Адмін']]"), "Admin navigation is role-gated");
 for (const route of ["/admin/overview", "/admin/specialist", "/admin/service", "/admin/role", "/admin/audit"]) {
   assert.ok(js.includes(route), `Expected admin API flow: ${route}`);
@@ -144,11 +155,11 @@ assert.ok(apiSource.includes("work_schedule_intervals"), "Flexible weekly schedu
 assert.ok(apiSource.includes("custom_duration_minutes"), "Per-specialist duration overrides are supported");
 assert.ok(apiSource.includes("custom_price"), "Per-specialist price overrides are supported");
 assert.ok(specialistModule.includes("function viewCab()") && specialistModule.includes("service-create"), "Specialist self-service UI is present");
-assert.ok(js.includes('data-a="edit-spec"') && js.includes('Редагувати профіль'), "Admin specialists list has an explicit profile editing button");
-assert.ok(js.includes("Редагувати профіль спеціаліста") && js.includes('data-a="save-spec"'), "Admin profile editor form is clearly labeled and saveable");
+assert.ok(adminModule.includes('data-a="edit-spec"') && js.includes('Редагувати профіль'), "Admin specialists list has an explicit profile editing button");
+assert.ok(adminModule.includes("Редагувати профіль спеціаліста") && adminModule.includes('data-a="save-spec"'), "Admin profile editor form is clearly labeled and saveable");
 
-assert.ok(js.includes("if(S.at==='services'){") && js.includes("catalog-specialist-list"), "Global service catalog loads and displays specialist assignment statuses");
-assert.ok(js.includes("catalog-manage-assignments") && js.includes("Керувати призначеннями"), "Global catalog links directly to assignment management");
+assert.ok(js.includes("if(S.at==='services'){") && adminModule.includes("catalog-specialist-list"), "Global service catalog loads and displays specialist assignment statuses");
+assert.ok(adminModule.includes("catalog-manage-assignments") && adminModule.includes("Керувати призначеннями"), "Global catalog links directly to assignment management");
 
 assert.ok(specialistModule.includes('data-a="service-edit"') && specialistModule.includes('service-edit-save'), "Specialists can open and save service editing");
 assert.ok(specialistModule.includes("se-equipment-enabled") && specialistModule.includes("se-equipment-fee") && specialistModule.includes("se-equipment-title"), "Service editing includes optional inventory settings");
@@ -156,7 +167,7 @@ assert.ok(apiSource.includes('case "POST /staff/service/update"') && apiSource.i
 
 assert.ok(specialistModule.includes('ss-equipment-enabled') && specialistModule.includes('ss-equipment-fields'), "Specialist can optionally enable and configure inventory when creating a service");
 assert.ok(apiSource.includes('equipment_fee:equipmentFee,equipment_fee_title:equipmentTitle'), "Optional inventory fee is saved on the specialist service assignment");
-assert.ok(js.includes('admin-service-unassigned') && css.includes('.admin-service-unassigned') && css.includes('.service-row-head'), "Admin unassigned service cards use a full-width stacked layout");
+assert.ok(adminModule.includes('admin-service-unassigned') && css.includes('.admin-service-unassigned') && css.includes('.service-row-head'), "Admin unassigned service cards use a full-width stacked layout");
 
 assert.ok(specialistModule.includes("sched-add") && specialistModule.includes("sched-del"), "Multiple schedule intervals can be edited");
 assert.ok(css.includes(".schedule-day") && css.includes(".service-row"), "Specialist settings are styled");
@@ -172,11 +183,11 @@ const adminApi = await readFile(new URL("../supabase/functions/api/index.ts", im
 assert.ok(adminApi.includes("/admin/specialist-services"), "Admin can inspect a specialist service list");
 assert.ok(adminApi.includes("/admin/specialist-service/update"), "Admin can assign and configure a specialist service");
 assert.ok(adminApi.includes("/admin/specialist-service/delete"), "Admin can remove a service from one specialist");
-assert.ok(js.includes("viewAdminAppointments") && js.includes("admin-ok"), "Admin can manage appointments across specialists");
-assert.ok(js.includes("viewAdminSpecialistServices") && js.includes("admin-service-toggle"), "Admin can manage specialist-specific services");
+assert.ok(adminModule.includes("viewAdminAppointments") && js.includes("admin-ok"), "Admin can manage appointments across specialists");
+assert.ok(adminModule.includes("viewAdminSpecialistServices") && js.includes("admin-service-toggle"), "Admin can manage specialist-specific services");
 
-assert.ok(js.includes("viewAdminSchedule") && js.includes("admin-sched-save"), "Admin can edit specialist-specific schedules");
-assert.ok(js.includes("admin-schedule-specialist") && js.includes("admin-sched-off"), "Admin can select a specialist and manage special dates");
+assert.ok(adminModule.includes("viewAdminSchedule") && js.includes("admin-sched-save"), "Admin can edit specialist-specific schedules");
+assert.ok(adminModule.includes("admin-schedule-specialist") && adminModule.includes("admin-sched-off"), "Admin can select a specialist and manage special dates");
 assert.ok(apiSource.includes('case "GET /staff/schedule"') && apiSource.includes('need(user, STAFF)') && apiSource.includes('const STAFF = ["specialist", "admin"]'), "Admin schedule API access is role-checked");
 
 assert.ok(bookingViewsModule.includes("function viewStep1()") && bookingViewsModule.includes("specialist-carousel"), "Booking starts with a swipeable specialist carousel");
@@ -294,7 +305,7 @@ const serviceEditorMigration = await readFile(new URL("../supabase/migrations/20
 assert.ok(serviceEditorMigration.includes("custom_title") && serviceEditorMigration.includes("custom_description") && serviceEditorMigration.includes("equipment_fee"), "Specialist services support independent title, description, and equipment fee");
 assert.ok(serviceEditorMigration.includes("patient_service_equipment_charges") && serviceEditorMigration.includes("create_appointment_with_equipment_fee"), "First-visit equipment fee is recorded once per patient, specialist, and service");
 assert.ok(apiSource.includes('sb.rpc("create_appointment_with_equipment_fee"') && apiSource.includes("patch.custom_title"), "Booking and specialist service API use the new service fields");
-const frontendSource = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+const frontendSource = adminModule;
 assert.ok(frontendSource.includes('id="asp-title-') && frontendSource.includes('id="asp-equipment-fee-'), "Admin UI can edit complete specialist service details and equipment fee");
 assert.ok(bookingViewsModule.includes("одноразово при першому візиті"), "Booking UI explains the first-visit equipment fee");
 console.log("Specialist service editor and first-visit equipment fee checks passed.");
