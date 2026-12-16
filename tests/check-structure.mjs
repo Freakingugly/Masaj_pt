@@ -21,6 +21,8 @@ const adminModule = await readFile(new URL("../js/modules/admin-area.js", import
 const informationModule = await readFile(new URL("../js/modules/information-views.js", import.meta.url), "utf8");
 const eventsModule = await readFile(new URL("../js/modules/events.js", import.meta.url), "utf8");
 const apiSource = await readFile(new URL("../supabase/functions/api/index.ts", import.meta.url), "utf8");
+assert.match(apiSource, /async function loadPair\(user: Any, specialistId: unknown, serviceId: unknown\)/, "loadPair receives the authenticated user for patient-specific equipment fees");
+assert.equal((apiSource.match(/await loadPair\(user,/g) || []).length, 3, "all availability and booking routes pass the authenticated user to loadPair");
 const apiShared = await readFile(new URL("../supabase/functions/api/shared.ts", import.meta.url), "utf8");
 const scheduleGuardsSource = await readFile(new URL("../supabase/functions/api/schedule-guards.mjs", import.meta.url), "utf8");
 const css = await readFile(new URL("../css/styles.css", import.meta.url), "utf8");
