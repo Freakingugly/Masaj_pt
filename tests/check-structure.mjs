@@ -12,6 +12,7 @@ const bookingViewsModule = await readFile(new URL("../js/modules/booking-views.j
 const patientModule = await readFile(new URL("../js/modules/patient-area.js", import.meta.url), "utf8");
 const specialistModule = await readFile(new URL("../js/modules/specialist-area.js", import.meta.url), "utf8");
 const adminModule = await readFile(new URL("../js/modules/admin-area.js", import.meta.url), "utf8");
+const informationModule = await readFile(new URL("../js/modules/information-views.js", import.meta.url), "utf8");
 const apiSource = await readFile(new URL("../supabase/functions/api/index.ts", import.meta.url), "utf8");
 const css = await readFile(new URL("../css/styles.css", import.meta.url), "utf8");
 
@@ -24,6 +25,7 @@ assert.match(html, /\.\/js\/modules\/reviews\.js/);
 assert.match(html, /\.\/js\/modules\/booking-views\.js/);
 assert.match(html, /\.\/js\/modules\/patient-area\.js/);
 assert.match(html, /\.\/js\/modules\/specialist-area\.js/);
+assert.match(html, /\.\/js\/modules\/information-views\.js/);
 assert.match(html, /\.\/js\/app\.js/);
 assert.ok(html.indexOf("./js/modules/utils.js") < html.indexOf("./js/app.js"), "Utilities load before main app");
 assert.ok(html.indexOf("./js/modules/location.js") < html.indexOf("./js/app.js"), "Location module loads before main app");
@@ -32,7 +34,8 @@ assert.ok(html.indexOf("./js/modules/reviews.js") < html.indexOf("./js/app.js"),
 assert.ok(html.indexOf("./js/modules/booking-views.js") < html.indexOf("./js/modules/patient-area.js"), "Booking views load before patient area");
 assert.ok(html.indexOf("./js/modules/patient-area.js") < html.indexOf("./js/modules/specialist-area.js"), "Patient area loads before specialist area");
 assert.ok(html.indexOf("./js/modules/specialist-area.js") < html.indexOf("./js/modules/admin-area.js"), "Specialist area loads before admin area");
-assert.ok(html.indexOf("./js/modules/admin-area.js") < html.indexOf("./js/app.js"), "Admin area loads before main app");
+assert.ok(html.indexOf("./js/modules/admin-area.js") < html.indexOf("./js/modules/information-views.js"), "Admin area loads before information views");
+assert.ok(html.indexOf("./js/modules/information-views.js") < html.indexOf("./js/app.js"), "Information views load before main app");
 const utilsSandbox={window:{}};
 vm.runInNewContext(utilsModule,utilsSandbox);
 const utils=utilsSandbox.window.MasajUtils;
@@ -102,6 +105,17 @@ assert.equal(typeof patientArea.openRescheduleRequestModal,"function");
 assert.equal(typeof patientArea.startChatPolling,"function");
 assert.ok(js.includes("window.MasajSpecialistArea.createSpecialistArea"), "Main app injects dependencies into specialist area module");
 assert.ok(js.includes("window.MasajAdminArea.createAdminArea"), "Main app injects dependencies into admin area module");
+assert.ok(js.includes("window.MasajInformationViews.createInformationViews"), "Main app injects dependencies into information views module");
+const infoSandbox={window:{}};
+vm.runInNewContext(informationModule,infoSandbox);
+const infoViews=infoSandbox.window.MasajInformationViews.createInformationViews({state:{me:{user:{role:"patient"}},supportTickets:[]},escapeHtml:value=>String(value??"").replaceAll("<","&lt;"),viewAdminSupport:()=>"<admin-support/>"});
+assert.match(infoViews.viewSupport(),/Технічна підтримка/);
+assert.match(infoViews.viewSupport(),/support-form/);
+assert.match(infoViews.legalFooter(),/Документи та правила/);
+assert.match(infoViews.viewLegal(),/Користувацька угода/);
+assert.match(infoViews.viewLegal(),/Політика конфіденційності/);
+assert.match(infoViews.viewLegal(),/Авторські права та інтелектуальна власність/);
+assert.match(infoViews.viewLegal(),/legal-back/);
 const specialistSandbox={window:{},document:{querySelector:()=>null}};
 vm.runInNewContext(specialistModule,specialistSandbox);
 const specialistState={me:{user:{role:"specialist"}},ct:"req",reqs:[],staffFilter:"planned",staffPage:10};
@@ -331,14 +345,14 @@ assert.ok(apiSource.includes('case "POST /admin/specialist/media/upload/sign"') 
 assert.ok(apiSource.includes('credentials_media: (Array.isArray(s.credentials_media)') && apiSource.includes('admin/specialist/media/upload/complete'), "Admin specialist overview returns document URLs after upload");
 
 
-assert.ok(js.includes("function legalFooter()") && js.includes("function viewLegal()"), "Legal documents are accessible from a compact in-app footer");
-assert.ok(js.includes("legal-open") && js.includes("legal-back"), "Users can open and leave the legal documents center");
+assert.ok(informationModule.includes("function legalFooter()") && informationModule.includes("function viewLegal()"), "Legal documents are accessible from a compact in-app footer");
+assert.ok(informationModule.includes("legal-open") && informationModule.includes("legal-back"), "Users can open and leave the legal documents center");
 for (const documentTitle of ["Користувацька угода","Правила для спеціалістів","Політика конфіденційності","Авторські права та інтелектуальна власність"]) {
   assert.ok(js.includes(documentTitle), `Legal document is present: ${documentTitle}`);
 }
-assert.ok(js.includes("безпосередньо спеціалісту після особистої зустрічі") && js.includes("готівкою або переказом на банківську картку"), "Current payment terms direct clients to pay specialists after the in-person service");
+assert.ok(informationModule.includes("безпосередньо спеціалісту після особистої зустрічі") && informationModule.includes("готівкою або переказом на банківську картку"), "Current payment terms direct clients to pay specialists after the in-person service");
 assert.ok(css.includes(".legal-footer-link") && css.includes(".legal-document") && css.includes(".legal-copy"), "Legal document center uses compact responsive styling");
-assert.ok(html.includes("20261216.10"), "Legal document frontend assets use refreshed cache version");
+assert.ok(html.includes("20261216.12"), "Legal document frontend assets use refreshed cache version");
 console.log("Legal documents center regression checks passed.");
 
 assert.ok(apiSource.includes("location_settings"), "Specialist service-area settings are stored by the API");
@@ -347,7 +361,7 @@ assert.ok(locationModule.includes("function specialistPlaces(p)") && bookingView
 assert.ok(specialistModule.includes("loc-studio") && specialistModule.includes("loc-base-visit") && specialistModule.includes("loc-radius") && specialistModule.includes("loc-additional") && specialistModule.includes("loc-excluded"), "Specialist can configure studio, travel radius, included and excluded places");
 assert.ok(specialistModule.includes("loc-fee-mode") && specialistModule.includes("loc-fee-amount"), "Specialist can define travel fee terms");
 assert.ok(css.includes(".specialist-location-summary") && css.includes(".location-filter"), "Service area UI styles are present");
-assert.ok(html.includes("20261216.10"), "Service area assets use refreshed cache version");
+assert.ok(html.includes("20261216.12"), "Service area assets use refreshed cache version");
 
 assert.ok(js.includes("x[3]==='кабінет'") && js.includes("x[3]==='обидва'"), "Additional locations support studio, travel, or both");
 assert.ok(apiSource.includes('["studio","visit","both"].includes(x?.mode)'), "API validates each additional location mode");
