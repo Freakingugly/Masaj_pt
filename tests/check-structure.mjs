@@ -88,7 +88,7 @@ assert.match(bookingViews.viewStep1(),/Кіровоградська област
 assert.match(bookingViews.viewStep2(),/Оберіть масаж/);
 assert.match(bookingViews.viewStep3(),/Оберіть дату та час/);
 assert.match(bookingViews.viewStep4(),/Ваші контакти/);
-assert.deepEqual(JSON.parse(JSON.stringify(bookingViews.allAvailablePlaces())),[]);
+assert.deepEqual(JSON.parse(JSON.stringify(bookingViews.allAvailablePlaces())),[bookingPlace]);
 const locationSandbox = { window: {} };
 vm.runInNewContext(locationModule, locationSandbox);
 const location = locationSandbox.window.MasajLocation;
