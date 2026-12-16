@@ -328,6 +328,8 @@ const rescheduleMigration = await readFile(new URL("../supabase/migrations/20261
 assert.ok(rescheduleMigration.includes("accept_appointment_reschedule_request") && rescheduleMigration.includes("reschedule_recipient_user_id"), "Mutual rescheduling migration and atomic approval function are tracked");
 assert.ok(apiSource.includes('case "POST /staff/decide"'), "Specialist request decision endpoint is present");
 assert.ok(apiSource.includes('case "GET /staff/appointments"'), "Specialist appointment inbox endpoint is present");
+assert.ok(apiSource.includes('user.role === "admin" && q.get("specialist_id")') && apiSource.includes('qb = qb.eq("specialist_id", sid);'), "Admin appointment calendar can be restricted to the selected specialist");
+assert.ok(specialistAreaModule.includes("encodeURIComponent(spId())") && specialistAreaModule.includes("staffCalendar"), "Admin calendar requests appointments for the selected specialist");
 assert.ok(apiSource.includes('case "POST /staff/schedule"'), "Specialist schedule update endpoint is present");
 assert.ok(apiSource.includes('case "POST /staff/profile/upload/sign"'), "Specialist direct upload signing endpoint is present");
 assert.ok(apiSource.includes('case "POST /staff/profile/upload/complete"'), "Specialist direct upload finalization endpoint is present");
@@ -437,7 +439,7 @@ for (const documentTitle of ["Користувацька угода","Прави
 }
 assert.ok(informationModule.includes("безпосередньо спеціалісту після особистої зустрічі") && informationModule.includes("готівкою або переказом на банківську картку"), "Current payment terms direct clients to pay specialists after the in-person service");
 assert.ok(css.includes(".legal-footer-link") && css.includes(".legal-document") && css.includes(".legal-copy"), "Legal document center uses compact responsive styling");
-assert.ok(html.includes("20261216.24"), "Frontend assets use refreshed cache version after booking location UI changes");
+assert.ok(html.includes("20261216.25"), "Frontend assets use refreshed cache version after booking location UI changes");
 console.log("Legal documents center regression checks passed.");
 
 assert.ok(adminModule.includes("Array.isArray(S.admin.services)?S.admin.services:[]") && adminModule.includes("Array.isArray(S.admin.specialists)?S.admin.specialists:[]"), "Admin editor safely handles null specialist and service collections");
@@ -451,7 +453,7 @@ assert.ok(locationModule.includes("function specialistPlaces(p)") && bookingView
 assert.ok(specialistModule.includes("loc-studio") && specialistModule.includes("loc-base-visit") && specialistModule.includes("loc-radius") && specialistModule.includes("loc-additional") && specialistModule.includes("loc-excluded"), "Specialist can configure studio, travel radius, included and excluded places");
 assert.ok(specialistModule.includes("loc-fee-mode") && specialistModule.includes("loc-fee-amount"), "Specialist can define travel fee terms");
 assert.ok(css.includes(".specialist-location-summary") && css.includes(".location-filter"), "Service area UI styles are present");
-assert.ok(html.includes("20261216.24"), "Service area and booking assets use refreshed cache version");
+assert.ok(html.includes("20261216.25"), "Service area and booking assets use refreshed cache version");
 
 assert.ok(actionsModule.includes("x[3]==='кабінет'") && actionsModule.includes("x[3]==='обидва'"), "Additional locations support studio, travel, or both");
 assert.ok(apiSource.includes('["studio","visit","both"].includes(x?.mode)'), "API validates each additional location mode");
