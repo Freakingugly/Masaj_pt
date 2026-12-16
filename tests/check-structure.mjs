@@ -348,7 +348,7 @@ assert.ok(apiSource.includes('credentials_media: (Array.isArray(s.credentials_me
 assert.ok(informationModule.includes("function legalFooter()") && informationModule.includes("function viewLegal()"), "Legal documents are accessible from a compact in-app footer");
 assert.ok(informationModule.includes("legal-open") && informationModule.includes("legal-back"), "Users can open and leave the legal documents center");
 for (const documentTitle of ["Користувацька угода","Правила для спеціалістів","Політика конфіденційності","Авторські права та інтелектуальна власність"]) {
-  assert.ok(js.includes(documentTitle), `Legal document is present: ${documentTitle}`);
+  assert.ok(informationModule.includes(documentTitle), `Legal document is present: ${documentTitle}`);
 }
 assert.ok(informationModule.includes("безпосередньо спеціалісту після особистої зустрічі") && informationModule.includes("готівкою або переказом на банківську картку"), "Current payment terms direct clients to pay specialists after the in-person service");
 assert.ok(css.includes(".legal-footer-link") && css.includes(".legal-document") && css.includes(".legal-copy"), "Legal document center uses compact responsive styling");
