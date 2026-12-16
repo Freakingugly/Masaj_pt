@@ -16,6 +16,8 @@ jobs:
           node-version: 20
       - name: Check JavaScript syntax
         run: node --check js/app.js
+      - name: Check utilities module syntax
+        run: node --check js/modules/utils.js
       - name: Check location module syntax
         run: node --check js/modules/location.js
       - name: Check API client module syntax
