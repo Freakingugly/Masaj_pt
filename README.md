@@ -72,3 +72,7 @@ GitHub Actions автоматично запускає статичні пере
 ## Розгортання
 
 Публікуйте `index.html` разом із каталогами `css/` та `js/` на тому самому статичному хостингу. Не завантажуйте лише HTML-файл: він підключає зовнішні файли стилів і логіки.
+
+
+### Patient area module
+`js/modules/patient-area.js` contains patient appointment history, chat rendering and polling, and rescheduling proposal UI. It receives state, API, rendering and utility dependencies through `createPatientArea`.
