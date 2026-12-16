@@ -1,65 +1,62 @@
-# Supabase migration reconciliation
+# Supabase production reconciliation
 
-**Production safety:** no production migration, migration repair, reset, Edge Function deployment, or schema change has been executed during this work. Keep that boundary until the changes have passed isolated testing and a verified backup exists.
+**Last verified:** 2026-12-16.
+
+This file records the production state checked against Supabase, rather than an earlier planned rollout.
 
 ## Production migration history
 
-The production project reports 17 applied versions:
+Supabase currently reports **24 applied migrations**:
 
-- `20261214110757` — `massage_booking_schema`
-- `20261214110804` — `massage_booking_seed`
-- `20261214161757` — `specialist_flexible_services_and_schedule`
-- `20261214162258` — `appointment_service_snapshots`
-- `20261214173111` — `specialist_credentials`
-- `20261214180152` — `appointment_chat_messages`
-- `20261214190458` — `tighten_client_grants_and_fk_indexes`
-- `20261214192019` — `create_specialist_reviews`
-- `20261214195526` — `add_optional_chat_closure_and_retention`
-- `20261214201048` — `create_support_tickets_center`
-- `20261214210850` — `enforce_appointment_no_overlap`
-- `20261214212002` — `appointment_reminder_schedule`
-- `20261214212030` — `secure_reminder_cron_verification`
-- `20261214213131` — `appointment_reschedule_requests`
-- `20261214213353` — `reset_reminders_after_reschedule`
-- `20261214220147` — `deduplicate_appointment_overlap_and_index_foreign_keys`
-- `20261214220259` — `enforce_ten_minute_booking_buffer`
+| Version | Recorded name |
+|---|---|
+| 20261214110757 | massage_booking_schema |
+| 20261214110804 | massage_booking_seed |
+| 20261214161757 | specialist_flexible_services_and_schedule |
+| 20261214162258 | appointment_service_snapshots |
+| 20261214173111 | specialist_credentials |
+| 20261214180152 | appointment_chat_messages |
+| 20261214190458 | tighten_client_grants_and_fk_indexes |
+| 20261214192019 | create_specialist_reviews |
+| 20261214195526 | add_optional_chat_closure_and_retention |
+| 20261214201048 | create_support_tickets_center |
+| 20261214210850 | enforce_appointment_no_overlap |
+| 20261214212002 | appointment_reminder_schedule |
+| 20261214212030 | secure_reminder_cron_verification |
+| 20261214213131 | appointment_reschedule_requests |
+| 20261214213353 | reset_reminders_after_reschedule |
+| 20261214220147 | deduplicate_appointment_overlap_and_index_foreign_keys |
+| 20261214220259 | enforce_ten_minute_booking_buffer |
+| 20261215114535 | 20261215090000_atomic_schedule_override |
+| 20261215114537 | 20261215091000_specialist_self_service_profiles |
+| 20261215114538 | 20261215092000_appointment_lifecycle_and_earnings_privacy |
+| 20261215114541 | 20261215093000_chat_retention_cleanup_every_minute |
+| 20261215114542 | 20261215100000_specialist_service_editor_and_first_visit_equipment_fee |
+| 20261215120334 | service_catalog_cleanup |
+| 20261216073042 | specialist_service_areas |
 
-## Recovered and reconciled history
+The service-area migration is tracked locally as `supabase/migrations/20261216073042_specialist_service_areas.sql`, matching the version actually recorded by production. It adds `public.specialists.location_settings` as non-null JSONB with an empty-object default. The column was independently verified in the live database.
 
-- The original baseline schema and seed SQL were recovered from `supabase_migrations.schema_migrations.statements` and restored under their original versions.
-- The support-ticket migration was also recovered from the same migration-history table and restored exactly.
-- The duplicate `20261214190000` prefixes were removed. All 17 production migration versions now have corresponding local files.
-- The original chat-retention migration ran hourly. A later repository change switched the live cron job to every minute. The original migration file now reflects the recorded SQL, and a separate pending migration tracks the later schedule change.
-- The original reminder migration record contains a literal secret. That literal is intentionally **not** copied into GitHub. The local migration creates a random secret only when one does not already exist. Production Vault metadata shows the reminder secret was subsequently updated/rotated; the current cron job and verifier use Vault dynamically.
-- The local overlap migration differs only in formatting/comments from the recorded SQL.
-- The reminder migration is intentionally safer than the historical recorded SQL because it does not embed the old literal secret.
+## Deployed application state
 
-## Previously manual production changes now tracked as pending migrations
+- Supabase Edge Function `api` is active at version 58 with JWT verification disabled for the Telegram Mini App request flow.
+- The deployed API source was compared with `supabase/functions/api/index.ts`; the contents matched at the time of verification.
+- `telegram-bot` is active at version 6.
+- The production `specialists.location_settings` column exists with the expected type, nullability, and default.
+- GitHub Actions run 322 completed successfully: JavaScript syntax check and project structure checks both passed.
 
-The following objects already exist in production, but their original SQL was applied outside the recorded 17-version migration history:
+## Security and performance observations
 
-- `share_earnings`, the appointment status check, and the `masaj-complete-expired-appointments` cron job.
-- `credentials_media` and the `specialist-assets` bucket (now 50 MB).
+The Supabase advisors currently report 15 tables with RLS enabled and no policies, plus the `pg_net` extension in the `public` schema. The app's API uses the service-role client and direct client grants were previously revoked; verify table grants and API access paths before adding policies. Do not add broad policies merely to silence the advisor.
 
-They are now represented by idempotent pending migrations with new versions so a fresh environment can reproduce the current setup. These new versions are not recorded as applied in production.
+Performance advisors report two unindexed foreign keys on `patient_service_equipment_charges` (the service and specialist references). They also report unused indexes; with a young or lightly used application, do not remove indexes based only on that observation.
 
-## New changes in this review branch
+## Safe change procedure
 
-- `20261215090000_atomic_schedule_override.sql` adds the transactional schedule override RPC. Production does not have this function yet.
-- `20261215091000_specialist_self_service_profiles.sql` formalizes the previously manual profile-document setup.
-- `20261215092000_appointment_lifecycle_and_earnings_privacy.sql` formalizes the previously manual lifecycle/privacy setup.
-- `20261215093000_chat_retention_cleanup_every_minute.sql` formalizes the live per-minute cleanup schedule.
-
-The updated API calls `set_schedule_override`, so its SQL migration must be applied before that API version is deployed.
-
-## Safe rollout sequence
-
-1. Review this branch and the exact migration diffs.
-2. Create or use an isolated Supabase test database and apply all migrations from an empty database.
-3. Test the schedule RPC for valid intervals, invalid intervals, overlaps, day-off updates, and rollback preservation.
-4. Test API review privacy and existing appointment flows.
-5. Take and verify a production backup.
-6. Apply the reviewed pending migrations to production, then deploy the matching Edge Function.
-7. Verify cron jobs, bookings, specialist schedule editing, and public reviews.
-
-Do not use `supabase migration repair`, reset, or mark versions applied as a shortcut. The goal is to keep the recorded history and executable SQL reproducible without discarding production data.
+1. Inspect the current GitHub tree and production migration history before changing SQL.
+2. Keep each migration filename version aligned with the version actually intended for that environment.
+3. Make additive, backward-compatible schema changes first; deploy code that depends on them only after the schema is verified.
+4. Run the repository checks and inspect the resulting GitHub Actions run.
+5. Compare the deployed Edge Function source with the repository after deployment.
+6. Verify critical flows in the actual Mini App; static checks do not replace end-to-end testing.
+7. Never reset production, repair migration history, or apply destructive SQL as a shortcut. Back up and explicitly review any destructive operation first.
