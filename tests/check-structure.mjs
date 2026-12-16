@@ -333,17 +333,17 @@ console.log("Legal documents center regression checks passed.");
 assert.ok(apiSource.includes("location_settings"), "Specialist service-area settings are stored by the API");
 assert.ok(apiSource.includes("Для додаткового населеного пункту вкажіть назву й область"), "API validates additional service-area settlements");
 assert.ok(locationModule.includes("function specialistPlaces(p)") && bookingViewsModule.includes("booking-location"), "Client location filter is generated from specialist coverage");
-assert.ok(js.includes("loc-studio") && js.includes("loc-base-visit") && js.includes("loc-radius") && js.includes("loc-additional") && js.includes("loc-excluded"), "Specialist can configure studio, travel radius, included and excluded places");
-assert.ok(js.includes("loc-fee-mode") && js.includes("loc-fee-amount"), "Specialist can define travel fee terms");
+assert.ok(specialistModule.includes("loc-studio") && specialistModule.includes("loc-base-visit") && specialistModule.includes("loc-radius") && specialistModule.includes("loc-additional") && specialistModule.includes("loc-excluded"), "Specialist can configure studio, travel radius, included and excluded places");
+assert.ok(specialistModule.includes("loc-fee-mode") && specialistModule.includes("loc-fee-amount"), "Specialist can define travel fee terms");
 assert.ok(css.includes(".specialist-location-summary") && css.includes(".location-filter"), "Service area UI styles are present");
 assert.ok(html.includes("20261216.10"), "Service area assets use refreshed cache version");
 
-assert.ok(js.includes("x[3]==='кабінет'") && js.includes("x[3]==='обидва'"), "Additional locations support studio, travel, or both");
+assert.ok(specialistModule.includes("x[3]==='кабінет'") && specialistModule.includes("x[3]==='обидва'"), "Additional locations support studio, travel, or both");
 assert.ok(apiSource.includes('["studio","visit","both"].includes(x?.mode)'), "API validates each additional location mode");
 
 const serviceAreaMigration = await readFile(new URL("../supabase/migrations/20261216073042_specialist_service_areas.sql", import.meta.url), "utf8");
 assert.ok(serviceAreaMigration.includes("public.specialists") && serviceAreaMigration.includes("location_settings"), "Service-area migration filename matches the applied production version");
 assert.ok(locationModule.includes("function discoverNearbySettlements()"), "Specialists can discover nearby settlements automatically");
 assert.ok(locationModule.includes("nominatim.openstreetmap.org/search") && locationModule.includes("overpass-api.de/api/interpreter"), "Nearby settlement discovery uses OSM geocoding and Overpass");
-assert.ok(js.includes('data-a="geo-discover"') && js.includes("geo-discover-status"), "Nearby settlement search has an actionable control and status");
+assert.ok(specialistModule.includes('data-a="geo-discover"') && specialistModule.includes("geo-discover-status"), "Nearby settlement search has an actionable control and status");
 assert.ok(css.includes("#geo-discover-status"), "Nearby settlement search status is styled");
