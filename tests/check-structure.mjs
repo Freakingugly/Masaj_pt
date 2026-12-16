@@ -329,7 +329,7 @@ assert.ok(rescheduleMigration.includes("accept_appointment_reschedule_request") 
 assert.ok(apiSource.includes('case "POST /staff/decide"'), "Specialist request decision endpoint is present");
 assert.ok(apiSource.includes('case "GET /staff/appointments"'), "Specialist appointment inbox endpoint is present");
 assert.ok(apiSource.includes('user.role === "admin" && q.get("specialist_id")') && apiSource.includes('qb = qb.eq("specialist_id", sid);'), "Admin appointment calendar can be restricted to the selected specialist");
-assert.ok(specialistAreaModule.includes("encodeURIComponent(spId())") && specialistAreaModule.includes("staffCalendar"), "Admin calendar requests appointments for the selected specialist");
+assert.ok(specialistModule.includes("encodeURIComponent(spId())") && specialistModule.includes("staffCalendar"), "Admin calendar requests appointments for the selected specialist");
 assert.ok(apiSource.includes('case "POST /staff/schedule"'), "Specialist schedule update endpoint is present");
 assert.ok(apiSource.includes('case "POST /staff/profile/upload/sign"'), "Specialist direct upload signing endpoint is present");
 assert.ok(apiSource.includes('case "POST /staff/profile/upload/complete"'), "Specialist direct upload finalization endpoint is present");
