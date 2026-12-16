@@ -12,7 +12,7 @@ assert.match(html, /<html lang="uk">/);
 assert.match(html, /\.\/css\/styles\.css/);
 assert.match(html, /\.\/js\/modules\/location\.js/);
 assert.match(html, /\.\/js\/app\.js/);
-assert.ok(html.indexOf("modules/location.js") < html.indexOf("app.js"), "Location module loads before main app");
+assert.ok(html.indexOf("./js/modules/location.js") < html.indexOf("./js/app.js"), "Location module loads before main app");
 const locationSandbox = { window: {} };
 vm.runInNewContext(locationModule, locationSandbox);
 const location = locationSandbox.window.MasajLocation;
