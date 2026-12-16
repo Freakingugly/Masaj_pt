@@ -16,5 +16,7 @@ jobs:
           node-version: 20
       - name: Check JavaScript syntax
         run: node --check js/app.js
+      - name: Check location module syntax
+        run: node --check js/modules/location.js
       - name: Check project structure
         run: node tests/check-structure.mjs
