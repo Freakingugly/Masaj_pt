@@ -16,7 +16,11 @@
 │       ├── location.js
 │       ├── api-client.js
 │       ├── reviews.js
-│       └── booking-views.js
+│       ├── booking-views.js
+│       ├── patient-area.js
+│       ├── specialist-area.js
+│       ├── admin-area.js
+│       └── information-views.js
 ├── supabase/
 │   ├── functions/
 │   │   └── api/
@@ -31,7 +35,7 @@
 
 ## Архітектура фронтенду
 
-`index.html` підключає модулі з атрибутом `defer` у визначеному порядку, а `app.js` — останнім. Не переставляйте ці теги: основний застосунок отримує готові модулі через `window.MasajUtils`, `window.MasajLocation`, `window.MasajApi`, `window.MasajReviews` та `window.MasajBookingViews` та `window.MasajAdminArea`.
+`index.html` підключає модулі з атрибутом `defer` у визначеному порядку, а `app.js` — останнім. Не переставляйте ці теги: основний застосунок отримує готові модулі через `window.MasajUtils`, `window.MasajLocation`, `window.MasajApi`, `window.MasajReviews` та `window.MasajBookingViews` та `window.MasajAdminArea` та `window.MasajInformationViews`.
 
 - `utils.js` — екранування HTML, форматування дати/ціни, телефон і статуси.
 - `location.js` — нормалізація населених пунктів, доступні локації та пошук сусідніх населених пунктів.
@@ -40,7 +44,8 @@
 - `booking-views.js` — рендеринг чотирьох кроків запису.
 - `patient-area.js` — кабінет клієнта, записи, чат і перенесення.
 - `specialist-area.js` — кабінет спеціаліста, заявки, графік, послуги та профіль.
-- `admin-area.js` — адміністративна панель, аналітика, користувачі, послуги, графіки та підтримка.
+- `admin-area.js` — адміністративна панель, аналітика, користувачі, послуги, графіки та черга підтримки.
+- `information-views.js` — сторінка технічної підтримки клієнта, юридичні документи та нижній блок навігації до них.
 - `app.js` — спільний стан застосунку, навігація та обробники дій.
 
 Кожен новий модуль має мати окрему перевірку синтаксису та поведінкові тести в `tests/check-structure.mjs`. Модуль підключається перед `app.js`; залежності передаються через фабрику модуля, а не через приховані глобальні змінні.
