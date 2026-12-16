@@ -429,9 +429,12 @@ for (const documentTitle of ["Користувацька угода","Прави
 }
 assert.ok(informationModule.includes("безпосередньо спеціалісту після особистої зустрічі") && informationModule.includes("готівкою або переказом на банківську картку"), "Current payment terms direct clients to pay specialists after the in-person service");
 assert.ok(css.includes(".legal-footer-link") && css.includes(".legal-document") && css.includes(".legal-copy"), "Legal document center uses compact responsive styling");
-assert.ok(html.includes("20261216.18"), "Frontend assets use refreshed cache version after booking location UI changes");
+assert.ok(html.includes("20261216.19"), "Frontend assets use refreshed cache version after booking location UI changes");
 console.log("Legal documents center regression checks passed.");
 
+assert.ok(adminAreaModule.includes("admin-location-editor") && adminAreaModule.includes('id="loc-region"') && adminAreaModule.includes('id="loc-travel"'), "Admin specialist editor exposes service area and travel settings");
+assert.ok(adminActionsModule.includes("location_settings") && adminActionsModule.includes("loc-additional"), "Admin specialist editor saves service area and travel settings");
+assert.ok(apiSource.includes('case "POST /admin/specialist"') && apiSource.includes("patch.location_settings"), "Admin API validates and persists specialist service-area settings");
 assert.ok(apiSource.includes("location_settings"), "Specialist service-area settings are stored by the API");
 assert.ok(apiSource.includes("Для додаткового населеного пункту вкажіть назву й область"), "API validates additional service-area settlements");
 assert.ok(locationModule.includes("function specialistPlaces(p)") && bookingViewsModule.includes("booking-location"), "Client location filter is generated from specialist coverage");
