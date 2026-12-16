@@ -429,7 +429,7 @@ for (const documentTitle of ["Користувацька угода","Прави
 }
 assert.ok(informationModule.includes("безпосередньо спеціалісту після особистої зустрічі") && informationModule.includes("готівкою або переказом на банківську картку"), "Current payment terms direct clients to pay specialists after the in-person service");
 assert.ok(css.includes(".legal-footer-link") && css.includes(".legal-document") && css.includes(".legal-copy"), "Legal document center uses compact responsive styling");
-assert.ok(html.includes("20261216.17"), "Frontend assets use refreshed cache version after booking location UI changes");
+assert.ok(html.includes("20261216.18"), "Frontend assets use refreshed cache version after booking location UI changes");
 console.log("Legal documents center regression checks passed.");
 
 assert.ok(apiSource.includes("location_settings"), "Specialist service-area settings are stored by the API");
