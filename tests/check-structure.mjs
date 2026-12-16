@@ -8,6 +8,7 @@ const locationModule = await readFile(new URL("../js/modules/location.js", impor
 const apiModule = await readFile(new URL("../js/modules/api-client.js", import.meta.url), "utf8");
 const reviewsModule = await readFile(new URL("../js/modules/reviews.js", import.meta.url), "utf8");
 const utilsModule = await readFile(new URL("../js/modules/utils.js", import.meta.url), "utf8");
+const bookingViewsModule = await readFile(new URL("../js/modules/booking-views.js", import.meta.url), "utf8");
 const apiSource = await readFile(new URL("../supabase/functions/api/index.ts", import.meta.url), "utf8");
 const css = await readFile(new URL("../css/styles.css", import.meta.url), "utf8");
 
@@ -17,11 +18,13 @@ assert.match(html, /\.\/js\/modules\/utils\.js/);
 assert.match(html, /\.\/js\/modules\/location\.js/);
 assert.match(html, /\.\/js\/modules\/api-client\.js/);
 assert.match(html, /\.\/js\/modules\/reviews\.js/);
+assert.match(html, /\.\/js\/modules\/booking-views\.js/);
 assert.match(html, /\.\/js\/app\.js/);
 assert.ok(html.indexOf("./js/modules/utils.js") < html.indexOf("./js/app.js"), "Utilities load before main app");
 assert.ok(html.indexOf("./js/modules/location.js") < html.indexOf("./js/app.js"), "Location module loads before main app");
 assert.ok(html.indexOf("./js/modules/api-client.js") < html.indexOf("./js/app.js"), "API client loads before main app");
 assert.ok(html.indexOf("./js/modules/reviews.js") < html.indexOf("./js/app.js"), "Reviews module loads before main app");
+assert.ok(html.indexOf("./js/modules/booking-views.js") < html.indexOf("./js/app.js"), "Booking views load before main app");
 const utilsSandbox={window:{}};
 vm.runInNewContext(utilsModule,utilsSandbox);
 const utils=utilsSandbox.window.MasajUtils;
@@ -32,6 +35,17 @@ assert.equal(utils.phoneOk("+380501234567"),true);
 assert.equal(utils.mask("0501234567"),"+380 (50) 123-45-67");
 assert.equal(utils.ST.confirmed,"Підтверджено");
 assert.ok(js.includes("window.MasajUtils"),"Main app imports shared utilities");
+assert.ok(js.includes("window.MasajBookingViews.createBookingViews"),"Main app imports booking views module");
+const bookingSandbox={window:{}};
+vm.runInNewContext(bookingViewsModule,bookingSandbox);
+const bookingState={cat:{specialists:[]},locationFilter:"",off:0,days:[],date:null,slots:[],slot:null,spec:{display_name:"Тест",service_options:[]},svc:{title:"Масаж",price:500,duration_minutes:60},f:{name:"Тест",phone:"+380501234567",comment:""}};
+const bookingViews=bookingSandbox.window.MasajBookingViews.createBookingViews({state:bookingState,escapeHtml:value=>String(value??""),money:value=>value+" грн",formatDate:value=>value,specialistPlaces:()=>[],placeKey:()=>"",viewPublicReviews:()=>"<reviews/>"});
+assert.match(bookingViews.viewStep1(),/Наші спеціалісти/);
+assert.match(bookingViews.viewStep1(),/Наразі немає доступних спеціалістів/);
+assert.match(bookingViews.viewStep2(),/Оберіть масаж/);
+assert.match(bookingViews.viewStep3(),/Оберіть дату та час/);
+assert.match(bookingViews.viewStep4(),/Ваші контакти/);
+assert.deepEqual(JSON.parse(JSON.stringify(bookingViews.allAvailablePlaces())),[]);
 const locationSandbox = { window: {} };
 vm.runInNewContext(locationModule, locationSandbox);
 const location = locationSandbox.window.MasajLocation;
@@ -285,7 +299,7 @@ for (const documentTitle of ["Користувацька угода","Прави
 }
 assert.ok(js.includes("безпосередньо спеціалісту після особистої зустрічі") && js.includes("готівкою або переказом на банківську картку"), "Current payment terms direct clients to pay specialists after the in-person service");
 assert.ok(css.includes(".legal-footer-link") && css.includes(".legal-document") && css.includes(".legal-copy"), "Legal document center uses compact responsive styling");
-assert.ok(html.includes("20261216.07"), "Legal document frontend assets use refreshed cache version");
+assert.ok(html.includes("20261216.08"), "Legal document frontend assets use refreshed cache version");
 console.log("Legal documents center regression checks passed.");
 
 assert.ok(apiSource.includes("location_settings"), "Specialist service-area settings are stored by the API");
@@ -294,7 +308,7 @@ assert.ok(locationModule.includes("function specialistPlaces(p)") && js.includes
 assert.ok(js.includes("loc-studio") && js.includes("loc-base-visit") && js.includes("loc-radius") && js.includes("loc-additional") && js.includes("loc-excluded"), "Specialist can configure studio, travel radius, included and excluded places");
 assert.ok(js.includes("loc-fee-mode") && js.includes("loc-fee-amount"), "Specialist can define travel fee terms");
 assert.ok(css.includes(".specialist-location-summary") && css.includes(".location-filter"), "Service area UI styles are present");
-assert.ok(html.includes("20261216.07"), "Service area assets use refreshed cache version");
+assert.ok(html.includes("20261216.08"), "Service area assets use refreshed cache version");
 
 assert.ok(js.includes("x[3]==='кабінет'") && js.includes("x[3]==='обидва'"), "Additional locations support studio, travel, or both");
 assert.ok(apiSource.includes('["studio","visit","both"].includes(x?.mode)'), "API validates each additional location mode");
