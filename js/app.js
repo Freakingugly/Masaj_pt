@@ -71,6 +71,31 @@ function render(){
 const act=window.MasajActions.createActionDispatcher({S,tg,hap,$,run,say,render,discoverNearbySettlements,stopChatPolling,loadMine,loadCab,loadAdmin,isAdmin,rejectModal,loadPublicReviews,openRescheduleRequestModal,openChat,fetchStaffAppointments,spId,api,loadDays});
 window.MasajEvents.bindEvents({state:S,api,run,render,act,loadCab,loadAdmin,mask,$,say,documentRef:document});
 
+// Keep appointment and reschedule-request lists fresh for both participants without a page reload.
+let appointmentPollBusy=false;
+async function refreshVisibleAppointments(){
+  if(appointmentPollBusy||document.visibilityState!=='visible'||!S.me||S.chatId)return;
+  appointmentPollBusy=true;
+  try{
+    let changed=false;
+    if(S.tab==='mine'&&S.mine){
+      const fresh=(await api('/appointments/mine')).appointments||[];
+      if(JSON.stringify(fresh)!==JSON.stringify(S.mine)){S.mine=fresh;changed=true;}
+    }else if(S.tab==='cab'&&S.ct==='req'&&S.reqs){
+      const fresh=await fetchStaffAppointments();
+      if(JSON.stringify(fresh)!==JSON.stringify(S.reqs)){S.reqs=fresh;changed=true;}
+    }else if(S.tab==='cab'&&S.ct==='cal'&&S.staffCalendar){
+      const suffix=spId()?'?specialist_id='+encodeURIComponent(spId()):'';
+      const fresh=(await api('/staff/appointments'+suffix)).appointments||[];
+      if(JSON.stringify(fresh)!==JSON.stringify(S.staffCalendar)){S.staffCalendar=fresh;changed=true;}
+    }
+    if(changed)render();
+  }catch(e){console.warn('appointment list refresh',e)}
+  finally{appointmentPollBusy=false;}
+}
+const appointmentPollTimer=setInterval(refreshVisibleAppointments,8000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshVisibleAppointments()});
+
 (async function init(){
   if(!tg||!tg.initData)return render();
   tg.ready();tg.expand();
