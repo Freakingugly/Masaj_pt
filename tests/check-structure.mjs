@@ -333,6 +333,9 @@ assert.ok(apiSource.includes('user.role === "admin" && q.get("specialist_id")') 
 assert.ok(specialistModule.includes("encodeURIComponent(spId())") && specialistModule.includes("staffCalendar"), "Admin calendar requests appointments for the selected specialist");
 assert.ok(specialistModule.includes("api('/staff/schedule'+suffix)") && specialistModule.includes("weeklyDays") && specialistModule.includes("isWorking(k)") && specialistModule.includes("has-bookings"), "Specialist calendar highlights weekly working days and marks dates with appointments");
 assert.ok(css.includes(".staff-calendar-panel .calendar-day.working:not(.selected)") && css.includes(".staff-calendar-panel .calendar-day.working.has-bookings:not(.selected) i"), "Working days are white and appointment dots remain visible in specialist calendar");
+assert.ok(specialistModule.includes("past=k<todayKey") && specialistModule.includes("working=!past&&isWorking(k)") && css.includes(".staff-calendar-panel .calendar-day.past"), "Past days are not highlighted as working days in specialist calendar");
+assert.ok(bookingViewsModule.includes("past=k<todayKey") && bookingViewsModule.includes("!past&&S.days.includes(k)") && navigationModule.includes("Минулі дати недоступні для запису"), "Past dates are disabled in patient booking UI and guarded on selection");
+assert.ok(apiSource.includes("if (date < now.date || date > addDays(now.date, MAX_DAYS)) return [];"), "API never returns bookable slots for past dates");
 assert.ok(apiSource.includes('case "POST /staff/schedule"'), "Specialist schedule update endpoint is present");
 assert.ok(apiSource.includes('case "POST /staff/profile/upload/sign"'), "Specialist direct upload signing endpoint is present");
 assert.ok(apiSource.includes('case "POST /staff/profile/upload/complete"'), "Specialist direct upload finalization endpoint is present");
