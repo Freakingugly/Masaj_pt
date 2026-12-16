@@ -36,7 +36,8 @@
 │   └── migrations/
 ├── docs/
 │   ├── database-migrations.md
-│   └── backup-restore.md
+│   ├── backup-restore.md
+│   └── manual-e2e-checklist.md
 ├── tests/
 │   ├── check-structure.mjs
 │   ├── schedule-guards.test.mjs
@@ -76,6 +77,7 @@
 
 - [Історія та синхронізація міграцій БД](docs/database-migrations.md)
 - [Резервне копіювання та відновлення БД, Storage і Edge Functions](docs/backup-restore.md)
+- [Ручна наскрізна перевірка Telegram Mini App](docs/manual-e2e-checklist.md)
 
 ## Захист від надмірних запитів
 
