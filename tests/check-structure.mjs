@@ -158,7 +158,7 @@ assert.ok(specialistModule.includes("function viewCab()") && specialistModule.in
 assert.ok(adminModule.includes('data-a="edit-spec"') && adminModule.includes('Редагувати профіль'), "Admin specialists list has an explicit profile editing button");
 assert.ok(adminModule.includes("Редагувати профіль спеціаліста") && adminModule.includes('data-a="save-spec"'), "Admin profile editor form is clearly labeled and saveable");
 
-assert.ok(js.includes("if(S.at==='services'){") && adminModule.includes("catalog-specialist-list"), "Global service catalog loads and displays specialist assignment statuses");
+assert.ok(adminModule.includes("if(S.at==='services'){") && adminModule.includes("catalog-specialist-list"), "Global service catalog loads and displays specialist assignment statuses");
 assert.ok(adminModule.includes("catalog-manage-assignments") && adminModule.includes("Керувати призначеннями"), "Global catalog links directly to assignment management");
 
 assert.ok(specialistModule.includes('data-a="service-edit"') && specialistModule.includes('service-edit-save'), "Specialists can open and save service editing");
