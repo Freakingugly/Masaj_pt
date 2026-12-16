@@ -176,7 +176,7 @@ assert.ok(adminModule.includes('data-a="delete-spec"') && actionsModule.includes
 assert.ok(adminModule.includes("function viewAdmin()"), "Admin panel view is present");
 assert.ok(js.includes("isAdmin()?[['admin','Адмін']]"), "Admin navigation is role-gated");
 for (const route of ["/admin/overview", "/admin/specialist", "/admin/service", "/admin/role", "/admin/audit"]) {
-  assert.ok((route==="/admin/audit"?adminModule:js).includes(route), `Expected admin API flow: ${route}`);
+  assert.ok((route==="/admin/audit"?adminModule:actionsModule).includes(route), `Expected admin API flow: ${route}`);
 }
 assert.ok(css.includes(".admin-tabs"), "Admin panel styles are present");
 assert.ok(css.includes(".hero"), "Booking UI styles are present");
