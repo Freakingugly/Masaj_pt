@@ -698,6 +698,9 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         const sp = await mySpecialist(user);
         if (!sp) throw new HttpError(404, "Профіль спеціаліста не знайдено");
         qb = qb.eq("specialist_id", sp.id);
+      } else if (user.role === "admin" && q.get("specialist_id")) {
+        const sid = await targetSpecialistId(user, q.get("specialist_id"));
+        qb = qb.eq("specialist_id", sid);
       }
       const st = q.get("status");
       if (st && ["pending", "confirmed", "rejected", "cancelled"].includes(st)) qb = qb.eq("status", st);
