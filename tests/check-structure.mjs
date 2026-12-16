@@ -240,3 +240,8 @@ assert.ok(html.includes("20261216.02"), "Service area assets use refreshed cache
 
 assert.ok(js.includes("x[3]==='кабінет'") && js.includes("x[3]==='обидва'"), "Additional locations support studio, travel, or both");
 assert.ok(apiSource.includes('["studio","visit","both"].includes(x?.mode)'), "API validates each additional location mode");
+
+assert.ok(js.includes("function discoverNearbySettlements()"), "Specialists can discover nearby settlements automatically");
+assert.ok(js.includes("nominatim.openstreetmap.org/search") && js.includes("overpass-api.de/api/interpreter"), "Nearby settlement discovery uses OSM geocoding and Overpass");
+assert.ok(js.includes('data-a="geo-discover"') && js.includes("geo-discover-status"), "Nearby settlement search has an actionable control and status");
+assert.ok(css.includes("#geo-discover-status"), "Nearby settlement search status is styled");
