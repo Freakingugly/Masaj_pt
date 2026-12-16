@@ -34,5 +34,7 @@ jobs:
         run: node --check js/modules/admin-area.js
       - name: Check information views module syntax
         run: node --check js/modules/information-views.js
+      - name: Check events module syntax
+        run: node --check js/modules/events.js
       - name: Check project structure
         run: node tests/check-structure.mjs
