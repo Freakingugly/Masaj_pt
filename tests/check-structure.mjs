@@ -204,6 +204,7 @@ for (const route of ["/me", "/catalog", "/days", "/slots", "/appointments", "/st
 }
 assert.ok(apiSource.includes('case "POST /admin/specialist/delete"') && apiSource.includes('case "POST /admin/specialist/archive"') && apiSource.includes('is_archived:archived'), "Admin can archive and permanently purge specialists");
 assert.ok(apiSource.includes('sb.rpc("admin_purge_specialist"') && apiSource.includes('specialist-assets").remove([...storagePaths])'), "Permanent specialist purge removes all specialist-linked database records and uploaded media");
+assert.ok(adminActionsModule.includes("S.cat=await api('/catalog')") && adminActionsModule.includes("S.staffCalendar=null") && adminActionsModule.includes("S.reqs=null"), "Permanent specialist deletion refreshes the catalog and clears stale appointment/calendar caches");
 assert.ok(adminActionsModule.includes("УВАГА! Видалити") && adminActionsModule.includes("всі його записи, чати й повідомлення, відгуки, графіки"), "Permanent deletion from archive warns about the full destructive scope");
 assert.ok(adminActionsModule.includes('const confirmAction=') && adminActionsModule.includes('typeof tg.showConfirm==="function"') && adminActionsModule.includes('root.confirm(message)'), "Admin confirmations fall back safely when Telegram WebApp confirmation is unavailable");
 assert.ok(adminActionsModule.includes('tg["showConfirm"](message,callback)'), "Telegram confirmation uses the native WebApp API without recursive dispatch");
