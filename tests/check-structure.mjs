@@ -4,6 +4,7 @@ import vm from "node:vm";
 
 const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
 const js = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+const actionsModule = await readFile(new URL("../js/modules/actions.js", import.meta.url), "utf8");
 const locationModule = await readFile(new URL("../js/modules/location.js", import.meta.url), "utf8");
 const apiModule = await readFile(new URL("../js/modules/api-client.js", import.meta.url), "utf8");
 const reviewsModule = await readFile(new URL("../js/modules/reviews.js", import.meta.url), "utf8");
@@ -27,6 +28,7 @@ assert.match(html, /\.\/js\/modules\/booking-views\.js/);
 assert.match(html, /\.\/js\/modules\/patient-area\.js/);
 assert.match(html, /\.\/js\/modules\/specialist-area\.js/);
 assert.match(html, /\.\/js\/modules\/information-views\.js/);
+assert.match(html, /\.\/js\/modules\/actions\.js/);
 assert.match(html, /\.\/js\/modules\/events\.js/);
 assert.match(html, /\.\/js\/app\.js/);
 assert.ok(html.indexOf("./js/modules/utils.js") < html.indexOf("./js/app.js"), "Utilities load before main app");
@@ -37,7 +39,8 @@ assert.ok(html.indexOf("./js/modules/booking-views.js") < html.indexOf("./js/mod
 assert.ok(html.indexOf("./js/modules/patient-area.js") < html.indexOf("./js/modules/specialist-area.js"), "Patient area loads before specialist area");
 assert.ok(html.indexOf("./js/modules/specialist-area.js") < html.indexOf("./js/modules/admin-area.js"), "Specialist area loads before admin area");
 assert.ok(html.indexOf("./js/modules/admin-area.js") < html.indexOf("./js/modules/information-views.js"), "Admin area loads before information views");
-assert.ok(html.indexOf("./js/modules/information-views.js") < html.indexOf("./js/modules/events.js"), "Information views load before events module");
+assert.ok(html.indexOf("./js/modules/information-views.js") < html.indexOf("./js/modules/actions.js"), "Information views load before action dispatcher");
+assert.ok(html.indexOf("./js/modules/actions.js") < html.indexOf("./js/modules/events.js"), "Action dispatcher loads before events module");
 assert.ok(html.indexOf("./js/modules/events.js") < html.indexOf("./js/app.js"), "Events module loads before main app");
 const utilsSandbox={window:{}};
 vm.runInNewContext(utilsModule,utilsSandbox);
@@ -110,6 +113,7 @@ assert.ok(js.includes("window.MasajSpecialistArea.createSpecialistArea"), "Main 
 assert.ok(js.includes("window.MasajAdminArea.createAdminArea"), "Main app injects dependencies into admin area module");
 assert.ok(js.includes("window.MasajInformationViews.createInformationViews"), "Main app injects dependencies into information views module");
 assert.ok(js.includes("window.MasajEvents.bindEvents"), "Main app delegates document events to the events module");
+assert.ok(js.includes("window.MasajActions.createActionDispatcher"), "Main app injects dependencies into action dispatcher");
 const eventHandlers={};
 const eventDoc={addEventListener:(name,handler)=>{eventHandlers[name]=handler;}};
 const eventSandbox={window:{}};
