@@ -75,9 +75,9 @@ assert.ok(js.includes("window.MasajUtils"),"Main app imports shared utilities");
 assert.ok(js.includes("window.MasajBookingViews.createBookingViews"),"Main app imports booking views module");
 const bookingSandbox={window:{}};
 vm.runInNewContext(bookingViewsModule,bookingSandbox);
-const bookingState={cat:{specialists:[]},locationFilter:"",off:0,days:[],date:null,slots:[],slot:null,spec:{display_name:"Тест",service_options:[]},svc:{title:"Масаж",price:500,duration_minutes:60},f:{name:"Тест",phone:"+380501234567",comment:""}};
+const bookingState={cat:{specialists:[]},locationFilter:"",regionFilter:"",off:0,days:[],date:null,slots:[],slot:null,spec:{display_name:"Тест",service_options:[]},svc:{title:"Масаж",price:500,duration_minutes:60},f:{name:"Тест",phone:"+380501234567",comment:""}};
 const bookingViews=bookingSandbox.window.MasajBookingViews.createBookingViews({state:bookingState,escapeHtml:value=>String(value??""),money:value=>value+" грн",formatDate:value=>value,specialistPlaces:()=>[],placeKey:()=>"",viewPublicReviews:()=>"<reviews/>"});
-assert.match(bookingViews.viewStep1(),/Наші спеціалісти/);
+assert.match(bookingViews.viewStep1(),/Наші спеціалісти/);\nassert.match(bookingViews.viewStep1(),/ОБЛАСТЬ ПОШУКУ/);\nassert.match(bookingViews.viewStep1(),/booking-region/);\nassert.match(bookingViews.viewStep1(),/booking-location/);\n
 assert.match(bookingViews.viewStep1(),/Наразі немає доступних спеціалістів/);
 assert.match(bookingViews.viewStep2(),/Оберіть масаж/);
 assert.match(bookingViews.viewStep3(),/Оберіть дату та час/);
