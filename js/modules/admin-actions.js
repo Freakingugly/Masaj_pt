@@ -1,0 +1,132 @@
+(function(root){
+  function createAdminActions(deps){
+    const {S,tg,$,run,say,render,discoverNearbySettlements,stopChatPolling,loadMine,loadCab,loadAdmin,isAdmin,rejectModal,loadPublicReviews,openRescheduleRequestModal,openChat,fetchStaffAppointments,spId,api,loadDays}=deps;
+    const handled=new Set(["support-filter","support-reply","admin-when","analytics-apply","analytics-csv","review-visibility","admin-sched-add","admin-sched-del","admin-sched-save","admin-sched-off","admin-sched-hours","admin-sched-deloff","catalog-manage-assignments","admin-service-add","admin-service-save","admin-service-toggle","admin-service-remove","admin-ok","admin-no","new-spec","delete-spec","edit-spec","new-service","edit-service","cancel-edit","admin-specialist-media-delete","save-spec","admin-service-delete","save-service","save-role"]);
+    function handle(a,d,el){
+      if(!handled.has(a))return false;
+    if (a==='support-filter') {
+      {S.supportFilter=d.v;if(S.me.user.role==='moderator')run(async()=>{S.adminSupport=(await api('/admin/support'+(S.supportFilter!=='all'?'?status='+S.supportFilter:''))).tickets;render()});else loadAdmin()}
+      return true;
+    }
+    if (a==='support-reply') {
+      run(async()=>{const admin_reply=$('#support-reply-'+d.id).value,status=$('#support-status-'+d.id).value;await api('/admin/support/reply',{id:d.id,admin_reply,status});S.adminSupport=(await api('/admin/support'+(S.supportFilter!=='all'?'?status='+S.supportFilter:''))).tickets;render();say('Відповідь і статус збережено')})
+      return true;
+    }
+    if (a=='admin-when') {
+      {S.adminWhen=d.v;S.adminApps=null;loadAdmin()}
+      return true;
+    }
+    if (a==='analytics-apply') {
+      {const from=$('#analytics-from').value,to=$('#analytics-to').value;if(!from||!to||from>to)return say('Перевірте дати');S.analyticsFrom=from;S.analyticsTo=to;S.analytics=null;loadAdmin()}
+      return true;
+    }
+    if (a==='analytics-csv') {
+      {const a=S.analytics;if(!a)return;const rows=[['Тип','Назва','Записів','Завершено','Дохід, грн'],...a.by_day.map(x=>['День',x.date,x.appointments,'',x.revenue]),...Object.entries(a.status).map(([k,v])=>['Статус',k,v,'','']),...a.by_specialist.map(x=>['Спеціаліст',x.name,x.appointments,x.completed,x.revenue]),...a.by_service.map(x=>['Послуга',x.name,x.appointments,'',x.revenue])];const csv='\\ufeff'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\\r\\n');const blob=new Blob([csv],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='masaj-analytics-'+a.from+'-'+a.to+'.csv';link.click();URL.revokeObjectURL(url)}
+      return true;
+    }
+    if (a==='review-visibility') {
+      run(async()=>{await api('/admin/review/visibility',{id:d.id,is_published:d.published!=='1'});S.adminReviews=(await api('/admin/reviews')).reviews})
+      return true;
+    }
+    if (a=='admin-sched-add') {
+      {const day=+d.day;S.adminScheduleDraft[day]=S.adminScheduleDraft[day]||[];if(S.adminScheduleDraft[day].length<5){const prev=S.adminScheduleDraft[day].at(-1);let start=prev?prev.end_time:'09:00';let [h,m]=start.split(':').map(Number);m+=30;h+=Math.floor(m/60);m%=60;start=String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');let eh=Math.min(23,h+2);let end=String(eh).padStart(2,'0')+':00';if(end<=start)return say('На цей день більше немає вільного часу для інтервалу');S.adminScheduleDraft[day].push({start_time:start,end_time:end});render()}}
+      return true;
+    }
+    if (a=='admin-sched-del') {
+      {S.adminScheduleDraft[+d.day].splice(+d.index,1);render()}
+      return true;
+    }
+    if (a=='admin-sched-save') {
+      run(async()=>{const weekly=Object.keys(S.adminScheduleDraft).map(i=>({day_of_week:Number(i),intervals:S.adminScheduleDraft[i]}));await api('/staff/schedule',{specialist_id:S.adminScheduleId,weekly});S.adminSch=await api('/staff/schedule?specialist_id='+S.adminScheduleId);say('Графік спеціаліста збережено')})
+      return true;
+    }
+    if (a=='admin-sched-off') {
+      run(async()=>{const date=$('#admin-od').value;if(!date)throw new Error('Оберіть дату');const r=await api('/staff/override',{specialist_id:S.adminScheduleId,date,is_day_off:true});S.adminSch=await api('/staff/schedule?specialist_id='+S.adminScheduleId);if(r.existing_active_appointments)say('Увага: на цю дату вже є активні записи: '+r.existing_active_appointments+'. Їх потрібно обробити вручну.')})
+      return true;
+    }
+    if (a=='admin-sched-hours') {
+      run(async()=>{const date=$('#admin-od').value,start_time=$('#admin-od-start').value,end_time=$('#admin-od-end').value;if(!date)throw new Error('Оберіть дату');if(!start_time||!end_time||end_time<=start_time)throw new Error('Перевірте час початку та завершення');const r=await api('/staff/override',{specialist_id:S.adminScheduleId,date,is_day_off:false,intervals:[{start_time,end_time}]});S.adminSch=await api('/staff/schedule?specialist_id='+S.adminScheduleId);if(r.existing_active_appointments)say('Увага: на цю дату вже є активні записи: '+r.existing_active_appointments+'. Їх потрібно обробити вручну.')})
+      return true;
+    }
+    if (a=='admin-sched-deloff') {
+      run(async()=>{await api('/staff/override/delete',{specialist_id:S.adminScheduleId,date:d.v});S.adminSch=await api('/staff/schedule?specialist_id='+S.adminScheduleId)})
+      return true;
+    }
+    if (a==='catalog-manage-assignments') {
+      {const row=(S.adminServiceAssignments||[]).find(x=>x.service_id===d.id);S.adminSpecId=row?.specialist_id||S.admin.specialists[0]?.id;S.at='specialist-services';loadAdmin()}
+      return true;
+    }
+    if (a=='admin-service-add') {
+      run(async()=>{await api('/admin/specialist-service/update',{specialist_id:S.adminSpecId,service_id:d.id,is_active:true});S.adminServiceRows=(await api('/admin/specialist-services?specialist_id='+S.adminSpecId)).services})
+      return true;
+    }
+    if (a=='admin-service-save') {
+      run(async()=>{const price=$('#asp-price-'+d.id).value,duration_minutes=$('#asp-duration-'+d.id).value,title=$('#asp-title-'+d.id).value,description=$('#asp-description-'+d.id).value,equipment_fee=$('#asp-equipment-fee-'+d.id).value,equipment_fee_title=$('#asp-equipment-title-'+d.id).value;await api('/admin/specialist-service/update',{specialist_id:S.adminSpecId,service_id:d.id,is_active:d.active==='1',price,duration_minutes,title,description,equipment_fee,equipment_fee_title});S.adminServiceRows=(await api('/admin/specialist-services?specialist_id='+S.adminSpecId)).services;S.adminServiceAssignments=(await Promise.all(S.admin.specialists.map(async p=>(await api('/admin/specialist-services?specialist_id='+p.id)).services.map(row=>({...row,specialist_id:p.id,specialist_name:p.display_name}))))).flat();say('Повні налаштування послуги збережено')})
+      return true;
+    }
+    if (a=='admin-service-toggle') {
+      run(async()=>{const price=$('#asp-price-'+d.id).value,duration_minutes=$('#asp-duration-'+d.id).value,title=$('#asp-title-'+d.id).value,description=$('#asp-description-'+d.id).value,equipment_fee=$('#asp-equipment-fee-'+d.id).value,equipment_fee_title=$('#asp-equipment-title-'+d.id).value;await api('/admin/specialist-service/update',{specialist_id:S.adminSpecId,service_id:d.id,is_active:d.active!=='1',price,duration_minutes,title,description,equipment_fee,equipment_fee_title});S.adminServiceRows=(await api('/admin/specialist-services?specialist_id='+S.adminSpecId)).services})
+      return true;
+    }
+    if (a=='admin-service-remove') {
+      tg.showConfirm('Відв’язати послугу від цього спеціаліста? Історія записів залишиться.',ok=>ok&&run(async()=>{await api('/admin/specialist-service/delete',{specialist_id:S.adminSpecId,service_id:d.id});S.adminServiceRows=(await api('/admin/specialist-services?specialist_id='+S.adminSpecId)).services}))
+      return true;
+    }
+    if (a=='admin-ok') {
+      run(async()=>{await api('/staff/decide',{id:d.id,decision:'confirm'});S.adminApps=(await api('/staff/appointments'+(S.adminWhen==='past'?'?when=past':''))).appointments})
+      return true;
+    }
+    if (a=='admin-no') {
+      rejectModal(d.id,true)
+      return true;
+    }
+    if (a=='new-spec') {
+      {S.editSpec=null;render()}
+      return true;
+    }
+    if (a=='delete-spec') {
+      {const p=S.admin.specialists.find(x=>x.id===d.id);if(p)tg.showConfirm('Видалити профіль спеціаліста «'+p.display_name+'» назавжди? Графік і прив’язки послуг також буде видалено. Якщо є історія записів, сервер не дозволить видалення.',ok=>ok&&run(async()=>{await api('/admin/specialist/delete',{id:d.id});S.editSpec=undefined;S.admin=await api('/admin/overview');say('Профіль спеціаліста видалено. Його Telegram-акаунт залишився звичайним пацієнтом.')}))}
+      return true;
+    }
+    if (a=='edit-spec') {
+      {S.editSpec=S.admin.specialists.find(x=>x.id===d.id);render()}
+      return true;
+    }
+    if (a=='new-service') {
+      {S.editSvc=null;render()}
+      return true;
+    }
+    if (a=='edit-service') {
+      {S.editSvc=S.admin.services.find(x=>x.id===d.id);render()}
+      return true;
+    }
+    if (a=='cancel-edit') {
+      {S.editSpec=undefined;S.editSvc=undefined;render()}
+      return true;
+    }
+    if (a=='admin-specialist-media-delete') {
+      tg.showConfirm('Видалити цей диплом або сертифікат із профілю?',ok=>ok&&run(async()=>{await api('/admin/specialist/media-delete',{specialist_id:d.id,path:d.path});S.admin=await api('/admin/overview');S.editSpec=S.admin.specialists.find(x=>x.id===d.id);say('Документ видалено')}))
+      return true;
+    }
+    if (a=='save-spec') {
+      run(async()=>{const service_ids=$('input[data-service]:checked').map(x=>x.dataset.service);await api('/admin/specialist',{id:d.id||undefined,display_name:$('#as-name').value,telegram_id:$('#as-tg').value||undefined,bio:$('#as-bio').value,experience_years:$('#as-exp').value||null,photo_url:$('#as-photo').value,credentials:$('#as-credentials').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean),slot_step_minutes:$('#as-step').value,is_active:$('#as-active').checked,service_ids});S.editSpec=undefined;S.admin=await api('/admin/overview');say('Дані майстра збережено')})
+      return true;
+    }
+    if (a=='admin-service-delete') {
+      tg.showConfirm('Видалити цю послугу з каталогу та відключити її від усіх спеціалістів? Якщо є історія записів або доплат за інвентар, вона буде прихована, але історія збережеться.',ok=>ok&&run(async()=>{const result=await api('/admin/service/delete',{service_id:d.id});S.admin=await api('/admin/overview');S.cat=await api('/catalog');if(result.service_archived)say('Послугу приховано, історію збережено');else say('Послугу видалено')}))
+      return true;
+    }
+    if (a=='save-service') {
+      run(async()=>{await api('/admin/service',{id:d.id||undefined,title:$('#av-title').value,description:$('#av-desc').value,duration_minutes:$('#av-duration').value,price:$('#av-price').value,is_active:$('#av-active').checked});S.editSvc=undefined;S.admin=await api('/admin/overview');say('Послугу збережено')})
+      return true;
+    }
+    if (a=='save-role') {
+      run(async()=>{const role=$('select[data-role-user="'+d.id+'"]').value;await api('/admin/role',{telegram_id:d.id,role});S.admin=await api('/admin/overview');say('Роль користувача оновлено')})
+      return true;
+    }
+      return true;
+    }
+    return handle;
+  }
+  root.AdminActions=Object.freeze({createAdminActions});
+})(window);
