@@ -1,0 +1,84 @@
+(function(root){
+  function createNavigationActions(deps){
+    const {S,tg,$,run,say,render,discoverNearbySettlements,stopChatPolling,loadMine,loadCab,loadAdmin,isAdmin,rejectModal,loadPublicReviews,openRescheduleRequestModal,openChat,fetchStaffAppointments,spId,api,loadDays}=deps;
+    const handled=new Set(["legal-open","legal-back","tab","admin-menu-open","admin-menu-close","atab","reviews-page","mode","spec","svc","back-spec","back-service","month","spec-scroll","date","slot","chat-open","ct"]);
+    function handle(a,d,el){
+      if(!handled.has(a))return false;
+    if (a==='legal-open') {
+      {if(S.chatId){S.chatId=null;S.chatData=null;stopChatPolling()}S.legalReturn=S.tab;S.tab='legal';render()}
+      return true;
+    }
+    if (a==='legal-back') {
+      {S.tab=S.legalReturn&&S.legalReturn!=='legal'?S.legalReturn:'book';render()}
+      return true;
+    }
+    if (a=='tab') {
+      {if(S.chatId){S.chatId=null;S.chatData=null;stopChatPolling()}S.tab=d.v;if(S.tab=='mine')loadMine();else if(S.tab=='cab')loadCab();else if(S.tab=='support'){if(S.me.user.role==='moderator'){run(async()=>{S.adminSupport=(await api('/admin/support'+(S.supportFilter!=='all'?'?status='+S.supportFilter:''))).tickets;render()})}else{S.supportTickets=null;run(async()=>{S.supportTickets=(await api('/support/tickets')).tickets})}}else if(S.tab=='admin'){S.at='overview';S.editSpec=undefined;S.editSvc=undefined;loadAdmin()}else render()}
+      return true;
+    }
+    if (a==='admin-menu-open') {
+      {S.adminMenuOpen=true;render()}
+      return true;
+    }
+    if (a==='admin-menu-close') {
+      {S.adminMenuOpen=false;render()}
+      return true;
+    }
+    if (a=='atab') {
+      {S.adminMenuOpen=false;S.at=d.v;S.editSpec=undefined;S.editSvc=undefined;S.adminServiceRows=null;S.adminApps=null;loadAdmin()}
+      return true;
+    }
+    if (a==='reviews-page') {
+      run(async()=>{const next=Math.max(1,Math.min(S.reviewPages,S.reviewPage+Number(d.v)));if(next!==S.reviewPage){await loadPublicReviews(next);render();$('#app').scrollIntoView({behavior:'smooth',block:'end'})}})
+      return true;
+    }
+    if (a=='mode') {
+      {S.mode=d.v;render()}
+      return true;
+    }
+    if (a=='spec') {
+      {const p=S.cat.specialists.find(x=>x.id==d.id);if(!p)return;S.spec=p;S.svc=null;S.step=2;render()}
+      return true;
+    }
+    if (a=='svc') {
+      {const s=S.spec?.service_options?.find(x=>x.id===d.id);if(!s)return;S.svc=s;S.date=null;S.slot=null;S.slots=[];render()}
+      return true;
+    }
+    if (a=='back-spec') {
+      {S.step=1;S.svc=null;render()}
+      return true;
+    }
+    if (a=='back-service') {
+      {S.step=2;S.date=null;S.slot=null;S.slots=[];render()}
+      return true;
+    }
+    if (a=='month') {
+      {S.off=Math.max(0,Math.min(2,S.off+Number(d.v)));S.date=null;S.slot=null;S.slots=[];run(loadDays)}
+      return true;
+    }
+    if (a=='spec-scroll') {
+      {const track=$('#specialist-carousel');if(track)track.scrollBy({left:track.clientWidth*.86*Number(d.v),behavior:'smooth'})}
+      return true;
+    }
+    if (a=='date') {
+      run(async()=>{S.date=d.v;S.slot=null;S.slots=(await api(`/slots?specialist_id=${S.spec.id}&service_id=${S.svc.id}&date=${d.v}`)).slots});
+      return true;
+    }
+    if (a=='slot') {
+      {S.slot=d.v;render()}
+      return true;
+    }
+    if (a=='chat-open') {
+      run(async()=>{await openChat(d.id)});
+      return true;
+    }
+    if (a=='ct') {
+      {S.ct=d.v;S.reqs=null;S.sch=null;S.staffServices=null;S.staffCalendar=null;S.staffStats=null;S.profile=null;S.serviceForm=false;loadCab()}
+      return true;
+    }
+      return true;
+    }
+    return handle;
+  }
+  root.NavigationActions=Object.freeze({createNavigationActions});
+})(window);
