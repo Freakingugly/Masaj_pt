@@ -9,12 +9,7 @@ const money=p=>Math.round(p)+' грн';
 const ST={pending:'Очікує підтвердження',confirmed:'Підтверджено',completed:'Завершено',no_show:'Не з’явився',rejected:'Відхилено',cancelled:'Скасовано'};
 const S={tab:'book',step:1,mode:'spec',spec:null,svc:null,off:0,days:[],date:null,slots:[],slot:null,f:{name:'',phone:'+380',comment:''},ct:'req',profile:null,publicReviews:[],reviewPage:1,reviewPages:1,reviewTotal:0,supportTickets:[],adminSupport:[],supportFilter:'all',minePage:10,mineFilter:'planned',staffPage:10,staffFilter:'planned',mineHideHistory:false};
 
-async function api(path,body){
-  const r=await fetch(API+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json','X-Telegram-Init-Data':tg?tg.initData:''},body:body?JSON.stringify(body):undefined});
-  const j=await r.json().catch(()=>({}));
-  if(!r.ok)throw new Error(j.error||('Помилка '+r.status));
-  return j;
-}
+const api=window.MasajApi.createClient({baseUrl:API,getInitData:()=>tg?tg.initData:''});
 const run=f=>f().catch(e=>say(e.message)).finally(render);
 
 function mask(v){const d=v.replace(/\D/g,'').replace(/^380|^0/,'').slice(0,9);let r='+380';
