@@ -628,3 +628,6 @@ nav button.on{color:#1b281d}
 .location-filter label:not(.location-primary-label){margin:4px 0 0;color:#b9c7d7;font-size:12px;}
 .location-filter label span{font-weight:500;color:#8596aa;}
 .location-filter>small{margin-top:0;font-size:11px;line-height:1.45;}
+
+/* Keep the location selector readable when no specialist areas are configured */
+.location-filter select:disabled{opacity:.82;cursor:not-allowed;background:#d7e0e9;color:#425166;border-color:#aab8c8}
