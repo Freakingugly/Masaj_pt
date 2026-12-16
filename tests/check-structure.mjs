@@ -227,7 +227,7 @@ for (const documentTitle of ["Користувацька угода","Прави
 }
 assert.ok(js.includes("безпосередньо спеціалісту після особистої зустрічі") && js.includes("готівкою або переказом на банківську картку"), "Current payment terms direct clients to pay specialists after the in-person service");
 assert.ok(css.includes(".legal-footer-link") && css.includes(".legal-document") && css.includes(".legal-copy"), "Legal document center uses compact responsive styling");
-assert.ok(html.includes("20261215.25"), "Legal document frontend assets use refreshed cache version");
+assert.ok(html.includes("20261216.02"), "Legal document frontend assets use refreshed cache version");
 console.log("Legal documents center regression checks passed.");
 
 assert.ok(apiSource.includes("location_settings"), "Specialist service-area settings are stored by the API");
