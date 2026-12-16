@@ -611,3 +611,6 @@ nav button.on{color:#1b281d}
 .specialist-location-editor{gap:12px}.location-form-grid{display:grid;grid-template-columns:1fr;gap:10px}.location-form-grid label{display:flex;flex-direction:column;gap:6px}
 .specialist-location-editor input[type=checkbox]{accent-color:#c7a66a}.specialist-location-editor textarea{resize:vertical;min-height:76px}
 @media(min-width:600px){.location-form-grid{grid-template-columns:1fr 1fr}.location-form-grid label:last-child{grid-column:1/-1}}
+
+.location-filter .btn-secondary,.specialist-location-editor .btn-secondary{width:100%;min-height:42px;border:1px solid var(--line);background:rgba(255,255,255,.035);color:var(--text);border-radius:12px;font-size:12px}
+#geo-discover-status{display:block;min-height:16px;color:var(--muted);font-size:11px;line-height:1.45}
