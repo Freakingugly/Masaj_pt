@@ -285,7 +285,7 @@ assert.ok(apiSource.includes('case "GET /staff/appointments"'), "Specialist appo
 assert.ok(apiSource.includes('case "POST /staff/schedule"'), "Specialist schedule update endpoint is present");
 assert.ok(apiSource.includes('case "POST /staff/profile/upload/sign"'), "Specialist direct upload signing endpoint is present");
 assert.ok(apiSource.includes('case "POST /staff/profile/upload/complete"'), "Specialist direct upload finalization endpoint is present");
-assert.ok(js.includes("window.tus.Upload") && js.includes("upload/resumable"), "Profile media uses resumable direct Storage uploads");
+assert.ok(eventsModule.includes("window.tus.Upload") && eventsModule.includes("upload/resumable"), "Profile media uses resumable direct Storage uploads");
 assert.ok(!js.includes("file_base64:base64"), "Profile media no longer sends Base64 through the API");
 for (const route of [
   'case "GET /admin/overview"',
