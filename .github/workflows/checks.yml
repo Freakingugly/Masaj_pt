@@ -34,6 +34,14 @@ jobs:
         run: node --check js/modules/admin-area.js
       - name: Check information views module syntax
         run: node --check js/modules/information-views.js
+      - name: Check patient actions module syntax
+        run: node --check js/modules/patient-actions.js
+      - name: Check specialist actions module syntax
+        run: node --check js/modules/specialist-actions.js
+      - name: Check admin actions module syntax
+        run: node --check js/modules/admin-actions.js
+      - name: Check navigation actions module syntax
+        run: node --check js/modules/navigation-actions.js
       - name: Check action dispatcher module syntax
         run: node --check js/modules/actions.js
       - name: Check events module syntax
