@@ -21,6 +21,7 @@
 │       ├── specialist-area.js
 │       ├── admin-area.js
 │       ├── information-views.js
+│       ├── actions.js
 │       └── events.js
 ├── supabase/
 │   ├── functions/
@@ -36,7 +37,7 @@
 
 ## Архітектура фронтенду
 
-`index.html` підключає модулі з атрибутом `defer` у визначеному порядку, а `app.js` — останнім. Не переставляйте ці теги: основний застосунок отримує готові модулі через `window.MasajUtils`, `window.MasajLocation`, `window.MasajApi`, `window.MasajReviews` та `window.MasajBookingViews` та `window.MasajAdminArea` та `window.MasajInformationViews`.
+`index.html` підключає модулі з атрибутом `defer` у визначеному порядку, а `app.js` — останнім. Не переставляйте ці теги: основний застосунок отримує готові модулі через `window.MasajUtils`, `window.MasajLocation`, `window.MasajApi`, `window.MasajReviews` та `window.MasajBookingViews` та `window.MasajAdminArea` та `window.MasajInformationViews`, `window.MasajActions` та `window.MasajEvents`.
 
 - `utils.js` — екранування HTML, форматування дати/ціни, телефон і статуси.
 - `location.js` — нормалізація населених пунктів, доступні локації та пошук сусідніх населених пунктів.
@@ -47,8 +48,9 @@
 - `specialist-area.js` — кабінет спеціаліста, заявки, графік, послуги та профіль.
 - `admin-area.js` — адміністративна панель, аналітика, користувачі, послуги, графіки та черга підтримки.
 - `information-views.js` — сторінка технічної підтримки клієнта, юридичні документи та нижній блок навігації до них.
+- `actions.js` — диспетчер дій пацієнта, спеціаліста, адміністратора та навігації.
 - `events.js` — централізована реєстрація подій форми, клавіатури, кліків, змін полів і введення.
-- `app.js` — спільний стан застосунку, навігація та обробники дій.
+- `app.js` — спільний стан, початкове завантаження та композиція модулів.
 
 Кожен новий модуль має мати окрему перевірку синтаксису та поведінкові тести в `tests/check-structure.mjs`. Модуль підключається перед `app.js`; залежності передаються через фабрику модуля, а не через приховані глобальні змінні.
 
