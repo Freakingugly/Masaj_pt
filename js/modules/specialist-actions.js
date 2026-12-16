@@ -93,18 +93,38 @@
         return true;
       }
       if (a=='save') {
-        run(async()=>{const weekly=Object.keys(S.scheduleDraft).map(i=>({day_of_week:Number(i),intervals:S.scheduleDraft[i]}));await api('/staff/schedule',{specialist_id:spId()||undefined,weekly});S.sch=await api('/staff/schedule'+(spId()?'?specialist_id='+spId():''));say('Графік збережено')});
+        run(async()=>{
+          const weekly=Object.keys(S.scheduleDraft).map(i=>({day_of_week:Number(i),intervals:S.scheduleDraft[i]}));
+          const result=await api('/staff/schedule',{specialist_id:spId()||undefined,weekly});
+          S.sch=await api('/staff/schedule'+(spId()?'?specialist_id='+spId():''));
+          if(result.affected_active_appointments){
+            say(`Графік збережено. Увага: ${result.affected_active_appointments} активних записів більше не відповідають новому графіку. Вони НЕ скасовані — відкрий «Мої записи» та узгодь перенесення або скасування з пацієнтами.`);
+          } else say('Графік збережено. Наявні записи не змінювалися.');
+        });
         return true;
       }
       if (a=='off') {
-        run(async()=>{const v=$('#od').value;if(!v)throw new Error('Оберіть дату');
-    const r=await api('/staff/override',{specialist_id:spId()||undefined,date:v,is_day_off:true});
-    S.sch=await api('/staff/schedule'+(spId()?'?specialist_id='+spId():''));
-    if(r.existing_active_appointments)say(`Увага: на цю дату вже є активних записів: ${r.existing_active_appointments}. Їх потрібно обробити вручну.`)});
+        run(async()=>{
+          const v=$('#od').value;if(!v)throw new Error('Оберіть дату');
+          const r=await api('/staff/override',{specialist_id:spId()||undefined,date:v,is_day_off:true});
+          S.sch=await api('/staff/schedule'+(spId()?'?specialist_id='+spId():''));
+          if(r.existing_active_appointments){
+            say(`Вихідний встановлено. Є ${r.existing_active_appointments} активних записів на цю дату. Вони НЕ скасовані — відкрий «Мої записи» та зв’яжися з пацієнтами для перенесення або скасування.`);
+          } else say('Дату позначено вихідним. Активних записів на неї немає.');
+        });
         return true;
       }
       if (a=='off-hours') {
-        run(async()=>{const v=$('#od').value,start_time=$('#od-start').value,end_time=$('#od-end').value;if(!v)throw new Error('Оберіть дату');if(!start_time||!end_time||end_time<=start_time)throw new Error('Перевірте час початку та завершення');const r=await api('/staff/override',{specialist_id:spId()||undefined,date:v,is_day_off:false,intervals:[{start_time,end_time}]});S.sch=await api('/staff/schedule'+(spId()?'?specialist_id='+spId():''));if(r.existing_active_appointments)say(`Увага: на цю дату вже є активних записів: ${r.existing_active_appointments}. Їх потрібно обробити вручну.`)});
+        run(async()=>{
+          const v=$('#od').value,start_time=$('#od-start').value,end_time=$('#od-end').value;
+          if(!v)throw new Error('Оберіть дату');
+          if(!start_time||!end_time||end_time<=start_time)throw new Error('Перевірте час початку та завершення');
+          const r=await api('/staff/override',{specialist_id:spId()||undefined,date:v,is_day_off:false,intervals:[{start_time,end_time}]});
+          S.sch=await api('/staff/schedule'+(spId()?'?specialist_id='+spId():''));
+          if(r.existing_active_appointments){
+            say(`Особливий графік збережено. Є ${r.existing_active_appointments} активних записів на цю дату. Вони НЕ скасовані — перевір їх у «Мої записи» та узгодь зміни з пацієнтами.`);
+          } else say('Особливий графік збережено.');
+        });
         return true;
       }
       if (a=='deloff') {
