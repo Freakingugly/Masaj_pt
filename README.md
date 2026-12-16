@@ -39,7 +39,8 @@
 │   └── backup-restore.md
 ├── tests/
 │   ├── check-structure.mjs
-│   └── schedule-guards.test.mjs
+│   ├── schedule-guards.test.mjs
+│   └── telegram-retries.test.mjs
 └── .github/workflows/
     └── checks.yml
 ```
@@ -65,7 +66,7 @@
 - `events.js` — централізована реєстрація подій форми, клавіатури, кліків, змін полів і введення.
 - `app.js` — спільний стан, початкове завантаження та композиція модулів.
 
-Кожен новий фронтенд-модуль має окрему перевірку синтаксису та поведінкові тести. Логіку впливу змін графіка на наявні записи перевіряє `tests/schedule-guards.test.mjs`. Модулі підключаються в `index.html` у визначеному порядку; залежності передаються через фабрики.
+Кожен новий фронтенд-модуль має окрему перевірку синтаксису та поведінкові тести. Логіку впливу змін графіка на наявні записи перевіряє `tests/schedule-guards.test.mjs`, а повторні спроби доставки Telegram — `tests/telegram-retries.test.mjs`. Модулі підключаються в `index.html` у визначеному порядку; залежності передаються через фабрики.
 
 ## Вихідні та зміни графіка
 
@@ -104,6 +105,7 @@ API використовує атомарний лічильник у Postgres �
 node --check js/app.js
 node tests/check-structure.mjs
 node --test tests/schedule-guards.test.mjs
+node --test tests/telegram-retries.test.mjs
 ```
 
 GitHub Actions автоматично запускає статичні перевірки після push.
