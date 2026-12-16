@@ -1427,37 +1427,51 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     case "POST /admin/specialist/delete": {
       need(user, ["admin"]);
       const specialistId = uuid(body.id);
-      const { data: specialist, error: specialistError } = await sb.from("specialists")
-        .select("id,display_name,user_id,is_active").eq("id", specialistId).maybeSingle();
-      if (specialistError) throw dbError(specialistError);
-      if (!specialist) throw new HttpError(404, "Спеціаліста не знайдено");
-
-      const [{ count: appointmentCount, error: countError }, { count: reviewCount, error: reviewError }] = await Promise.all([
-        sb.from("appointments").select("id", { count: "exact", head: true }).eq("specialist_id", specialistId),
-        sb.from("specialist_reviews").select("id", { count: "exact", head: true }).eq("specialist_id", specialistId),
-      ]);
-      if (countError) throw dbError(countError);
-      if (reviewError) throw dbError(reviewError);
-      if ((appointmentCount ?? 0) > 0 || (reviewCount ?? 0) > 0) {
-        throw new HttpError(409, "У спеціаліста є історія записів або відгуки. Спочатку перемістіть його до архіву — історія збережеться.");
+      const { data: purged, error: purgeError } = await sb.rpc("admin_purge_specialist", { p_specialist_id: specialistId });
+      if (purgeError) {
+        if (purgeError.code === "P0002") throw new HttpError(404, "Спеціаліста не знайдено");
+        throw dbError(purgeError);
       }
 
-      const { error: deleteError } = await sb.from("specialists").delete().eq("id", specialistId);
-      if (deleteError) throw dbError(deleteError);
+      const storagePaths = new Set<string>();
+      const storagePrefix = "/storage/v1/object/public/specialist-assets/";
+      const photoUrl = String(purged?.photo_url || "");
+      if (photoUrl.includes(storagePrefix)) {
+        try {
+          const path = decodeURIComponent(photoUrl.split(storagePrefix)[1].split("?")[0]);
+          if (path.startsWith(specialistId + "/")) storagePaths.add(path);
+        } catch { /* Ignore malformed legacy URLs; database profile is already purged. */ }
+      }
+      const documents = Array.isArray(purged?.credentials_media) ? purged.credentials_media : [];
+      for (const item of documents) {
+        const path = String(item?.path || "");
+        if (path.startsWith(specialistId + "/")) storagePaths.add(path);
+      }
 
-      if (specialist.user_id) {
-        const { data: linkedUser, error: userError } = await sb.from("users")
-          .select("id,role").eq("id", specialist.user_id).maybeSingle();
-        if (userError) throw dbError(userError);
-        if (linkedUser?.role === "specialist") {
-          const { error: roleError } = await sb.from("users").update({ role: "patient" }).eq("id", specialist.user_id);
-          if (roleError) throw dbError(roleError);
+      let storageCleanupPending = false;
+      if (storagePaths.size) {
+        const { error: storageError } = await sb.storage.from("specialist-assets").remove([...storagePaths]);
+        if (storageError) {
+          storageCleanupPending = true;
+          console.error("permanent specialist purge storage cleanup failed", { specialistId, error: storageError });
         }
       }
-      await audit(user.telegram_id, "specialist_deleted", specialistId, {
-        name: specialist.display_name, appointment_history_preserved: 0
+
+      await audit(user.telegram_id, "specialist_permanently_purged", specialistId, {
+        name: purged.display_name,
+        deleted_appointments: purged.deleted_appointments,
+        deleted_reviews: purged.deleted_reviews,
+        deleted_media_files: storagePaths.size,
+        storage_cleanup_pending: storageCleanupPending
       });
-      return { ok: true, deleted: true };
+      return {
+        ok: true,
+        deleted: true,
+        deleted_appointments: purged.deleted_appointments,
+        deleted_reviews: purged.deleted_reviews,
+        deleted_media_files: storagePaths.size,
+        storage_cleanup_pending: storageCleanupPending
+      };
     }
 
     case "POST /admin/service": {
