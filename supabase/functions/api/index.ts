@@ -239,7 +239,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
 
     case "GET /catalog": {
       const [sp, sv, ss, reviewRows, chargedRows] = await Promise.all([
-        sb.from("specialists").select("id,display_name,bio,experience_years,photo_url,credentials,credentials_media").eq("is_active", true).order("display_name"),
+        sb.from("specialists").select("id,display_name,bio,experience_years,photo_url,credentials,credentials_media,location_settings").eq("is_active", true).order("display_name"),
         sb.from("services").select("id,title,description,duration_minutes,price").eq("is_active", true).order("title"),
         sb.from("specialist_services").select("specialist_id,service_id,is_active,custom_price,custom_duration_minutes,custom_title,custom_description,equipment_fee,equipment_fee_title").eq("is_active", true),
         sb.from("specialist_reviews").select("specialist_id,rating,comment,created_at").eq("is_published", true).order("created_at",{ascending:false}),
@@ -862,7 +862,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const sp = await mySpecialist(user);
       if (!sp) throw new HttpError(404, "Профіль спеціаліста не знайдено");
       const media = Array.isArray(sp.credentials_media) ? sp.credentials_media : [];
-      return { profile: { id: sp.id, display_name: sp.display_name, bio: sp.bio ?? "", experience_years: sp.experience_years, photo_url: sp.photo_url, credentials: sp.credentials ?? [], credentials_media: media.map((x: Any) => ({ ...x, url: sb.storage.from("specialist-assets").getPublicUrl(x.path).data.publicUrl })) } };
+      return { profile: { id: sp.id, display_name: sp.display_name, bio: sp.bio ?? "", experience_years: sp.experience_years, photo_url: sp.photo_url, credentials: sp.credentials ?? [], location_settings: sp.location_settings ?? {}, credentials_media: media.map((x: Any) => ({ ...x, url: sb.storage.from("specialist-assets").getPublicUrl(x.path).data.publicUrl })) } };
     }
 
     case "POST /staff/profile/upload/sign": {
@@ -972,6 +972,23 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (body.credentials !== undefined) patch.credentials = Array.isArray(body.credentials) ? body.credentials.map((x: unknown) => str(x, 300, "Документ", true)).filter(Boolean).slice(0, 20) : [];
       if (body.experience_years !== undefined) patch.experience_years = body.experience_years === "" || body.experience_years === null ? null : intIn(body.experience_years, 0, 80, "Досвід");
       if (body.share_earnings !== undefined) patch.share_earnings = body.share_earnings === true;
+      if (body.location_settings !== undefined) {
+        const cfg=body.location_settings;
+        if(!cfg||typeof cfg!=="object"||Array.isArray(cfg))throw bad("Некоректні налаштування місця роботи");
+        const base=cfg.base&&typeof cfg.base==="object"?cfg.base:{};
+        const cleanText=(v:unknown,max:number)=>String(v??"").trim().slice(0,max);
+        const region=cleanText(base.region,80),district=cleanText(base.district,100),settlement=cleanText(base.settlement,100);
+        if((region||district||settlement)&&(!region||!settlement))throw bad("Вкажіть область і населений пункт");
+        const studio=base.studio!==false,visit=base.visit===true;
+        if(settlement&&!studio&&!visit)throw bad("Оберіть кабінет або виїзд для основного місця");
+        const travel=cfg.travel&&typeof cfg.travel==="object"?cfg.travel:{},radius=Number(travel.radius_km||0),fee=Number(travel.fee_amount||0);
+        if(![0,10,20,30,50,75,100].includes(radius)||!Number.isFinite(fee)||fee<0||fee>100000)throw bad("Перевірте радіус і доплату за виїзд");
+        const feeMode=["none","fixed","distance"].includes(travel.fee_mode)?travel.fee_mode:"none";
+        const additional=Array.isArray(cfg.additional)?cfg.additional.slice(0,100).map((x:Any)=>{const item={settlement:cleanText(x?.settlement,100),district:cleanText(x?.district,100),region:cleanText(x?.region,80),mode:"visit"};if(!item.settlement||!item.region)throw bad("Для додаткового населеного пункту вкажіть назву й область");return item;}):[];
+        const exclude=Array.isArray(travel.exclude)?travel.exclude.slice(0,100).map((x:unknown)=>cleanText(x,100)).filter(Boolean):[];
+        if(travel.enabled===true&&!visit&&additional.length===0)throw bad("Для виїзду вкажіть основний або додатковий населений пункт");
+        patch.location_settings={base:{region,district,settlement,studio,visit},travel:{enabled:travel.enabled===true,radius_km:radius,fee_mode:feeMode,fee_amount:fee,exclude},additional};
+      }
       const { error } = await sb.from("specialists").update(patch).eq("id", sp.id);
       if (error) throw dbError(error);
       await audit(user.telegram_id, "profile_updated", sp.id, {});
