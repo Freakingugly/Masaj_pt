@@ -639,3 +639,7 @@ nav button.on{color:#1b281d}
 .admin-location-editor h3{margin:0 0 4px;color:var(--gold,#c7a66a)}
 .admin-location-editor>label{display:flex;align-items:center;gap:9px;min-height:34px}
 .admin-location-editor input[type=checkbox]{width:18px;height:18px;flex:none}
+
+/* Past dates are never highlighted as working days or bookable slots */
+.staff-calendar-panel .calendar-day.past{background:rgba(255,255,255,.025);color:rgba(220,228,235,.32);border-color:rgba(255,255,255,.045);opacity:.34}
+.calendar-panel .calendar-day.past{background:rgba(255,255,255,.025);color:rgba(220,228,235,.3);border-color:rgba(255,255,255,.045);opacity:.34;cursor:not-allowed}
