@@ -24,5 +24,7 @@ jobs:
         run: node --check js/modules/api-client.js
       - name: Check reviews module syntax
         run: node --check js/modules/reviews.js
+      - name: Check booking views module syntax
+        run: node --check js/modules/booking-views.js
       - name: Check project structure
         run: node tests/check-structure.mjs
