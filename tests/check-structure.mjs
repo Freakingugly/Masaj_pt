@@ -202,8 +202,11 @@ assert.ok(js.includes("functions/v1/api"), "API endpoint is configured");
 for (const route of ["/me", "/catalog", "/days", "/slots", "/appointments", "/staff/schedule"]) {
   assert.ok((js + actionsModule).includes(route), `Expected API flow: ${route}`);
 }
-assert.ok(apiSource.includes('case "POST /admin/specialist/delete"') && apiSource.includes('.from("specialists").delete().eq("id", specialistId)') && apiSource.includes('У спеціаліста є історія записів або відгуки. Щоб не втратити їх'), "Specialist deletion permanently removes only profiles without appointment history");
-assert.ok(adminModule.includes('data-a="delete-spec"') && actionsModule.includes("api('/admin/specialist/delete'") && adminModule.includes('data-a="new-spec"'), "Admin can add and archive specialists");
+assert.ok(apiSource.includes('case "POST /admin/specialist/delete"') && apiSource.includes('case "POST /admin/specialist/archive"') && apiSource.includes('is_archived:archived'), "Admin can archive specialists with history and permanently delete profiles without history");
+assert.ok(apiSource.includes('case "POST /admin/review/delete"') && apiSource.includes('.from("specialist_reviews").delete().eq("id",id)'), "Admin can permanently delete an individual review");
+assert.ok(adminModule.includes('data-a="delete-spec"') && adminModule.includes('data-a="archive-spec"') && adminModule.includes('data-a="toggle-spec-archive"') && adminModule.includes('data-a="new-spec"'), "Admin can add, archive, restore and permanently delete specialists");
+assert.ok(adminModule.includes('data-a="review-delete"') && actionsModule.includes("api('/admin/review/delete'"), "Admin review panel supports permanent deletion");
+assert.ok(actionsModule.includes("api('/admin/specialist/archive'") && adminModule.includes("!!p.is_archived===showArchived"), "Archived specialists are hidden from the default list and can be restored");
 assert.ok(adminModule.includes("function viewAdmin()"), "Admin panel view is present");
 assert.ok(js.includes("isAdmin()?[['admin','Адмін']]"), "Admin navigation is role-gated");
 for (const route of ["/admin/overview", "/admin/specialist", "/admin/service", "/admin/role", "/admin/audit"]) {
