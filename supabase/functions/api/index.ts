@@ -193,7 +193,7 @@ function slotsFor(date: string, data: Any, step: number, dur: number): string[] 
   return [...out].sort();
 }
 
-async function loadPair(specialistId: unknown, serviceId: unknown) {
+async function loadPair(user: Any, specialistId: unknown, serviceId: unknown) {
   const [sp, sv, link, priorCharge] = await Promise.all([
     sb.from("specialists").select("*").eq("id", uuid(specialistId)).eq("is_active", true).maybeSingle(),
     sb.from("services").select("*").eq("id", uuid(serviceId)).eq("is_active", true).maybeSingle(),
@@ -318,7 +318,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     case "GET /slots": {
       const date = q.get("date");
       if (!isDate(date)) throw bad("Некоректна дата");
-      const { specialist, service } = await loadPair(q.get("specialist_id"), q.get("service_id"));
+      const { specialist, service } = await loadPair(user, q.get("specialist_id"), q.get("service_id"));
       const data = await loadAvailability(specialist.id, date, date);
       return { date, slots: slotsFor(date, data, specialist.slot_step_minutes || 30, service.duration_minutes) };
     }
@@ -326,7 +326,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     case "GET /days": {
       const month = q.get("month"); // YYYY-MM
       if (!month || !/^\d{4}-\d{2}$/.test(month)) throw bad("Некоректний місяць");
-      const { specialist, service } = await loadPair(q.get("specialist_id"), q.get("service_id"));
+      const { specialist, service } = await loadPair(user, q.get("specialist_id"), q.get("service_id"));
       const now = kyivNow();
       let from = month + "-01";
       const last = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10);
@@ -351,7 +351,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const phone = normalizePhone(str(body.phone, 30, "Телефон", true)!);
       if (!phone) throw bad("Некоректний номер телефону");
       const comment = str(body.comment, 500, "Побажання");
-      const { specialist, service } = await loadPair(body.specialist_id, body.service_id);
+      const { specialist, service } = await loadPair(user, body.specialist_id, body.service_id);
 
       const { count: pend } = await sb.from("appointments").select("id", { count: "exact", head: true })
         .eq("patient_user_id", user.id).eq("status", "pending");
