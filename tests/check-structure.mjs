@@ -132,7 +132,7 @@ assert.ok(adminModule.includes('data-a="delete-spec"') && js.includes("api('/adm
 assert.ok(adminModule.includes("function viewAdmin()"), "Admin panel view is present");
 assert.ok(js.includes("isAdmin()?[['admin','Адмін']]"), "Admin navigation is role-gated");
 for (const route of ["/admin/overview", "/admin/specialist", "/admin/service", "/admin/role", "/admin/audit"]) {
-  assert.ok(adminModule.includes(route), `Expected admin API flow: ${route}`);
+  assert.ok((route==="/admin/audit"?adminModule:js).includes(route), `Expected admin API flow: ${route}`);
 }
 assert.ok(css.includes(".admin-tabs"), "Admin panel styles are present");
 assert.ok(css.includes(".hero"), "Booking UI styles are present");
@@ -155,7 +155,7 @@ assert.ok(apiSource.includes("work_schedule_intervals"), "Flexible weekly schedu
 assert.ok(apiSource.includes("custom_duration_minutes"), "Per-specialist duration overrides are supported");
 assert.ok(apiSource.includes("custom_price"), "Per-specialist price overrides are supported");
 assert.ok(specialistModule.includes("function viewCab()") && specialistModule.includes("service-create"), "Specialist self-service UI is present");
-assert.ok(adminModule.includes('data-a="edit-spec"') && js.includes('Редагувати профіль'), "Admin specialists list has an explicit profile editing button");
+assert.ok(adminModule.includes('data-a="edit-spec"') && adminModule.includes('Редагувати профіль'), "Admin specialists list has an explicit profile editing button");
 assert.ok(adminModule.includes("Редагувати профіль спеціаліста") && adminModule.includes('data-a="save-spec"'), "Admin profile editor form is clearly labeled and saveable");
 
 assert.ok(js.includes("if(S.at==='services'){") && adminModule.includes("catalog-specialist-list"), "Global service catalog loads and displays specialist assignment statuses");
