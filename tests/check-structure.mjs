@@ -204,9 +204,9 @@ for (const route of ["/me", "/catalog", "/days", "/slots", "/appointments", "/st
 }
 assert.ok(apiSource.includes('case "POST /admin/specialist/delete"') && apiSource.includes('case "POST /admin/specialist/archive"') && apiSource.includes('is_archived:archived'), "Admin can archive specialists with history and permanently delete profiles without history");
 assert.ok(apiSource.includes('case "POST /admin/review/delete"') && apiSource.includes('.from("specialist_reviews").delete().eq("id",id)'), "Admin can permanently delete an individual review");
-assert.ok(adminModule.includes('data-a="delete-spec"') && adminModule.includes('data-a="archive-spec"') && adminModule.includes('data-a="toggle-spec-archive"') && adminModule.includes('data-a="new-spec"'), "Admin can add, archive, restore and permanently delete specialists");
+assert.ok(adminModule.includes("['archive','Архів спеціалістів']") && adminModule.includes("S.at==='specialists'||S.at==='archive'") && adminModule.includes('data-a="delete-spec"') && adminModule.includes('data-a="restore-spec"') && adminModule.includes('data-a="new-spec"'), "Admin has a dedicated archive drawer tab with restore and permanent delete controls");
 assert.ok(adminModule.includes('data-a="review-delete"') && actionsModule.includes("api('/admin/review/delete'"), "Admin review panel supports permanent deletion");
-assert.ok(actionsModule.includes("api('/admin/specialist/archive'") && adminModule.includes("!!p.is_archived===showArchived"), "Archived specialists are hidden from the default list and can be restored");
+assert.ok(actionsModule.includes("api('/admin/specialist/archive'") && actionsModule.includes("S.at==='archive'") && actionsModule.includes("Перемістити спеціаліста"), "Delete action moves specialists to the archive and permanent deletion is available only inside it");
 assert.ok(adminModule.includes("function viewAdmin()"), "Admin panel view is present");
 assert.ok(js.includes("isAdmin()?[['admin','Адмін']]"), "Admin navigation is role-gated");
 for (const route of ["/admin/overview", "/admin/specialist", "/admin/service", "/admin/role", "/admin/audit"]) {
