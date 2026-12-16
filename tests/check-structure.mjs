@@ -23,6 +23,23 @@ assert.equal(location.normPlace("  ГОЛОВАНІВСЬК  "), "голован
 assert.equal(location.placeKey({region:"Кіровоградська",district:"Голованівський",settlement:"Голованівськ"}), "кіровоградська|голованівський|голованівськ");
 const locationRows = location.specialistPlaces({location_settings:{base:{region:"Кіровоградська",district:"Голованівський",settlement:"Голованівськ",studio:true,visit:true},additional:[{region:"Кіровоградська",district:"Голованівський",settlement:"Побузьке",mode:"visit"}],travel:{exclude:["Голованівськ"]}}});
 assert.deepEqual(JSON.parse(JSON.stringify(locationRows)), [{region:"Кіровоградська",district:"Голованівський",settlement:"Побузьке",mode:"visit"}]);
+assert.ok(js.includes("window.MasajLocation"), "Main app imports the location module");
+assert.ok(js.includes("window.MasajApi.createClient"), "Main app imports the API client module");
+const apiCalls = [];
+const apiSandbox = {window:{fetch:async (url,options)=>{apiCalls.push({url,options});return {ok:true,json:async()=>({success:true})};}}};
+vm.runInNewContext(apiModule, apiSandbox);
+const apiRequest = apiSandbox.window.MasajApi.createClient({baseUrl:"https://example.test/api",getInitData:()=>"telegram-init"});
+const apiPayload = await apiRequest("/appointments",{specialist_id:"spec-1"});
+assert.equal(apiPayload.success,true);
+assert.equal(apiCalls[0].url,"https://example.test/api/appointments");
+assert.equal(apiCalls[0].options.method,"POST");
+assert.equal(apiCalls[0].options.headers["X-Telegram-Init-Data"],"telegram-init");
+assert.equal(JSON.parse(apiCalls[0].options.body).specialist_id,"spec-1");
+const failingApi = {window:{fetch:async()=>({ok:false,status:403,json:async()=>({error:"Forbidden"})})}};
+vm.runInNewContext(apiModule,failingApi);
+const failingRequest=failingApi.window.MasajApi.createClient({baseUrl:"https://example.test/api"});
+await assert.rejects(()=>failingRequest("/admin"),/Forbidden/);
+
 assert.match(html, /telegram-web-app\.js/);
 assert.doesNotMatch(html, /<style[\s>]/i, "CSS must live in css/styles.css");
 assert.doesNotMatch(html, /<script>\s*[\s\S]*?<\/script>/i, "App JS must live in js/app.js");
