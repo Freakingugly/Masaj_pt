@@ -830,11 +830,35 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
           rows.push({specialist_id:sid,day_of_week:day,start_time:sorted[i].start_time,end_time:sorted[i].end_time,is_active:true});
         }
       }
+      // Existing bookings are never cancelled when the weekly schedule changes.
+      // Count future pending/confirmed appointments that no longer fit the new weekly intervals.
+      const today = kyivNow().date;
+      const { data: upcoming, error: upcomingError } = await sb.from("appointments")
+        .select("id,appointment_date,start_time,end_time")
+        .eq("specialist_id", sid)
+        .gte("appointment_date", today)
+        .in("status", ["pending", "confirmed"])
+        .limit(5000);
+      if (upcomingError) throw dbError(upcomingError);
+      const intervalsByDay = new Map<number, Any[]>();
+      for (const row of rows) {
+        const dayIntervals = intervalsByDay.get(row.day_of_week) ?? [];
+        dayIntervals.push(row);
+        intervalsByDay.set(row.day_of_week, dayIntervals);
+      }
+      const affected = (upcoming ?? []).filter((appointment: Any) => {
+        const weekday = new Date(appointment.appointment_date + "T12:00:00Z").getUTCDay();
+        const start = hhmm(appointment.start_time);
+        const end = hhmm(appointment.end_time);
+        return !(intervalsByDay.get(weekday) ?? []).some((interval: Any) =>
+          interval.start_time <= start && interval.end_time >= end
+        );
+      });
       const { error: delError } = await sb.from("work_schedule_intervals").delete().eq("specialist_id",sid);
       if (delError) throw dbError(delError);
       if (rows.length) { const { error } = await sb.from("work_schedule_intervals").insert(rows); if (error) throw dbError(error); }
-      await audit(user.telegram_id, "schedule_updated", sid, { intervals: rows.length });
-      return { ok: true };
+      await audit(user.telegram_id, "schedule_updated", sid, { intervals: rows.length, affected_active_appointments: affected.length });
+      return { ok: true, affected_active_appointments: affected.length };
     }
 
     case "POST /staff/override": {
