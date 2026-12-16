@@ -32,14 +32,14 @@
         tg.showConfirm('Видалити цей відгук назавжди? Дію неможливо скасувати.',ok=>ok&&run(async()=>{await api('/admin/review/delete',{id:d.id});S.adminReviews=(await api('/admin/reviews')).reviews;say('Відгук остаточно видалено')}))
         return true;
       }
-      if (a==='toggle-spec-archive') {S.adminShowArchived=!S.adminShowArchived;render();return true;}
+      if (a==='toggle-spec-archive') {S.at='archive';S.adminMenuOpen=false;loadAdmin();return true;}
       if (a==='archive-spec') {
         const p=(Array.isArray(S.admin?.specialists)?S.admin.specialists:[]).find(x=>x.id===d.id);
         tg.showConfirm('Прибрати «'+(p?.display_name||'спеціаліста')+'» з робочого переліку? Історія записів і відгуки збережуться в архіві.',ok=>ok&&run(async()=>{await api('/admin/specialist/archive',{id:d.id,archived:true});S.admin=await api('/admin/overview');S.adminShowArchived=false;render();say('Спеціаліста переміщено до архіву')}))
         return true;
       }
       if (a==='restore-spec') {
-        tg.showConfirm('Повернути спеціаліста з архіву? Він залишиться вимкненим, доки ти окремо не активуєш його.',ok=>ok&&run(async()=>{await api('/admin/specialist/archive',{id:d.id,archived:false});S.admin=await api('/admin/overview');S.adminShowArchived=true;render();say('Спеціаліста відновлено з архіву')}))
+        tg.showConfirm('Повернути спеціаліста з архіву? Він залишиться вимкненим, доки ти окремо не активуєш його.',ok=>ok&&run(async()=>{await api('/admin/specialist/archive',{id:d.id,archived:false});S.admin=await api('/admin/overview');S.at='archive';S.admin=await api('/admin/overview');render();say('Спеціаліста відновлено з архіву')}))
         return true;
       }
       if (a=='admin-sched-add') {
@@ -99,7 +99,7 @@
         return true;
       }
       if (a=='delete-spec') {
-        {const p=(Array.isArray(S.admin?.specialists)?S.admin.specialists:[]).find(x=>x.id===d.id);if(p)tg.showConfirm('Видалити профіль спеціаліста «'+p.display_name+'» назавжди? Графік і прив’язки послуг також буде видалено. Якщо є історія записів, сервер не дозволить видалення.',ok=>ok&&run(async()=>{await api('/admin/specialist/delete',{id:d.id});S.editSpec=undefined;S.admin=await api('/admin/overview');say('Профіль спеціаліста видалено. Його Telegram-акаунт залишився звичайним пацієнтом.')}))}
+        {const p=(Array.isArray(S.admin?.specialists)?S.admin.specialists:[]).find(x=>x.id===d.id);if(p&&S.at==='archive')tg.showConfirm('Видалити профіль «'+p.display_name+'» назавжди? Цю дію не можна скасувати.',ok=>ok&&run(async()=>{await api('/admin/specialist/delete',{id:d.id});S.editSpec=undefined;S.admin=await api('/admin/overview');say('Профіль спеціаліста остаточно видалено.')}));else if(p)tg.showConfirm('Перемістити спеціаліста «'+p.display_name+'» до архіву? Він зникне з робочого переліку, але записи й відгуки залишаться.',ok=>ok&&run(async()=>{await api('/admin/specialist/archive',{id:d.id,archived:true});S.editSpec=undefined;S.admin=await api('/admin/overview');S.at='specialists';say('Спеціаліста переміщено до архіву.')}))}
         return true;
       }
       if (a=='edit-spec') {
