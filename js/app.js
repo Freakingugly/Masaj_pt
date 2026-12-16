@@ -13,8 +13,8 @@ const {viewPublicReviews,loadPublicReviews}=window.MasajReviews.createReviews({s
 
 const discoverNearbySettlements=window.MasajLocation.discoverNearbySettlements;
 const {allAvailablePlaces,viewStep1,viewStep2,viewStep3,viewStep4}=window.MasajBookingViews.createBookingViews({state:S,escapeHtml:esc,money,formatDate:fd,specialistPlaces,placeKey,viewPublicReviews});
-const {spId,fetchStaffAppointments,loadCab,viewCab,rejectModal}=window.MasajSpecialistArea.createSpecialistArea({state:S,api,run,escapeHtml:esc,formatDate:fd,statusLabels:ST,money,rescheduleControls});
 const {chatMessagesHtml,viewChat,openChat,stopChatPolling,startChatPolling,loadMine,rescheduleControls,openRescheduleRequestModal,viewMine}=window.MasajPatientArea.createPatientArea({state:S,api,run,render:()=>render(),say,escapeHtml:esc,formatDate:fd,statusLabels:ST,fetchStaffAppointments:()=>fetchStaffAppointments()});
+const {spId,fetchStaffAppointments,loadCab,viewCab,rejectModal}=window.MasajSpecialistArea.createSpecialistArea({state:S,api,run,escapeHtml:esc,formatDate:fd,statusLabels:ST,money,rescheduleControls});
 async function loadDays(){
   const n=new Date(),m=new Date(n.getFullYear(),n.getMonth()+S.off,1),k=`${m.getFullYear()}-${String(m.getMonth()+1).padStart(2,'0')}`;
   S.days=(await api(`/days?specialist_id=${S.spec.id}&service_id=${S.svc.id}&month=${k}`)).available;
