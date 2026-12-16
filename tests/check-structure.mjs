@@ -151,12 +151,12 @@ assert.ok(js.includes("viewAdminSchedule") && js.includes("admin-sched-save"), "
 assert.ok(js.includes("admin-schedule-specialist") && js.includes("admin-sched-off"), "Admin can select a specialist and manage special dates");
 assert.ok(apiSource.includes('case "GET /staff/schedule"') && apiSource.includes('need(user, STAFF)') && apiSource.includes('const STAFF = ["specialist", "admin"]'), "Admin schedule API access is role-checked");
 
-assert.ok(js.includes("function viewStep1()") && js.includes("specialist-carousel"), "Booking starts with a swipeable specialist carousel");
-assert.ok(js.includes("function viewStep2()") && js.includes("service-choice"), "Massage selection follows specialist selection");
-assert.ok(js.includes("function viewStep3()") && js.includes("calendar-panel") && js.includes("calendar-day"), "Booking uses the interactive availability calendar");
+assert.ok(bookingViewsModule.includes("function viewStep1()") && bookingViewsModule.includes("specialist-carousel"), "Booking starts with a swipeable specialist carousel");
+assert.ok(bookingViewsModule.includes("function viewStep2()") && bookingViewsModule.includes("service-choice"), "Massage selection follows specialist selection");
+assert.ok(bookingViewsModule.includes("function viewStep3()") && bookingViewsModule.includes("calendar-panel") && bookingViewsModule.includes("calendar-day"), "Booking uses the interactive availability calendar");
 assert.ok(js.includes("credentials") && apiSource.includes("credentials"), "Optional specialist certificates and diplomas are supported");
 
-assert.ok(js.includes('specialist-massages') && js.includes('specialist-massage-tag') && js.includes('p.service_options'), 'Specialist cards display their own active massage services');
+assert.ok(bookingViewsModule.includes('specialist-massages') && bookingViewsModule.includes('specialist-massage-tag') && bookingViewsModule.includes('p.service_options'), 'Specialist cards display their own active massage services');
 
 assert.ok(apiSource.includes('GET /chat') && apiSource.includes('POST /chat/send'), "Appointment chat API supports reading and sending messages");
 assert.ok(apiSource.includes('case "POST /chat/delete"') && apiSource.includes('const ownsAsPatient = L.a.patient_user_id === user.id && ["patient","admin"].includes(user.role);') && apiSource.includes('const ownsAsSpecialist = L.specialist?.user_id === user.id && ["specialist","admin"].includes(user.role);') && apiSource.includes("if (!ownsAsPatient && !ownsAsSpecialist)"), "Admin can delete rejected chat only when acting as the appointment owner");
@@ -304,7 +304,7 @@ console.log("Legal documents center regression checks passed.");
 
 assert.ok(apiSource.includes("location_settings"), "Specialist service-area settings are stored by the API");
 assert.ok(apiSource.includes("Для додаткового населеного пункту вкажіть назву й область"), "API validates additional service-area settlements");
-assert.ok(locationModule.includes("function specialistPlaces(p)") && js.includes("booking-location"), "Client location filter is generated from specialist coverage");
+assert.ok(locationModule.includes("function specialistPlaces(p)") && bookingViewsModule.includes("booking-location"), "Client location filter is generated from specialist coverage");
 assert.ok(js.includes("loc-studio") && js.includes("loc-base-visit") && js.includes("loc-radius") && js.includes("loc-additional") && js.includes("loc-excluded"), "Specialist can configure studio, travel radius, included and excluded places");
 assert.ok(js.includes("loc-fee-mode") && js.includes("loc-fee-amount"), "Specialist can define travel fee terms");
 assert.ok(css.includes(".specialist-location-summary") && css.includes(".location-filter"), "Service area UI styles are present");
