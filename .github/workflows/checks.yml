@@ -28,5 +28,7 @@ jobs:
         run: node --check js/modules/booking-views.js
       - name: Check patient area module syntax
         run: node --check js/modules/patient-area.js
+      - name: Check specialist area module syntax
+        run: node --check js/modules/specialist-area.js
       - name: Check project structure
         run: node tests/check-structure.mjs
