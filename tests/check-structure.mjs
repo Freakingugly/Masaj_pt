@@ -202,7 +202,10 @@ assert.ok(js.includes("functions/v1/api"), "API endpoint is configured");
 for (const route of ["/me", "/catalog", "/days", "/slots", "/appointments", "/staff/schedule"]) {
   assert.ok((js + actionsModule).includes(route), `Expected API flow: ${route}`);
 }
-assert.ok(apiSource.includes('case "POST /admin/specialist/delete"') && apiSource.includes('case "POST /admin/specialist/archive"') && apiSource.includes('is_archived:archived'), "Admin can archive specialists with history and permanently delete profiles without history");
+assert.ok(apiSource.includes('case "POST /admin/specialist/delete"') && apiSource.includes('case "POST /admin/specialist/archive"') && apiSource.includes('is_archived:archived'), "Admin can archive and permanently purge specialists");
+assert.ok(apiSource.includes('sb.rpc("admin_purge_specialist"') && apiSource.includes('specialist-assets").remove([...storagePaths])'), "Permanent specialist purge removes all specialist-linked database records and uploaded media");
+assert.ok(adminActionsModule.includes("УВАГА! Видалити") && adminActionsModule.includes("всі його записи, чати й повідомлення, відгуки, графіки"), "Permanent deletion from archive warns about the full destructive scope");
+assert.ok(adminActionsModule.includes("Обліковий запис Telegram залишиться як акаунт пацієнта"), "Permanent specialist purge preserves the linked Telegram account as a patient");
 assert.ok(apiSource.includes('case "POST /admin/review/delete"') && apiSource.includes('.from("specialist_reviews").delete().eq("id",id)'), "Admin can permanently delete an individual review");
 assert.ok(adminModule.includes("['archive','Архів спеціалістів']") && adminModule.includes("S.at==='specialists'||S.at==='archive'") && adminModule.includes('data-a="delete-spec"') && adminModule.includes('data-a="restore-spec"') && adminModule.includes('data-a="new-spec"'), "Admin has a dedicated archive drawer tab with restore and permanent delete controls");
 assert.ok(adminModule.includes('data-a="review-delete"') && actionsModule.includes("api('/admin/review/delete'"), "Admin review panel supports permanent deletion");
