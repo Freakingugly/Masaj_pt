@@ -432,7 +432,7 @@ assert.ok(css.includes(".legal-footer-link") && css.includes(".legal-document") 
 assert.ok(html.includes("20261216.19"), "Frontend assets use refreshed cache version after booking location UI changes");
 console.log("Legal documents center regression checks passed.");
 
-assert.ok(adminAreaModule.includes("admin-location-editor") && adminAreaModule.includes('id="loc-region"') && adminAreaModule.includes('id="loc-travel"'), "Admin specialist editor exposes service area and travel settings");
+assert.ok(adminModule.includes("admin-location-editor") && adminModule.includes('id="loc-region"') && adminModule.includes('id="loc-travel"'), "Admin specialist editor exposes service area and travel settings");
 assert.ok(adminActionsModule.includes("location_settings") && adminActionsModule.includes("loc-additional"), "Admin specialist editor saves service area and travel settings");
 assert.ok(apiSource.includes('case "POST /admin/specialist"') && apiSource.includes("patch.location_settings"), "Admin API validates and persists specialist service-area settings");
 assert.ok(apiSource.includes("location_settings"), "Specialist service-area settings are stored by the API");
