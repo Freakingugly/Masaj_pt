@@ -303,6 +303,7 @@ for (const route of [
   'case "POST /appointments/reschedule"',
   'case "POST /appointments/cancel"',
   'case "GET /appointments/mine"',
+assert.ok(apiSource.includes('eq("is_archived", false)') && apiSource.includes("visibleSpecialistIds.has(r.specialist_id)"), "Patient appointment list excludes archived specialists while preserving stored history");
   'case "POST /chat/send"',
   'case "POST /reviews"',
 ]) {
