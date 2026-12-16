@@ -230,6 +230,10 @@ assert.ok(apiSource.includes('equipment_fee:equipmentFee,equipment_fee_title:equ
 assert.ok(adminModule.includes('admin-service-unassigned') && css.includes('.admin-service-unassigned') && css.includes('.service-row-head'), "Admin unassigned service cards use a full-width stacked layout");
 
 assert.ok(specialistModule.includes("sched-add") && specialistModule.includes("sched-del"), "Multiple schedule intervals can be edited");
+assert.ok(apiSource.includes("affected_active_appointments") && apiSource.includes("Existing bookings are never cancelled when the weekly schedule changes"), "Weekly schedule changes preserve existing bookings and report affected appointments");
+assert.ok(apiSource.includes("intervalsByDay.get(weekday)") && apiSource.includes("appointment.start_time") && apiSource.includes("appointment.end_time"), "Weekly schedule checks whether each future booking still fits the new working intervals");
+assert.ok(specialistActionsModule.includes("Вони НЕ скасовані") && specialistActionsModule.includes("узгодь перенесення або скасування"), "Specialists are clearly instructed to handle affected bookings manually");
+assert.ok(specialistActionsModule.includes("result.affected_active_appointments") && specialistActionsModule.includes("r.existing_active_appointments"), "Weekly and special-date schedule changes warn about existing appointments");
 assert.ok(css.includes(".schedule-day") && css.includes(".service-row"), "Specialist settings are styled");
 assert.ok(migration.includes("create table if not exists public.work_schedule_intervals"), "Schedule migration is tracked");
 assert.ok(migration.includes("add column if not exists is_active"), "Per-specialist service availability is tracked");
