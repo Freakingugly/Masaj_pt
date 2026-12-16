@@ -21,6 +21,7 @@ const adminModule = await readFile(new URL("../js/modules/admin-area.js", import
 const informationModule = await readFile(new URL("../js/modules/information-views.js", import.meta.url), "utf8");
 const eventsModule = await readFile(new URL("../js/modules/events.js", import.meta.url), "utf8");
 const apiSource = await readFile(new URL("../supabase/functions/api/index.ts", import.meta.url), "utf8");
+const apiShared = await readFile(new URL("../supabase/functions/api/shared.ts", import.meta.url), "utf8");
 const css = await readFile(new URL("../css/styles.css", import.meta.url), "utf8");
 
 assert.match(html, /<html lang="uk">/);
@@ -344,6 +345,11 @@ const telegramBotShared = await readFile(new URL("../supabase/functions/telegram
 assert.ok(telegramBotShared.includes('if (actor.role === "admin") return true;') && !telegramBotShared.includes('actor.role === "moderator"'), "Moderator cannot manage appointments through Telegram bot helper");
 assert.ok(telegramBot.includes("TELEGRAM_WEBHOOK_SECRET") && telegramBot.includes("x-telegram-bot-api-secret-token"), "Telegram webhook validates its secret token");
 assert.ok(telegramBotShared.includes("ensureUser") && telegramBotShared.includes("canManage"), "Telegram bot authorization helpers are tracked in the repository");
+for (const [name, source] of [["API", apiShared], ["Telegram bot", telegramBotShared]]) {
+  assert.ok(source.includes("TELEGRAM_MAX_ATTEMPTS = 3"), `${name} retries Telegram delivery up to three attempts`);
+  assert.ok(source.includes("retry_after") && source.includes("r.status >= 500"), `${name} respects Telegram rate limits and retries server errors`);
+  assert.ok(source.includes("telegram network retry") && source.includes("telegram delivery failed"), `${name} logs transient retries and final delivery failures`);
+}
 console.log("Database concurrency and Telegram bot source regression checks passed.");
 const supportTicketsMigration = await readFile(new URL("../supabase/migrations/20261214201048_create_support_tickets_center.sql", import.meta.url), "utf8");
 assert.ok(supportTicketsMigration.includes("create table if not exists public.support_tickets"), "Recovered support ticket migration is tracked");
