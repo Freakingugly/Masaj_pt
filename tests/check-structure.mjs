@@ -229,3 +229,11 @@ assert.ok(js.includes("безпосередньо спеціалісту піс�
 assert.ok(css.includes(".legal-footer-link") && css.includes(".legal-document") && css.includes(".legal-copy"), "Legal document center uses compact responsive styling");
 assert.ok(html.includes("20261215.25"), "Legal document frontend assets use refreshed cache version");
 console.log("Legal documents center regression checks passed.");
+
+assert.ok(apiSource.includes("location_settings"), "Specialist service-area settings are stored by the API");
+assert.ok(apiSource.includes("Для додаткового населеного пункту вкажіть назву й область"), "API validates additional service-area settlements");
+assert.ok(js.includes("function specialistPlaces(p)") && js.includes("booking-location"), "Client location filter is generated from specialist coverage");
+assert.ok(js.includes("loc-studio") && js.includes("loc-base-visit") && js.includes("loc-radius") && js.includes("loc-additional") && js.includes("loc-excluded"), "Specialist can configure studio, travel radius, included and excluded places");
+assert.ok(js.includes("loc-fee-mode") && js.includes("loc-fee-amount"), "Specialist can define travel fee terms");
+assert.ok(css.includes(".specialist-location-summary") && css.includes(".location-filter"), "Service area UI styles are present");
+assert.ok(html.includes("20261216.02"), "Service area assets use refreshed cache version");
