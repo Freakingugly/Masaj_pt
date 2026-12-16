@@ -46,5 +46,9 @@ jobs:
         run: node --check js/modules/actions.js
       - name: Check events module syntax
         run: node --check js/modules/events.js
+      - name: Check schedule guard module syntax
+        run: node --check supabase/functions/api/schedule-guards.mjs
+      - name: Test schedule guard behavior
+        run: node --test tests/schedule-guards.test.mjs
       - name: Check project structure
         run: node tests/check-structure.mjs
