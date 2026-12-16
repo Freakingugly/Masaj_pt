@@ -13,7 +13,7 @@ const CANCEL_MIN_HOURS = 2; // patient may cancel at least N hours before start
 const MAX_PENDING = 2;
 
 class HttpError extends Error {
-  constructor(public status: number, message: string) { super(message); }
+  constructor(public status: number, message: string, public retryAfterSeconds?: number) { super(message); }
 }
 const bad = (m: string) => new HttpError(400, m);
 
@@ -21,9 +21,10 @@ const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "content-type, x-telegram-init-data, authorization, apikey, x-client-info",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Expose-Headers": "Retry-After",
 };
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json; charset=utf-8" } });
+const json = (body: unknown, status = 200, extraHeaders: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), { status, headers: { ...CORS, ...extraHeaders, "Content-Type": "application/json; charset=utf-8" } });
 
 // ---------- Telegram initData verification ----------
 async function hmac(key: Uint8Array, data: string): Promise<Uint8Array> {
@@ -107,6 +108,44 @@ function dbError(e: Any): HttpError {
 }
 function need(user: Any, roles: string[]) {
   if (!roles.includes(user.role)) throw new HttpError(403, "Недостатньо прав");
+}
+
+async function enforceRateLimit(user: Any, bucket: string, limit: number, windowSeconds: number) {
+  const { data, error } = await sb.rpc("consume_api_rate_limit", {
+    p_bucket_key: `user:${user.id}:${bucket}`,
+    p_limit: limit,
+    p_window_seconds: windowSeconds,
+  });
+  if (error) {
+    console.error("API rate limit check failed", error);
+    throw new HttpError(503, "Сервіс тимчасово недоступний. Спробуйте пізніше.");
+  }
+  const result = Array.isArray(data) ? data[0] : data;
+  if (result?.allowed !== true) {
+    const retryAfter = Math.max(1, Number(result?.retry_after_seconds) || windowSeconds);
+    throw new HttpError(429, `Забагато запитів. Спробуйте ще раз через ${retryAfter} с.`, retryAfter);
+  }
+}
+
+async function enforceApiRateLimits(user: Any, method: string, path: string) {
+  await enforceRateLimit(user, "all", user.role === "admin" ? 300 : 180, 60);
+  if (method !== "POST") return;
+  await enforceRateLimit(user, "writes", user.role === "admin" ? 120 : 60, 60);
+
+  const rules: Record<string, { bucket: string; limit: number; seconds: number }> = {
+    "/appointments": { bucket: "appointments", limit: 5, seconds: 600 },
+    "/appointments/reschedule": { bucket: "reschedule", limit: 5, seconds: 600 },
+    "/appointments/reschedule-request": { bucket: "reschedule-request", limit: 5, seconds: 600 },
+    "/chat/send": { bucket: "chat-send", limit: 20, seconds: 60 },
+    "/support/tickets": { bucket: "support-create", limit: 3, seconds: 3600 },
+    "/reviews": { bucket: "review-create", limit: 5, seconds: 3600 },
+    "/staff/service": { bucket: "service-create", limit: 10, seconds: 3600 },
+    "/staff/profile/upload/sign": { bucket: "profile-upload", limit: 10, seconds: 600 },
+    "/staff/profile/upload/complete": { bucket: "profile-upload", limit: 10, seconds: 600 },
+    "/staff/profile/media-delete": { bucket: "profile-media-delete", limit: 10, seconds: 600 },
+  };
+  const rule = rules[path];
+  if (rule) await enforceRateLimit(user, rule.bucket, rule.limit, rule.seconds);
 }
 const STAFF = ["specialist", "admin"];
 
@@ -1572,10 +1611,11 @@ Deno.serve(async (req) => {
     const raw = req.headers.get("x-telegram-init-data") ?? (auth.toLowerCase().startsWith("tma ") ? auth.slice(4) : "");
     const initUser = await verifyInitData(raw);
     const user = await ensureUser(initUser);
+    await enforceApiRateLimits(user, req.method, path);
     const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
     return json(await route(req.method, path, { user, body, q: url.searchParams }));
   } catch (e) {
-    if (e instanceof HttpError) return json({ error: e.message }, e.status);
+    if (e instanceof HttpError) return json({ error: e.message }, e.status, e.retryAfterSeconds ? { "Retry-After": String(e.retryAfterSeconds) } : {});
     console.error(e);
     return json({ error: "Внутрішня помилка сервера" }, 500);
   }
