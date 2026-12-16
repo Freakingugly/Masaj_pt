@@ -20,5 +20,7 @@ jobs:
         run: node --check js/modules/location.js
       - name: Check API client module syntax
         run: node --check js/modules/api-client.js
+      - name: Check reviews module syntax
+        run: node --check js/modules/reviews.js
       - name: Check project structure
         run: node tests/check-structure.mjs
