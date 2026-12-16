@@ -106,7 +106,7 @@ const specialistArea=specialistSandbox.window.MasajSpecialistArea.createSpeciali
 assert.match(specialistArea.viewCab(),/Заявки/);
 assert.match(specialistArea.viewCab(),/staff-filter/);
 assert.equal(specialistArea.spId(),"");
-assert.deepEqual(await specialistArea.fetchStaffAppointments(),[]);
+assert.equal((await specialistArea.fetchStaffAppointments()).length,0);
 assert.equal(typeof specialistArea.loadCab,"function");
 assert.equal(typeof specialistArea.rejectModal,"function");
 assert.match(html, /telegram-web-app\.js/);
