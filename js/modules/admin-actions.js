@@ -1,7 +1,7 @@
 (function(root){
   function createAdminActions(deps){
     const {S,tg,$,run,say,render,discoverNearbySettlements,stopChatPolling,loadMine,loadCab,loadAdmin,isAdmin,rejectModal,loadPublicReviews,openRescheduleRequestModal,openChat,fetchStaffAppointments,spId,api,loadDays}=deps;
-    const handled=new Set(["support-filter","support-reply","admin-when","analytics-apply","analytics-csv","review-visibility","admin-sched-add","admin-sched-del","admin-sched-save","admin-sched-off","admin-sched-hours","admin-sched-deloff","catalog-manage-assignments","admin-service-add","admin-service-save","admin-service-toggle","admin-service-remove","admin-ok","admin-no","new-spec","delete-spec","edit-spec","new-service","edit-service","cancel-edit","admin-specialist-media-delete","save-spec","admin-service-delete","save-service","save-role"]);
+    const handled=new Set(["support-filter","support-reply","admin-when","analytics-apply","analytics-csv","review-visibility","review-delete","archive-spec","restore-spec","toggle-spec-archive","admin-sched-add","admin-sched-del","admin-sched-save","admin-sched-off","admin-sched-hours","admin-sched-deloff","catalog-manage-assignments","admin-service-add","admin-service-save","admin-service-toggle","admin-service-remove","admin-ok","admin-no","new-spec","delete-spec","edit-spec","new-service","edit-service","cancel-edit","admin-specialist-media-delete","save-spec","admin-service-delete","save-service","save-role"]);
     function handle(a,d,el){
       if(!handled.has(a))return false;
       if (a==='support-filter') {
@@ -26,6 +26,20 @@
       }
       if (a==='review-visibility') {
         run(async()=>{await api('/admin/review/visibility',{id:d.id,is_published:d.published!=='1'});S.adminReviews=(await api('/admin/reviews')).reviews})
+        return true;
+      }
+      if (a==='review-delete') {
+        tg.showConfirm('Видалити цей відгук назавжди? Дію неможливо скасувати.',ok=>ok&&run(async()=>{await api('/admin/review/delete',{id:d.id});S.adminReviews=(await api('/admin/reviews')).reviews;say('Відгук остаточно видалено')}))
+        return true;
+      }
+      if (a==='toggle-spec-archive') {S.adminShowArchived=!S.adminShowArchived;render();return true;}
+      if (a==='archive-spec') {
+        const p=(Array.isArray(S.admin?.specialists)?S.admin.specialists:[]).find(x=>x.id===d.id);
+        tg.showConfirm('Прибрати «'+(p?.display_name||'спеціаліста')+'» з робочого переліку? Історія записів і відгуки збережуться в архіві.',ok=>ok&&run(async()=>{await api('/admin/specialist/archive',{id:d.id,archived:true});S.admin=await api('/admin/overview');S.adminShowArchived=false;render();say('Спеціаліста переміщено до архіву')}))
+        return true;
+      }
+      if (a==='restore-spec') {
+        tg.showConfirm('Повернути спеціаліста з архіву? Він залишиться вимкненим, доки ти окремо не активуєш його.',ok=>ok&&run(async()=>{await api('/admin/specialist/archive',{id:d.id,archived:false});S.admin=await api('/admin/overview');S.adminShowArchived=true;render();say('Спеціаліста відновлено з архіву')}))
         return true;
       }
       if (a=='admin-sched-add') {
