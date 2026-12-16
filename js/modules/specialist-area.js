@@ -14,7 +14,7 @@
       else if(S.ct==='sch'){
         S.sch=await api('/staff/schedule'+(spId()?'?specialist_id='+spId():''));
         S.scheduleDraft={};for(let d=0;d<7;d++)S.scheduleDraft[d]=S.sch.weekly.filter(x=>x.day_of_week===d).map(x=>({start_time:x.start_time.slice(0,5),end_time:x.end_time.slice(0,5)}));
-      } else if(S.ct==='cal')S.staffCalendar=(await api('/staff/appointments')).appointments;
+      } else if(S.ct==='cal')S.staffCalendar=(await api('/staff/appointments'+(spId()?'?specialist_id='+encodeURIComponent(spId()):''))).appointments;
       else if(S.ct==='services')S.staffServices=(await api('/staff/services'+(spId()?'?specialist_id='+spId():''))).services;
     })}
     function viewCab(){
