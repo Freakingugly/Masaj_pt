@@ -1412,6 +1412,18 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       return { ok: true, id: specId };
     }
 
+    case "POST /admin/specialist/archive": {
+      need(user, ["admin"]);
+      const specialistId=uuid(body.id),archived=body.archived===true;
+      const {data:specialist,error:findError}=await sb.from("specialists").select("id,display_name,is_archived").eq("id",specialistId).maybeSingle();
+      if(findError)throw dbError(findError);
+      if(!specialist)throw new HttpError(404,"Спеціаліста не знайдено");
+      const {error:updateError}=await sb.from("specialists").update({is_archived:archived,is_active:archived?false:undefined}).eq("id",specialistId);
+      if(updateError)throw dbError(updateError);
+      await audit(user.telegram_id,archived?"specialist_archived":"specialist_restored",specialistId,{name:specialist.display_name});
+      return {ok:true,is_archived:archived};
+    }
+
     case "POST /admin/specialist/delete": {
       need(user, ["admin"]);
       const specialistId = uuid(body.id);
@@ -1427,7 +1439,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (countError) throw dbError(countError);
       if (reviewError) throw dbError(reviewError);
       if ((appointmentCount ?? 0) > 0 || (reviewCount ?? 0) > 0) {
-        throw new HttpError(409, "У спеціаліста є історія записів або відгуки. Щоб не втратити їх, профіль не можна видалити — вимкніть спеціаліста.");
+        throw new HttpError(409, "У спеціаліста є історія записів або відгуки. Спочатку перемістіть його до архіву — історія збережеться.");
       }
 
       const { error: deleteError } = await sb.from("specialists").delete().eq("id", specialistId);
@@ -1561,6 +1573,18 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         .order("created_at", {ascending:false}).limit(200);
       if (error) throw dbError(error);
       return { reviews: data ?? [] };
+    }
+
+    case "POST /admin/review/delete": {
+      need(user, ["admin"]);
+      const id=uuid(body.id);
+      const {data:review,error:findError}=await sb.from("specialist_reviews").select("id,specialist_id,rating").eq("id",id).maybeSingle();
+      if(findError)throw dbError(findError);
+      if(!review)throw new HttpError(404,"Відгук не знайдено");
+      const {error}=await sb.from("specialist_reviews").delete().eq("id",id);
+      if(error)throw dbError(error);
+      await audit(user.telegram_id,"review_deleted",id,{specialist_id:review.specialist_id,rating:review.rating});
+      return {ok:true,deleted:true};
     }
 
     case "POST /admin/review/visibility": {
