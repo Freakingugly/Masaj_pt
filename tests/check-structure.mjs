@@ -1,14 +1,25 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import vm from "node:vm";
 
 const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
 const js = await readFile(new URL("../js/app.js", import.meta.url), "utf8");
+const locationModule = await readFile(new URL("../js/modules/location.js", import.meta.url), "utf8");
 const apiSource = await readFile(new URL("../supabase/functions/api/index.ts", import.meta.url), "utf8");
 const css = await readFile(new URL("../css/styles.css", import.meta.url), "utf8");
 
 assert.match(html, /<html lang="uk">/);
 assert.match(html, /\.\/css\/styles\.css/);
+assert.match(html, /\.\/js\/modules\/location\.js/);
 assert.match(html, /\.\/js\/app\.js/);
+assert.ok(html.indexOf("modules/location.js") < html.indexOf("app.js"), "Location module loads before main app");
+const locationSandbox = { window: {} };
+vm.runInNewContext(locationModule, locationSandbox);
+const location = locationSandbox.window.MasajLocation;
+assert.equal(location.normPlace("  ГОЛОВАНІВСЬК  "), "голованівськ");
+assert.equal(location.placeKey({region:"Кіровоградська",district:"Голованівський",settlement:"Голованівськ"}), "кіровоградська|голованівський|голованівськ");
+const locationRows = location.specialistPlaces({location_settings:{base:{region:"Кіровоградська",district:"Голованівський",settlement:"Голованівськ",studio:true,visit:true},additional:[{region:"Кіровоградська",district:"Голованівський",settlement:"Побузьке",mode:"visit"}],travel:{exclude:["Голованівськ"]}}});
+assert.deepEqual(JSON.parse(JSON.stringify(locationRows)), [{region:"Кіровоградська",district:"Голованівський",settlement:"Побузьке",mode:"visit"}]);
 assert.match(html, /telegram-web-app\.js/);
 assert.doesNotMatch(html, /<style[\s>]/i, "CSS must live in css/styles.css");
 assert.doesNotMatch(html, /<script>\s*[\s\S]*?<\/script>/i, "App JS must live in js/app.js");
@@ -227,23 +238,23 @@ for (const documentTitle of ["Користувацька угода","Прави
 }
 assert.ok(js.includes("безпосередньо спеціалісту після особистої зустрічі") && js.includes("готівкою або переказом на банківську картку"), "Current payment terms direct clients to pay specialists after the in-person service");
 assert.ok(css.includes(".legal-footer-link") && css.includes(".legal-document") && css.includes(".legal-copy"), "Legal document center uses compact responsive styling");
-assert.ok(html.includes("20261216.03"), "Legal document frontend assets use refreshed cache version");
+assert.ok(html.includes("20261216.04"), "Legal document frontend assets use refreshed cache version");
 console.log("Legal documents center regression checks passed.");
 
 assert.ok(apiSource.includes("location_settings"), "Specialist service-area settings are stored by the API");
 assert.ok(apiSource.includes("Для додаткового населеного пункту вкажіть назву й область"), "API validates additional service-area settlements");
-assert.ok(js.includes("function specialistPlaces(p)") && js.includes("booking-location"), "Client location filter is generated from specialist coverage");
+assert.ok(locationModule.includes("function specialistPlaces(p)") && js.includes("booking-location"), "Client location filter is generated from specialist coverage");
 assert.ok(js.includes("loc-studio") && js.includes("loc-base-visit") && js.includes("loc-radius") && js.includes("loc-additional") && js.includes("loc-excluded"), "Specialist can configure studio, travel radius, included and excluded places");
 assert.ok(js.includes("loc-fee-mode") && js.includes("loc-fee-amount"), "Specialist can define travel fee terms");
 assert.ok(css.includes(".specialist-location-summary") && css.includes(".location-filter"), "Service area UI styles are present");
-assert.ok(html.includes("20261216.03"), "Service area assets use refreshed cache version");
+assert.ok(html.includes("20261216.04"), "Service area assets use refreshed cache version");
 
 assert.ok(js.includes("x[3]==='кабінет'") && js.includes("x[3]==='обидва'"), "Additional locations support studio, travel, or both");
 assert.ok(apiSource.includes('["studio","visit","both"].includes(x?.mode)'), "API validates each additional location mode");
 
 const serviceAreaMigration = await readFile(new URL("../supabase/migrations/20261216073042_specialist_service_areas.sql", import.meta.url), "utf8");
 assert.ok(serviceAreaMigration.includes("public.specialists") && serviceAreaMigration.includes("location_settings"), "Service-area migration filename matches the applied production version");
-assert.ok(js.includes("function discoverNearbySettlements()"), "Specialists can discover nearby settlements automatically");
-assert.ok(js.includes("nominatim.openstreetmap.org/search") && js.includes("overpass-api.de/api/interpreter"), "Nearby settlement discovery uses OSM geocoding and Overpass");
+assert.ok(locationModule.includes("function discoverNearbySettlements()"), "Specialists can discover nearby settlements automatically");
+assert.ok(locationModule.includes("nominatim.openstreetmap.org/search") && locationModule.includes("overpass-api.de/api/interpreter"), "Nearby settlement discovery uses OSM geocoding and Overpass");
 assert.ok(js.includes('data-a="geo-discover"') && js.includes("geo-discover-status"), "Nearby settlement search has an actionable control and status");
 assert.ok(css.includes("#geo-discover-status"), "Nearby settlement search status is styled");
