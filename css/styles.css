@@ -568,3 +568,36 @@ nav button.on{color:#1b281d}
 .legal-document summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px;font-weight:650}.legal-document summary::-webkit-details-marker{display:none}.legal-document summary:after{content:"＋";font-size:19px;color:var(--gold,#c7a66a)}.legal-document[open] summary:after{content:"−"}.legal-document summary span{font-size:14px}.legal-document summary small{font-size:11px;color:var(--muted);font-weight:400;text-align:right}
 .legal-copy{padding:0 16px 18px;border-top:1px solid var(--line);color:var(--text);font-size:13px;line-height:1.65}.legal-copy h3{font-size:13px;margin:17px 0 5px;color:var(--gold,#c7a66a)}.legal-copy p{margin:5px 0 10px;color:var(--muted)}
 .legal-contact{padding:18px;margin:16px 0;border:1px solid var(--line);border-radius:16px;background:rgba(20,48,43,.35)}.legal-contact p,.legal-disclaimer{font-size:12px;line-height:1.55;color:var(--muted)}.legal-disclaimer{padding:0 4px 12px}
+
+/* Refined legal footer — match the app's dark emerald visual system */
+#app .legal-footer-link{
+  -webkit-appearance:none!important;
+  appearance:none!important;
+  display:flex!important;
+  align-items:center!important;
+  justify-content:space-between!important;
+  box-sizing:border-box!important;
+  width:100%!important;
+  max-width:100%!important;
+  min-width:0!important;
+  min-height:76px;
+  margin:18px auto 7px!important;
+  padding:15px 17px!important;
+  overflow:hidden;
+  border:1px solid rgba(190,164,111,.22)!important;
+  border-radius:17px!important;
+  background:linear-gradient(135deg,rgba(17,48,39,.96),rgba(10,30,25,.98))!important;
+  color:#e9e4d7!important;
+  box-shadow:0 8px 22px rgba(0,0,0,.14)!important;
+  text-align:left!important;
+  font:inherit!important;
+  line-height:1.35!important;
+  gap:12px!important;
+}
+#app .legal-footer-link:focus-visible{outline:2px solid rgba(206,177,119,.7);outline-offset:3px}
+#app .legal-footer-link span:first-child{display:flex;flex:1 1 auto;min-width:0;flex-direction:column;align-items:flex-start;gap:4px}
+#app .legal-footer-link b{display:block;color:#e8d5a6;font-size:14px;font-weight:700;letter-spacing:.01em}
+#app .legal-footer-link small{display:block;max-width:100%;color:#aebbb1;font-size:11px;line-height:1.4;white-space:normal}
+#app .legal-footer-link>span:last-child{flex:0 0 auto;color:#c7a66a;font-size:20px}
+#app .legal-footer-link:active{transform:scale(.992);filter:brightness(1.08)}
+#app .legal-copyright{width:100%;max-width:100%;margin:0 auto;text-align:center;padding:3px 8px 16px;color:#87968d;font-size:10px;line-height:1.5}
