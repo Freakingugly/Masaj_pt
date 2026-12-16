@@ -2,6 +2,7 @@ import {
   sb, tg, esc, hhmm, fmtDate, audit, ensureUser, loadAppointment, appointmentBody, staffKeyboard,
   decideAppointment, BOT_TOKEN, ADMIN_ID, TZ,
 } from "./shared.ts";
+import { countAppointmentsOutsideWeeklySchedule } from "./schedule-guards.mjs";
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -840,20 +841,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         .in("status", ["pending", "confirmed"])
         .limit(5000);
       if (upcomingError) throw dbError(upcomingError);
-      const intervalsByDay = new Map<number, Any[]>();
-      for (const row of rows) {
-        const dayIntervals = intervalsByDay.get(row.day_of_week) ?? [];
-        dayIntervals.push(row);
-        intervalsByDay.set(row.day_of_week, dayIntervals);
-      }
-      const affected = (upcoming ?? []).filter((appointment: Any) => {
-        const weekday = new Date(appointment.appointment_date + "T12:00:00Z").getUTCDay();
-        const start = hhmm(appointment.start_time);
-        const end = hhmm(appointment.end_time);
-        return !(intervalsByDay.get(weekday) ?? []).some((interval: Any) =>
-          interval.start_time <= start && interval.end_time >= end
-        );
-      });
+      const affected = countAppointmentsOutsideWeeklySchedule(upcoming ?? [], rows);
       const { error: delError } = await sb.from("work_schedule_intervals").delete().eq("specialist_id",sid);
       if (delError) throw dbError(delError);
       if (rows.length) { const { error } = await sb.from("work_schedule_intervals").insert(rows); if (error) throw dbError(error); }
