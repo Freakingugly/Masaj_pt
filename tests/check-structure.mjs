@@ -13,6 +13,7 @@ const patientModule = await readFile(new URL("../js/modules/patient-area.js", im
 const specialistModule = await readFile(new URL("../js/modules/specialist-area.js", import.meta.url), "utf8");
 const adminModule = await readFile(new URL("../js/modules/admin-area.js", import.meta.url), "utf8");
 const informationModule = await readFile(new URL("../js/modules/information-views.js", import.meta.url), "utf8");
+const eventsModule = await readFile(new URL("../js/modules/events.js", import.meta.url), "utf8");
 const apiSource = await readFile(new URL("../supabase/functions/api/index.ts", import.meta.url), "utf8");
 const css = await readFile(new URL("../css/styles.css", import.meta.url), "utf8");
 
@@ -26,6 +27,7 @@ assert.match(html, /\.\/js\/modules\/booking-views\.js/);
 assert.match(html, /\.\/js\/modules\/patient-area\.js/);
 assert.match(html, /\.\/js\/modules\/specialist-area\.js/);
 assert.match(html, /\.\/js\/modules\/information-views\.js/);
+assert.match(html, /\.\/js\/modules\/events\.js/);
 assert.match(html, /\.\/js\/app\.js/);
 assert.ok(html.indexOf("./js/modules/utils.js") < html.indexOf("./js/app.js"), "Utilities load before main app");
 assert.ok(html.indexOf("./js/modules/location.js") < html.indexOf("./js/app.js"), "Location module loads before main app");
@@ -35,7 +37,8 @@ assert.ok(html.indexOf("./js/modules/booking-views.js") < html.indexOf("./js/mod
 assert.ok(html.indexOf("./js/modules/patient-area.js") < html.indexOf("./js/modules/specialist-area.js"), "Patient area loads before specialist area");
 assert.ok(html.indexOf("./js/modules/specialist-area.js") < html.indexOf("./js/modules/admin-area.js"), "Specialist area loads before admin area");
 assert.ok(html.indexOf("./js/modules/admin-area.js") < html.indexOf("./js/modules/information-views.js"), "Admin area loads before information views");
-assert.ok(html.indexOf("./js/modules/information-views.js") < html.indexOf("./js/app.js"), "Information views load before main app");
+assert.ok(html.indexOf("./js/modules/information-views.js") < html.indexOf("./js/modules/events.js"), "Information views load before events module");
+assert.ok(html.indexOf("./js/modules/events.js") < html.indexOf("./js/app.js"), "Events module loads before main app");
 const utilsSandbox={window:{}};
 vm.runInNewContext(utilsModule,utilsSandbox);
 const utils=utilsSandbox.window.MasajUtils;
@@ -106,6 +109,29 @@ assert.equal(typeof patientArea.startChatPolling,"function");
 assert.ok(js.includes("window.MasajSpecialistArea.createSpecialistArea"), "Main app injects dependencies into specialist area module");
 assert.ok(js.includes("window.MasajAdminArea.createAdminArea"), "Main app injects dependencies into admin area module");
 assert.ok(js.includes("window.MasajInformationViews.createInformationViews"), "Main app injects dependencies into information views module");
+assert.ok(js.includes("window.MasajEvents.bindEvents"), "Main app delegates document events to the events module");
+const eventHandlers={};
+const eventDoc={addEventListener:(name,handler)=>{eventHandlers[name]=handler;}};
+const eventSandbox={window:{}};
+vm.runInNewContext(eventsModule,eventSandbox);
+const eventState={locationFilter:"",chatDraft:"",f:{name:"",phone:"+380",comment:""},mineFilter:"planned",minePage:10};
+const eventCalls=[];
+const eventDollar=selector=>({hidden:false,reset(){eventCalls.push("reset:"+selector)},value:""});
+eventSandbox.window.MasajEvents.bindEvents({state:eventState,api:async()=>({tickets:[]}),run:fn=>{eventCalls.push("run");return fn()},render:()=>eventCalls.push("render"),act:(...args)=>eventCalls.push(["act",...args]),loadCab:()=>eventCalls.push("loadCab"),loadAdmin:()=>eventCalls.push("loadAdmin"),mask:value=>"masked:"+value,$:eventDollar,documentRef:eventDoc});
+assert.deepEqual(Object.keys(eventHandlers).sort(),["change","click","input","keydown","submit"]);
+eventHandlers.click({target:{closest:()=>({tagName:"BUTTON",dataset:{a:"tab",v:"mine"}})}});
+assert.equal(eventCalls[0][0],"act");
+assert.equal(eventCalls[0][1],"tab");
+eventHandlers.change({target:{id:"booking-location",value:"Кіровоградська"}});
+assert.equal(eventState.locationFilter,"Кіровоградська");
+assert.equal(eventCalls.at(-1),"render");
+eventHandlers.input({target:{id:"chat-input",value:"Привіт"}});
+assert.equal(eventState.chatDraft,"Привіт");
+eventHandlers.input({target:{id:"fp",value:"0501234567"}});
+assert.equal(eventState.f.phone,"masked:0501234567");
+eventHandlers.submit({target:{id:"chat-form"},preventDefault(){eventCalls.push("preventDefault")}});
+assert.ok(eventCalls.some(x=>Array.isArray(x)&&x[1]==="chat-send"),"Chat form is routed through the central action handler");
+
 const infoSandbox={window:{}};
 vm.runInNewContext(informationModule,infoSandbox);
 const infoViews=infoSandbox.window.MasajInformationViews.createInformationViews({state:{me:{user:{role:"patient"}},supportTickets:[]},escapeHtml:value=>String(value??"").replaceAll("<","&lt;"),viewAdminSupport:()=>"<admin-support/>"});
@@ -352,7 +378,7 @@ for (const documentTitle of ["Користувацька угода","Прави
 }
 assert.ok(informationModule.includes("безпосередньо спеціалісту після особистої зустрічі") && informationModule.includes("готівкою або переказом на банківську картку"), "Current payment terms direct clients to pay specialists after the in-person service");
 assert.ok(css.includes(".legal-footer-link") && css.includes(".legal-document") && css.includes(".legal-copy"), "Legal document center uses compact responsive styling");
-assert.ok(html.includes("20261216.12"), "Legal document frontend assets use refreshed cache version");
+assert.ok(html.includes("20261216.13"), "Legal document frontend assets use refreshed cache version");
 console.log("Legal documents center regression checks passed.");
 
 assert.ok(apiSource.includes("location_settings"), "Specialist service-area settings are stored by the API");
@@ -361,7 +387,7 @@ assert.ok(locationModule.includes("function specialistPlaces(p)") && bookingView
 assert.ok(specialistModule.includes("loc-studio") && specialistModule.includes("loc-base-visit") && specialistModule.includes("loc-radius") && specialistModule.includes("loc-additional") && specialistModule.includes("loc-excluded"), "Specialist can configure studio, travel radius, included and excluded places");
 assert.ok(specialistModule.includes("loc-fee-mode") && specialistModule.includes("loc-fee-amount"), "Specialist can define travel fee terms");
 assert.ok(css.includes(".specialist-location-summary") && css.includes(".location-filter"), "Service area UI styles are present");
-assert.ok(html.includes("20261216.12"), "Service area assets use refreshed cache version");
+assert.ok(html.includes("20261216.13"), "Service area assets use refreshed cache version");
 
 assert.ok(js.includes("x[3]==='кабінет'") && js.includes("x[3]==='обидва'"), "Additional locations support studio, travel, or both");
 assert.ok(apiSource.includes('["studio","visit","both"].includes(x?.mode)'), "API validates each additional location mode");
