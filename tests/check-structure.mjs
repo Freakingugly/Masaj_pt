@@ -205,6 +205,8 @@ for (const route of ["/me", "/catalog", "/days", "/slots", "/appointments", "/st
 assert.ok(apiSource.includes('case "POST /admin/specialist/delete"') && apiSource.includes('case "POST /admin/specialist/archive"') && apiSource.includes('is_archived:archived'), "Admin can archive and permanently purge specialists");
 assert.ok(apiSource.includes('sb.rpc("admin_purge_specialist"') && apiSource.includes('specialist-assets").remove([...storagePaths])'), "Permanent specialist purge removes all specialist-linked database records and uploaded media");
 assert.ok(adminActionsModule.includes("УВАГА! Видалити") && adminActionsModule.includes("всі його записи, чати й повідомлення, відгуки, графіки"), "Permanent deletion from archive warns about the full destructive scope");
+assert.ok(adminActionsModule.includes('const confirmAction=') && adminActionsModule.includes('typeof tg.showConfirm==="function"') && adminActionsModule.includes('root.confirm(message)'), "Admin confirmations fall back safely when Telegram WebApp confirmation is unavailable");
+assert.ok(adminActionsModule.includes('tg["showConfirm"](message,callback)'), "Telegram confirmation uses the native WebApp API without recursive dispatch");
 assert.ok(adminActionsModule.includes("Обліковий запис Telegram залишиться як акаунт пацієнта"), "Permanent specialist purge preserves the linked Telegram account as a patient");
 assert.ok(apiSource.includes('case "POST /admin/review/delete"') && apiSource.includes('.from("specialist_reviews").delete().eq("id",id)'), "Admin can permanently delete an individual review");
 assert.ok(adminModule.includes("['archive','Архів спеціалістів']") && adminModule.includes("S.at==='specialists'||S.at==='archive'") && adminModule.includes('data-a="delete-spec"') && adminModule.includes('data-a="restore-spec"') && adminModule.includes('data-a="new-spec"'), "Admin has a dedicated archive drawer tab with restore and permanent delete controls");
@@ -435,7 +437,7 @@ for (const documentTitle of ["Користувацька угода","Прави
 }
 assert.ok(informationModule.includes("безпосередньо спеціалісту після особистої зустрічі") && informationModule.includes("готівкою або переказом на банківську картку"), "Current payment terms direct clients to pay specialists after the in-person service");
 assert.ok(css.includes(".legal-footer-link") && css.includes(".legal-document") && css.includes(".legal-copy"), "Legal document center uses compact responsive styling");
-assert.ok(html.includes("20261216.23"), "Frontend assets use refreshed cache version after booking location UI changes");
+assert.ok(html.includes("20261216.24"), "Frontend assets use refreshed cache version after booking location UI changes");
 console.log("Legal documents center regression checks passed.");
 
 assert.ok(adminModule.includes("Array.isArray(S.admin.services)?S.admin.services:[]") && adminModule.includes("Array.isArray(S.admin.specialists)?S.admin.specialists:[]"), "Admin editor safely handles null specialist and service collections");
@@ -449,7 +451,7 @@ assert.ok(locationModule.includes("function specialistPlaces(p)") && bookingView
 assert.ok(specialistModule.includes("loc-studio") && specialistModule.includes("loc-base-visit") && specialistModule.includes("loc-radius") && specialistModule.includes("loc-additional") && specialistModule.includes("loc-excluded"), "Specialist can configure studio, travel radius, included and excluded places");
 assert.ok(specialistModule.includes("loc-fee-mode") && specialistModule.includes("loc-fee-amount"), "Specialist can define travel fee terms");
 assert.ok(css.includes(".specialist-location-summary") && css.includes(".location-filter"), "Service area UI styles are present");
-assert.ok(html.includes("20261216.23"), "Service area and booking assets use refreshed cache version");
+assert.ok(html.includes("20261216.24"), "Service area and booking assets use refreshed cache version");
 
 assert.ok(actionsModule.includes("x[3]==='кабінет'") && actionsModule.includes("x[3]==='обидва'"), "Additional locations support studio, travel, or both");
 assert.ok(apiSource.includes('["studio","visit","both"].includes(x?.mode)'), "API validates each additional location mode");
