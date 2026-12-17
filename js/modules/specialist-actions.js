@@ -1,7 +1,7 @@
 (function(root){
   function createSpecialistActions(deps){
     const {S,tg,$,run,say,render,discoverNearbySettlements,stopChatPolling,loadMine,loadCab,loadAdmin,isAdmin,rejectModal,loadPublicReviews,openRescheduleRequestModal,openChat,fetchStaffAppointments,spId,api,loadDays}=deps;
-    const confirmAction=(message,callback)=>{if(tg&&typeof tg.showConfirm==="function"){confirmAction(message,callback);return;}callback(typeof root.confirm==="function"?root.confirm(message):false);};
+    const confirmAction=(message,callback)=>{if(tg&&typeof tg.showConfirm==="function"){tg["showConfirm"](message,callback);return;}callback(typeof root.confirm==="function"?root.confirm(message):false);};
     const handled=new Set(["geo-discover","staff-more","staff-filter","appointment-complete","appointment-no-show","share-earnings","profile-save","profile-media-delete","staff-cal-month","staff-cal-date","service-form-open","service-form-close","service-create","service-edit","service-edit-close","service-edit-save","service-toggle","service-remove","sched-add","sched-del","reschedule-propose","ok","no","save","off","off-hours","deloff"]);
     function handle(a,d,el){
       if(!handled.has(a))return false;
