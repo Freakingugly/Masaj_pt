@@ -46,6 +46,7 @@ const isStaff=()=>S.me&&['specialist','admin'].includes(S.me.user.role);
 /* ---------- admin panel ---------- */
 const {isAdmin,loadAdmin,adminTabs,specialistForm,serviceForm,viewAdminAppointments,viewAdminSpecialistServices,viewAdminSchedule,viewAdminAnalytics,viewAdminSupport,viewAdmin}=window.MasajAdminArea.createAdminArea({state:S,api,run,escapeHtml:esc,formatDate:fd,money,statusLabels:ST,rescheduleControls});
 const {viewSupport,legalFooter,viewLegal}=window.MasajInformationViews.createInformationViews({state:S,escapeHtml:esc,viewAdminSupport});
+const partnerArea=window.MasajPartnerArea.createPartnerArea({state:S,api,escapeHtml:esc,formatDate:fd});
 
 // ---------- shell ----------
 function authScreen(){
@@ -117,8 +118,9 @@ function render(){
   const pageContent=S.tab==='legal'?viewLegal():hero+prog+(S.tab=='book'?[viewStep1,viewStep2,viewStep3,viewStep4][S.step-1]():S.tab=='mine'?viewMine():S.tab=='profile'?viewPatientProfile():S.tab=='admin'?viewAdmin():S.tab=='support'?viewSupport():viewCab());
   $('#app').innerHTML=S.chatId?viewChat():pageContent+(S.tab==='legal'?'':legalFooter()+authLinkPanel());
   bindAuthUi();
+  if(S.tab==='partners')partnerArea.bind();
   if(S.tab!='book')$('#app').style.paddingTop='16px';else $('#app').style.paddingTop='';
-  const navItems=[['book','Запис','Запис'],['mine','Мої записи','Записи'],...(S.me.user.role==='patient'?[['profile','Мій профіль','Профіль']]:[]),...(isStaff()?[['cab','Кабінет','Кабінет']]:[]),['support','Тех.підтримка','Допомога'],...(isAdmin()?[['admin','Адмін','Адмін']]:[])];
+  const navItems=[['book','Запис','Запис'],['mine','Мої записи','Записи'],...(S.me.user.role==='patient'?[['profile','Мій профіль','Профіль']]:[]),...(S.me.user.role==='patient'||S.me.user.role==='specialist'?[['partners','Партнерам','Партнери']]:[]),...(isStaff()?[['cab','Кабінет','Кабінет']]:[]),['support','Тех.підтримка','Допомога'],...(isAdmin()?[['admin','Адмін','Адмін']]:[])];
   $('#nav').innerHTML=navItems.map(([k,label,compact])=>`<button type="button" class="nav-item ${S.tab==k?'on':''}" data-a="tab" data-v="${k}" aria-current="${S.tab==k?'page':'false'}"><span class="nav-label-full">${label}</span><span class="nav-label-compact">${compact}</span></button>`).join('');
   if(keep){const e=document.getElementById(keep);e&&e.focus()}
   if(!hasTelegram){renderBrowserAction();return}
