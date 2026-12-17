@@ -737,3 +737,6 @@ nav button.on{color:#1b281d}
 #browser-action{position:fixed;z-index:9;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom));width:min(calc(100% - 32px),720px);padding:8px 10px;border:1px solid var(--line);border-radius:18px;background:rgba(12,21,34,.94);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 8px 28px #0008}
 #browser-action:empty{display:none}
 #browser-action .btn{margin:0}
+
+.telegram-auth-entry{display:flex;align-items:center;justify-content:center;gap:10px;text-decoration:none;text-align:center;background:#229ed9!important;border-color:#229ed9!important;color:#fff!important;font-weight:700}
+.telegram-auth-entry:focus-visible{outline:3px solid rgba(34,158,217,.45);outline-offset:3px}
