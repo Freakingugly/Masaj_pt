@@ -36,7 +36,7 @@
         run(async()=>{const next=Math.max(1,Math.min(S.reviewPages,S.reviewPage+Number(d.v)));if(next!==S.reviewPage){await loadPublicReviews(next);render();$('#app').scrollIntoView({behavior:'smooth',block:'end'})}})
         return true;
       }
-      if (a==='ct') {if(!['specialist','admin'].includes(S.me?.user?.role)){say('Кабінет спеціаліста недоступний для вашої ролі.');return true;}if(!['req','cal','sch','services','profile','stats'].includes(d.v)){say('Невідомий розділ кабінету.');return true;}}
+      if (a==='ct') {const role=S.me?.user?.role,allowed=role==='specialist'?['req','cal','sch','services','profile','stats']:role==='admin'?['req','cal','sch','services']:[];if(!allowed.length){say('Кабінет спеціаліста недоступний для вашої ролі.');return true;}if(!allowed.includes(d.v)){say('Цей розділ кабінету недоступний для вашої ролі.');return true;}}
       if (a=='mode') {
         {S.mode=d.v;render()}
         return true;
