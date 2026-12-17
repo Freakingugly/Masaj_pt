@@ -13,7 +13,7 @@ const {viewPublicReviews,loadPublicReviews}=window.MasajReviews.createReviews({s
 
 const discoverNearbySettlements=window.MasajLocation.discoverNearbySettlements;
 const {allAvailablePlaces,viewStep1,viewStep2,viewStep3,viewStep4}=window.MasajBookingViews.createBookingViews({state:S,escapeHtml:esc,money,formatDate:fd,specialistPlaces,placeKey,viewPublicReviews});
-const {chatMessagesHtml,viewChat,openChat,stopChatPolling,startChatPolling,loadMine,rescheduleControls,openRescheduleRequestModal,viewMine}=window.MasajPatientArea.createPatientArea({state:S,api,run,render:()=>render(),say,escapeHtml:esc,formatDate:fd,statusLabels:ST,fetchStaffAppointments:()=>fetchStaffAppointments()});
+const {chatMessagesHtml,viewChat,openChat,stopChatPolling,startChatPolling,loadMine,loadPatientProfile,viewPatientProfile,rescheduleControls,openRescheduleRequestModal,viewMine}=window.MasajPatientArea.createPatientArea({state:S,api,run,render:()=>render(),say,escapeHtml:esc,formatDate:fd,statusLabels:ST,fetchStaffAppointments:()=>fetchStaffAppointments()});
 const {spId,fetchStaffAppointments,loadCab,viewCab,rejectModal}=window.MasajSpecialistArea.createSpecialistArea({state:S,api,run,escapeHtml:esc,formatDate:fd,statusLabels:ST,money,rescheduleControls});
 async function loadDays(){
   const n=new Date(),m=new Date(n.getFullYear(),n.getMonth()+S.off,1),k=`${m.getFullYear()}-${String(m.getMonth()+1).padStart(2,'0')}`;
@@ -114,11 +114,11 @@ function render(){
   const keep=document.activeElement&&document.activeElement.id;
   const hero='';
   const prog=S.tab=='book'?`<div class="prog">${[1,2,3,4].map(i=>`<i class="${i<=S.step?'on':''}"></i>`).join('')}</div>`:'';
-  const pageContent=S.tab==='legal'?viewLegal():hero+prog+(S.tab=='book'?[viewStep1,viewStep2,viewStep3,viewStep4][S.step-1]():S.tab=='mine'?viewMine():S.tab=='admin'?viewAdmin():S.tab=='support'?viewSupport():viewCab());
+  const pageContent=S.tab==='legal'?viewLegal():hero+prog+(S.tab=='book'?[viewStep1,viewStep2,viewStep3,viewStep4][S.step-1]():S.tab=='mine'?viewMine():S.tab=='profile'?viewPatientProfile():S.tab=='admin'?viewAdmin():S.tab=='support'?viewSupport():viewCab());
   $('#app').innerHTML=S.chatId?viewChat():pageContent+(S.tab==='legal'?'':legalFooter()+authLinkPanel());
   bindAuthUi();
   if(S.tab!='book')$('#app').style.paddingTop='16px';else $('#app').style.paddingTop='';
-  const navItems=[['book','Запис','Запис'],['mine','Мої записи','Записи'],...(isStaff()?[['cab','Кабінет','Кабінет']]:[]),['support','Тех.підтримка','Допомога'],...(isAdmin()?[['admin','Адмін','Адмін']]:[])];
+  const navItems=[['book','Запис','Запис'],['mine','Мої записи','Записи'],...(S.me.user.role==='patient'?[['profile','Мій профіль','Профіль']]:[]),...(isStaff()?[['cab','Кабінет','Кабінет']]:[]),['support','Тех.підтримка','Допомога'],...(isAdmin()?[['admin','Адмін','Адмін']]:[])];
   $('#nav').innerHTML=navItems.map(([k,label,compact])=>`<button type="button" class="nav-item ${S.tab==k?'on':''}" data-a="tab" data-v="${k}" aria-current="${S.tab==k?'page':'false'}"><span class="nav-label-full">${label}</span><span class="nav-label-compact">${compact}</span></button>`).join('');
   if(keep){const e=document.getElementById(keep);e&&e.focus()}
   if(!hasTelegram){renderBrowserAction();return}
@@ -154,7 +154,7 @@ async function startAuthenticatedApp(){
     S.authMessage='';render();
   }catch(e){S.me=null;S.cat=null;S.authMessage=e.message;render()}
 }
-const act=window.MasajActions.createActionDispatcher({S,tg,hap,$,run,say,render,discoverNearbySettlements,stopChatPolling,loadMine,loadCab,loadAdmin,isAdmin,rejectModal,loadPublicReviews,openRescheduleRequestModal,openChat,fetchStaffAppointments,spId,api,loadDays});
+const act=window.MasajActions.createActionDispatcher({S,tg,hap,$,run,say,render,discoverNearbySettlements,stopChatPolling,loadMine,loadCab,loadAdmin,isAdmin,rejectModal,loadPublicReviews,openRescheduleRequestModal,openChat,fetchStaffAppointments,spId,api,loadDays,loadPatientProfile});
 window.MasajEvents.bindEvents({state:S,api,run,render,act,loadCab,loadAdmin,mask,$,say,documentRef:document});
 
 // Keep appointment and reschedule-request lists fresh for both participants without a page reload.
