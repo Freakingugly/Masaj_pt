@@ -22,6 +22,7 @@ const adminModule = await readFile(new URL("../js/modules/admin-area.js", import
 const informationModule = await readFile(new URL("../js/modules/information-views.js", import.meta.url), "utf8");
 const eventsModule = await readFile(new URL("../js/modules/events.js", import.meta.url), "utf8");
 const apiSource = await readFile(new URL("../supabase/functions/api/index.ts", import.meta.url), "utf8");
+const browserAuthSource = await readFile(new URL("../supabase/functions/api/browser-auth.ts", import.meta.url), "utf8");
 assert.match(apiSource, /async function loadPair\(user: Any, specialistId: unknown, serviceId: unknown\)/, "loadPair receives the authenticated user for patient-specific equipment fees");
 assert.equal((apiSource.match(/await loadPair\(user,/g) || []).length, 3, "all availability and booking routes pass the authenticated user to loadPair");
 const apiShared = await readFile(new URL("../supabase/functions/api/shared.ts", import.meta.url), "utf8");
@@ -436,7 +437,8 @@ const rateLimitMigration = await readFile(new URL("../supabase/migrations/202612
 assert.ok(rateLimitMigration.includes("public.api_rate_limits") && rateLimitMigration.toLowerCase().includes("enable row level security"), "Rate-limit storage is protected by RLS");
 assert.ok(rateLimitMigration.includes("SECURITY INVOKER") && rateLimitMigration.includes("GRANT EXECUTE ON FUNCTION public.consume_api_rate_limit") && rateLimitMigration.includes("TO service_role"), "Rate-limit RPC runs with caller privileges and is restricted to service role");
 assert.ok(apiSource.includes("consume_api_rate_limit") && apiSource.includes("enforceApiRateLimits") && apiSource.includes('"Retry-After"'), "API enforces database-backed rate limits and returns Retry-After");
-assert.ok(apiSource.includes("async function verifyConfirmedAuthUser") && apiSource.includes("sb.auth.getUser(token)"), "Browser sessions are verified server-side through Supabase Auth");
+assert.ok(apiSource.includes("verifyBrowserSessionWithClient") && apiSource.includes("verifyConfirmedAuthUserWithClient"), "API delegates browser identity verification to the isolated auth module");
+assert.ok(browserAuthSource.includes('eq("auth_user_id", authUser.id)') && browserAuthSource.includes("email_confirmed_at"), "Browser identity requires a confirmed email and an existing linked profile");
 assert.ok(apiSource.includes('path === "/auth/link"') && apiSource.includes("verifyInitData(rawTelegram)") && apiSource.includes("verifyConfirmedAuthUser"), "Account linking requires both a verified Telegram session and confirmed email session");
 assert.ok(apiSource.includes("alreadyLinked.id !== telegramProfile.id") && apiSource.includes('browser_account_linked'), "Account linking rejects identity conflicts and records an audit event");
 assert.ok(authModule.includes("SUPABASE_PUBLISHABLE_KEY") && authModule.includes("signInWithPassword") && authModule.includes("signUp") && authModule.includes("resetPasswordForEmail"), "Browser auth client provides email sign-in, sign-up, and password reset");
