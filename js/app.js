@@ -6,7 +6,7 @@ const say=m=>tg&&tg.initData?tg.showAlert(m):alert(m);
 const hap=t=>tg&&tg.HapticFeedback&&tg.HapticFeedback.selectionChanged();
 const S={tab:'book',step:1,mode:'spec',spec:null,svc:null,off:0,days:[],date:null,slots:[],slot:null,f:{name:'',phone:'+380',comment:''},ct:'req',profile:null,publicReviews:[],reviewPage:1,reviewPages:1,reviewTotal:0,supportTickets:[],adminSupport:[],supportFilter:'all',minePage:10,mineFilter:'planned',staffPage:10,staffFilter:'planned',mineHideHistory:false};
 
-const api=window.MasajApi.createClient({baseUrl:API,getInitData:()=>tg?tg.initData:''});
+const api=window.MasajApi.createClient({baseUrl:API,getInitData:()=>tg?tg.initData:'',getAccessToken:()=>window.MasajAuth.getAccessToken()});
 const run=f=>f().catch(e=>say(e.message)).finally(render);
 const {viewPublicReviews,loadPublicReviews}=window.MasajReviews.createReviews({state:S,api,escapeHtml:esc});
 
