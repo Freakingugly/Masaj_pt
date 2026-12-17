@@ -3,6 +3,7 @@ import {
   decideAppointment, BOT_TOKEN, ADMIN_ID, TZ,
 } from "./shared.ts";
 import { countAppointmentsOutsideWeeklySchedule } from "./schedule-guards.mjs";
+import { linkTelegramProfile, verifyBrowserSession as verifyBrowserSessionWithClient, verifyConfirmedAuthUser as verifyConfirmedAuthUserWithClient } from "./browser-auth.ts";
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -57,6 +58,15 @@ async function verifyInitData(raw: string): Promise<Any> {
   try { user = JSON.parse(params.get("user") ?? "null"); } catch { /* ignore */ }
   if (!user?.id) throw new HttpError(401, "Не авторизовано");
   return user;
+}
+
+// ---------- Supabase Auth bearer verification (browser sessions) ----------
+const authFailure = (status: number, message: string): never => { throw new HttpError(status, message); };
+async function verifyConfirmedAuthUser(token: string): Promise<Any> {
+  return await verifyConfirmedAuthUserWithClient(sb, token, authFailure);
+}
+async function verifyBrowserSession(token: string): Promise<Any> {
+  return await verifyBrowserSessionWithClient(sb, token, authFailure);
 }
 
 // ---------- helpers ----------
@@ -1685,11 +1695,28 @@ Deno.serve(async (req) => {
       return json(await runScheduledReminders());
     }
     const auth = req.headers.get("authorization") ?? "";
-    const raw = req.headers.get("x-telegram-init-data") ?? (auth.toLowerCase().startsWith("tma ") ? auth.slice(4) : "");
-    const initUser = await verifyInitData(raw);
-    const user = await ensureUser(initUser);
-    await enforceApiRateLimits(user, req.method, path);
     const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
+    // Linking requires proof of BOTH identities in the same request:
+    // a verified Telegram initData session and a confirmed Supabase Auth session.
+    if (req.method === "POST" && path === "/auth/link") {
+      const rawTelegram = req.headers.get("x-telegram-init-data") ?? "";
+      const initUser = await verifyInitData(rawTelegram);
+      const authUser = await verifyConfirmedAuthUser(auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : "");
+      const telegramProfile = await ensureUser(initUser);
+      await enforceApiRateLimits(telegramProfile, req.method, path);
+      const { profile: linked, email } = await linkTelegramProfile(sb, telegramProfile, authUser, (status, message) => { throw new HttpError(status, message); });
+      await audit(telegramProfile.telegram_id ?? null, "browser_account_linked", String(linked.id), { email });
+      return json({ ok: true, profile: linked });
+    }
+    let user: Any;
+    if (auth.toLowerCase().startsWith("bearer ")) {
+      user = await verifyBrowserSession(auth.slice(7).trim());
+    } else {
+      const raw = req.headers.get("x-telegram-init-data") ?? (auth.toLowerCase().startsWith("tma ") ? auth.slice(4) : "");
+      const initUser = await verifyInitData(raw);
+      user = await ensureUser(initUser);
+    }
+    await enforceApiRateLimits(user, req.method, path);
     return json(await route(req.method, path, { user, body, q: url.searchParams }));
   } catch (e) {
     if (e instanceof HttpError) return json({ error: e.message }, e.status, e.retryAfterSeconds ? { "Retry-After": String(e.retryAfterSeconds) } : {});

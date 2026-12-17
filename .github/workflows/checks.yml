@@ -14,6 +14,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check browser auth verification module
+        run: deno check supabase/functions/api/browser-auth.ts
+      - name: Test browser authentication and account linking
+        run: deno test tests/browser-auth.test.ts
       - name: Check JavaScript syntax
         run: node --check js/app.js
       - name: Check utilities module syntax
@@ -22,6 +29,8 @@ jobs:
         run: node --check js/modules/location.js
       - name: Check API client module syntax
         run: node --check js/modules/api-client.js
+      - name: Check browser auth module syntax
+        run: node --check js/modules/auth.js
       - name: Check reviews module syntax
         run: node --check js/modules/reviews.js
       - name: Check booking views module syntax

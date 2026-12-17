@@ -724,3 +724,16 @@ nav button.on{color:#1b281d}
 @media(min-width:601px) and (max-width:760px){
   #nav .nav-item{min-width:92px;padding-inline:12px;font-size:12px}
 }
+
+/* Browser authentication and browser-mode booking controls */
+.auth-page{max-width:520px;margin:clamp(28px,8vh,90px) auto 40px;padding:0 2px}
+.auth-brand{padding:28px 8px 20px}
+.auth-brand h1{font-size:clamp(28px,7vw,38px);line-height:1.12;margin:10px 0}
+.auth-brand p,.auth-note{color:var(--muted);font-size:14px;line-height:1.65}
+.auth-note{padding:0 8px;margin-top:16px}
+.auth-message{padding:13px 15px;margin:10px 0 14px;border:1px solid rgba(190,208,230,.24);border-radius:14px;background:#17263a;color:#e4edf7;font-size:14px;line-height:1.55}
+.auth-link-panel{margin-top:18px}
+.auth-link-panel form{width:100%}
+#browser-action{position:fixed;z-index:9;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom));width:min(calc(100% - 32px),720px);padding:8px 10px;border:1px solid var(--line);border-radius:18px;background:rgba(12,21,34,.94);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 8px 28px #0008}
+#browser-action:empty{display:none}
+#browser-action .btn{margin:0}

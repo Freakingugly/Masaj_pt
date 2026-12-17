@@ -12,6 +12,7 @@ const navigationActionsModule = await readFile(new URL("../js/modules/navigation
 const actionsModule = [actionDispatcherModule,patientActionsModule,specialistActionsModule,adminActionsModule,navigationActionsModule].join("\\n");
 const locationModule = await readFile(new URL("../js/modules/location.js", import.meta.url), "utf8");
 const apiModule = await readFile(new URL("../js/modules/api-client.js", import.meta.url), "utf8");
+const authModule = await readFile(new URL("../js/modules/auth.js", import.meta.url), "utf8");
 const reviewsModule = await readFile(new URL("../js/modules/reviews.js", import.meta.url), "utf8");
 const utilsModule = await readFile(new URL("../js/modules/utils.js", import.meta.url), "utf8");
 const bookingViewsModule = await readFile(new URL("../js/modules/booking-views.js", import.meta.url), "utf8");
@@ -21,6 +22,7 @@ const adminModule = await readFile(new URL("../js/modules/admin-area.js", import
 const informationModule = await readFile(new URL("../js/modules/information-views.js", import.meta.url), "utf8");
 const eventsModule = await readFile(new URL("../js/modules/events.js", import.meta.url), "utf8");
 const apiSource = await readFile(new URL("../supabase/functions/api/index.ts", import.meta.url), "utf8");
+const browserAuthSource = await readFile(new URL("../supabase/functions/api/browser-auth.ts", import.meta.url), "utf8");
 assert.match(apiSource, /async function loadPair\(user: Any, specialistId: unknown, serviceId: unknown\)/, "loadPair receives the authenticated user for patient-specific equipment fees");
 assert.equal((apiSource.match(/await loadPair\(user,/g) || []).length, 3, "all availability and booking routes pass the authenticated user to loadPair");
 const apiShared = await readFile(new URL("../supabase/functions/api/shared.ts", import.meta.url), "utf8");
@@ -32,6 +34,8 @@ assert.match(html, /\.\/css\/styles\.css/);
 assert.match(html, /\.\/js\/modules\/utils\.js/);
 assert.match(html, /\.\/js\/modules\/location\.js/);
 assert.match(html, /\.\/js\/modules\/api-client\.js/);
+assert.match(html, /\.\/js\/modules\/auth\.js/);
+assert.ok(html.indexOf("./js/modules/auth.js") < html.indexOf("./js/app.js"), "Browser auth module loads before main app");
 assert.match(html, /\.\/js\/modules\/reviews\.js/);
 assert.match(html, /\.\/js\/modules\/booking-views\.js/);
 assert.match(html, /\.\/js\/modules\/patient-area\.js/);
@@ -61,6 +65,8 @@ assert.ok(html.indexOf("./js/modules/actions.js") < html.indexOf("./js/modules/e
 assert.ok(actionDispatcherModule.includes("MasajPatientActions") && actionDispatcherModule.includes("MasajSpecialistActions") && actionDispatcherModule.includes("MasajAdminActions") && actionDispatcherModule.includes("MasajNavigationActions"), "Dispatcher composes all four domain action modules");
 assert.ok(patientActionsModule.includes("reschedule-respond") && specialistActionsModule.includes("reschedule-propose"), "Rescheduling actions are separated by patient and specialist roles");
 assert.ok(adminActionsModule.includes("admin-service-delete") && navigationActionsModule.includes("legal-open"), "Admin and navigation actions are isolated");
+assert.ok(patientActionsModule.includes('root.confirm') && patientActionsModule.includes('tg["showConfirm"]'), "Patient confirmations work in Telegram and browser mode");
+assert.ok(specialistActionsModule.includes('root.confirm') && specialistActionsModule.includes('tg["showConfirm"]'), "Specialist confirmations work in Telegram and browser mode");
 assert.ok(html.indexOf("./js/modules/events.js") < html.indexOf("./js/app.js"), "Events module loads before main app");
 const utilsSandbox={window:{}};
 vm.runInNewContext(utilsModule,utilsSandbox);
@@ -124,6 +130,56 @@ assert.equal(apiCalls[0].url,"https://example.test/api/appointments");
 assert.equal(apiCalls[0].options.method,"POST");
 assert.equal(apiCalls[0].options.headers["X-Telegram-Init-Data"],"telegram-init");
 assert.equal(JSON.parse(apiCalls[0].options.body).specialist_id,"spec-1");
+const authSandbox={
+  location:{origin:"https://masaj-pt.pages.dev",pathname:"/"},
+  supabase:{
+    createClient(){
+      return {auth:{
+        getSession:async()=>({data:{session:{access_token:"session-token"}},error:null}),
+        signInWithPassword:async credentials=>({data:{user:{email:credentials.email}},error:null}),
+        signUp:async credentials=>({data:{user:{email:credentials.email}},error:null}),
+        resetPasswordForEmail:async()=>({error:null}),
+        updateUser:async()=>({data:{user:{id:"user-1"}},error:null}),
+        signOut:async()=>({error:null}),
+        onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})
+      }};
+    }
+  }
+};
+vm.runInNewContext(authModule,{window:authSandbox,URLSearchParams});
+const auth=authSandbox.MasajAuth;
+assert.equal(await auth.getAccessToken(),"session-token","Browser auth exposes the Supabase access token for API requests");
+assert.equal((await auth.signIn("USER@example.com","password")).user.email,"user@example.com","Browser sign-in normalizes email");
+assert.equal((await auth.signUp("USER@example.com","password")).user.email,"user@example.com","Browser sign-up normalizes email");
+await auth.resetPassword("USER@example.com");
+await auth.updatePassword("new-password");
+await auth.signOut();
+assert.ok(authModule.includes("updateUser({password})"),"Browser auth supports setting a new password from recovery link");
+assert.ok(js.includes("browser-password-recovery") && js.includes("type=recovery"),"Browser UI handles password recovery links");
+assert.ok(js.includes("browser-auth-form") && js.includes("telegram-auth-form") && js.includes("auth/link"),"Browser sign-in and Telegram account linking UI are present");
+assert.ok(js.includes("renderBrowserAction") && html.includes('id="browser-action"'),"Browser mode has an action control for the multi-step booking flow");
+assert.ok(js.includes('data-auth-action="logout"'),"Browser mode exposes a sign-out action");
+const dualAuthCalls=[];
+const dualAuthSandbox={window:{fetch:async(url,options)=>{dualAuthCalls.push({url,options});return {ok:true,json:async()=>({ok:true})};}}};
+vm.runInNewContext(apiModule,dualAuthSandbox);
+const dualAuthApi=dualAuthSandbox.window.MasajApi.createClient({
+  baseUrl:"https://example.test/api",
+  getInitData:()=>"verified-telegram-init-data",
+  getAccessToken:async()=>"supabase-access-token"
+});
+await dualAuthApi("/auth/link",{});
+assert.equal(dualAuthCalls[0].options.headers["X-Telegram-Init-Data"],"verified-telegram-init-data","Account linking sends verified Telegram initData");
+assert.equal(dualAuthCalls[0].options.headers.Authorization,"Bearer supabase-access-token","Account linking sends the Supabase bearer session");
+const telegramOnlyCalls=[];
+const telegramOnlySandbox={window:{fetch:async(url,options)=>{telegramOnlyCalls.push({url,options});return {ok:true,json:async()=>({ok:true})};}}};
+vm.runInNewContext(apiModule,telegramOnlySandbox);
+const telegramOnlyApi=telegramOnlySandbox.window.MasajApi.createClient({
+  baseUrl:"https://example.test/api",
+  getInitData:()=>"telegram-init-data",
+  getAccessToken:async()=>"another-browser-session"
+});
+await telegramOnlyApi("/me");
+assert.equal(telegramOnlyCalls[0].options.headers.Authorization,undefined,"Normal Telegram requests never inherit a different browser session");
 const failingApi = {window:{fetch:async()=>({ok:false,status:403,json:async()=>({error:"Forbidden"})})}};
 vm.runInNewContext(apiModule,failingApi);
 const failingRequest=failingApi.window.MasajApi.createClient({baseUrl:"https://example.test/api"});
@@ -383,6 +439,12 @@ const rateLimitMigration = await readFile(new URL("../supabase/migrations/202612
 assert.ok(rateLimitMigration.includes("public.api_rate_limits") && rateLimitMigration.toLowerCase().includes("enable row level security"), "Rate-limit storage is protected by RLS");
 assert.ok(rateLimitMigration.includes("SECURITY INVOKER") && rateLimitMigration.includes("GRANT EXECUTE ON FUNCTION public.consume_api_rate_limit") && rateLimitMigration.includes("TO service_role"), "Rate-limit RPC runs with caller privileges and is restricted to service role");
 assert.ok(apiSource.includes("consume_api_rate_limit") && apiSource.includes("enforceApiRateLimits") && apiSource.includes('"Retry-After"'), "API enforces database-backed rate limits and returns Retry-After");
+assert.ok(apiSource.includes("verifyBrowserSessionWithClient") && apiSource.includes("verifyConfirmedAuthUserWithClient"), "API delegates browser identity verification to the isolated auth module");
+assert.ok(browserAuthSource.includes('eq("auth_user_id", authUser.id)') && browserAuthSource.includes("email_confirmed_at"), "Browser identity requires a confirmed email and an existing linked profile");
+assert.ok(apiSource.includes('path === "/auth/link"') && apiSource.includes("verifyInitData(rawTelegram)") && apiSource.includes("verifyConfirmedAuthUser"), "Account linking requires both a verified Telegram session and confirmed email session");
+assert.ok(browserAuthSource.includes("alreadyLinked.id !== telegramProfile.id") && apiSource.includes('browser_account_linked'), "Account linking rejects identity conflicts in the auth helper and records an audit event");
+assert.ok(authModule.includes("SUPABASE_PUBLISHABLE_KEY") && authModule.includes("signInWithPassword") && authModule.includes("signUp") && authModule.includes("resetPasswordForEmail"), "Browser auth client provides email sign-in, sign-up, and password reset");
+assert.ok(js.includes("getAccessToken:()=>window.MasajAuth.getAccessToken()"), "Main API client can attach the browser session");
 for (const limit of ['"/appointments": { bucket: "appointments", limit: 5, seconds: 600 }','"/chat/send": { bucket: "chat-send", limit: 20, seconds: 60 }','"/support/tickets": { bucket: "support-create", limit: 3, seconds: 3600 }']) {
   assert.ok(apiSource.includes(limit), `API has a dedicated anti-spam rule: ${limit}`);
 }

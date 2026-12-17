@@ -1,6 +1,7 @@
 (function(root){
   function createSpecialistActions(deps){
     const {S,tg,$,run,say,render,discoverNearbySettlements,stopChatPolling,loadMine,loadCab,loadAdmin,isAdmin,rejectModal,loadPublicReviews,openRescheduleRequestModal,openChat,fetchStaffAppointments,spId,api,loadDays}=deps;
+    const confirmAction=(message,callback)=>{if(tg&&typeof tg.showConfirm==="function"){tg["showConfirm"](message,callback);return;}callback(typeof root.confirm==="function"?root.confirm(message):false);};
     const handled=new Set(["geo-discover","staff-more","staff-filter","appointment-complete","appointment-no-show","share-earnings","profile-save","profile-media-delete","staff-cal-month","staff-cal-date","service-form-open","service-form-close","service-create","service-edit","service-edit-close","service-edit-save","service-toggle","service-remove","sched-add","sched-del","reschedule-propose","ok","no","save","off","off-hours","deloff"]);
     function handle(a,d,el){
       if(!handled.has(a))return false;
@@ -17,7 +18,7 @@
         return true;
       }
       if (a==='appointment-complete'||a==='appointment-no-show') {
-        tg.showConfirm(a==='appointment-complete'?'Позначити процедуру як завершену?':'Позначити, що пацієнт не з’явився?',ok=>ok&&run(async()=>{await api('/staff/appointment-status',{id:d.id,status:a==='appointment-complete'?'completed':'no_show'});S.reqs=await fetchStaffAppointments();if(S.ct==='cal')S.staffCalendar=(await api('/staff/appointments')).appointments;if(S.ct==='stats')S.staffStats=await api('/staff/stats')}))
+        confirmAction(a==='appointment-complete'?'Позначити процедуру як завершену?':'Позначити, що пацієнт не з’явився?',ok=>ok&&run(async()=>{await api('/staff/appointment-status',{id:d.id,status:a==='appointment-complete'?'completed':'no_show'});S.reqs=await fetchStaffAppointments();if(S.ct==='cal')S.staffCalendar=(await api('/staff/appointments')).appointments;if(S.ct==='stats')S.staffStats=await api('/staff/stats')}))
         return true;
       }
       if (a==='share-earnings') {
@@ -29,7 +30,7 @@
         return true;
       }
       if (a==='profile-media-delete') {
-        tg.showConfirm('Видалити цей документ із публічного профілю?',ok=>ok&&run(async()=>{await api('/staff/profile/media-delete',{path:d.path});S.profile=(await api('/staff/profile')).profile;S.cat=await api('/catalog')}))
+        confirmAction('Видалити цей документ із публічного профілю?',ok=>ok&&run(async()=>{await api('/staff/profile/media-delete',{path:d.path});S.profile=(await api('/staff/profile')).profile;S.cat=await api('/catalog')}))
         return true;
       }
       if (a=='staff-cal-month') {
@@ -69,7 +70,7 @@
         return true;
       }
       if (a=='service-remove') {
-        tg.showConfirm('Прибрати цю послугу зі свого переліку? Якщо її не використовує інший спеціаліст, вона зникне з каталогу. Історія записів, якщо вона є, збережеться.',ok=>ok&&run(async()=>{const result=await api('/staff/service/delete',{service_id:d.id,specialist_id:spId()||undefined});S.staffServices=(await api('/staff/services'+(spId()?'?specialist_id='+spId():''))).services;S.cat=await api('/catalog');if(result.service_deleted)say('Послугу видалено з каталогу');else if(result.service_archived)say('Послугу приховано, історію записів збережено')}))
+        confirmAction('Прибрати цю послугу зі свого переліку? Якщо її не використовує інший спеціаліст, вона зникне з каталогу. Історія записів, якщо вона є, збережеться.',ok=>ok&&run(async()=>{const result=await api('/staff/service/delete',{service_id:d.id,specialist_id:spId()||undefined});S.staffServices=(await api('/staff/services'+(spId()?'?specialist_id='+spId():''))).services;S.cat=await api('/catalog');if(result.service_deleted)say('Послугу видалено з каталогу');else if(result.service_archived)say('Послугу приховано, історію записів збережено')}))
         return true;
       }
       if (a=='sched-add') {
