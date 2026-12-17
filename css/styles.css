@@ -766,3 +766,19 @@ nav button.on{color:#1b281d}
 @media(max-width:560px){.patient-profile-stats{grid-template-columns:1fr}.patient-own-profile{padding:16px}.patient-profile-dialog{padding:22px 16px}}
 
 .partner-page{max-width:760px;margin:0 auto;display:grid;gap:16px}.partner-page>header{padding:12px 4px}.partner-page>header small{letter-spacing:.12em;color:var(--muted,#788)}.partner-page>header h2{margin:8px 0}.partner-page>header p,.partner-page .muted{color:var(--muted,#788);line-height:1.5}.partner-page form label{font-size:13px;font-weight:600;margin-top:5px}.partner-page form input,.partner-page form select,.partner-page form textarea{width:100%;box-sizing:border-box}.partner-application-row,.partner-profile-row{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid var(--line,#ddd)}.partner-application-row small{display:block;color:var(--muted,#788);margin-top:4px}.partner-application-row p{flex-basis:100%;margin:0;color:var(--muted,#788)}
+
+/* Partner team and invitation management */
+.partner-team-block{display:grid;gap:12px;margin:10px 0 16px}
+.partner-team-list{display:grid;gap:10px;padding:14px;border:1px solid var(--line,#dfe4ea);border-radius:14px;background:var(--card,#fff)}
+.partner-team-list h4{margin:8px 0 2px}
+.partner-member-row,.partner-invite-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line,#e7ebef)}
+.partner-member-row:last-child,.partner-invite-row:last-child{border-bottom:0}
+.partner-member-row small,.partner-invite-row small{display:block;margin-top:4px;color:var(--muted,#6b7280);font-size:.85em}
+.partner-member-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+.partner-invite-form{display:grid;gap:9px;padding:12px;border:1px solid var(--line,#e7ebef);border-radius:12px}
+.partner-invite-form input,.partner-invite-form select{width:100%;min-width:0}
+.partner-profile-row{display:flex;justify-content:space-between;gap:12px;padding:8px 0}
+.partner-profile-row small{display:block;color:var(--muted,#6b7280);margin-top:3px}
+.partner-incoming-invite{border:1px solid var(--accent,#8aa6c9)}
+.partner-team-list .chip.danger,.partner-team-list .chip{white-space:nowrap}
+@media(max-width:480px){.partner-member-row,.partner-invite-row{align-items:flex-start;flex-direction:column}.partner-member-actions{justify-content:flex-start}.partner-team-list{padding:10px}}
