@@ -1724,6 +1724,7 @@ Deno.serve(async (req) => {
       const initUser = await verifyInitData(rawTelegram);
       const authUser = await verifyConfirmedAuthUser(auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : "");
       const telegramProfile = await ensureUser(initUser);
+      await enforceApiRateLimits(telegramProfile, req.method, path);
       const { data: currentLink, error: lookupError } = await sb.from("users")
         .select("id,auth_user_id,email").eq("id", telegramProfile.id).single();
       if (lookupError || !currentLink) throw new HttpError(503, "Не вдалося перевірити профіль Telegram");
