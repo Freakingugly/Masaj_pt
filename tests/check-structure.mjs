@@ -65,6 +65,8 @@ assert.ok(html.indexOf("./js/modules/actions.js") < html.indexOf("./js/modules/e
 assert.ok(actionDispatcherModule.includes("MasajPatientActions") && actionDispatcherModule.includes("MasajSpecialistActions") && actionDispatcherModule.includes("MasajAdminActions") && actionDispatcherModule.includes("MasajNavigationActions"), "Dispatcher composes all four domain action modules");
 assert.ok(patientActionsModule.includes("reschedule-respond") && specialistActionsModule.includes("reschedule-propose"), "Rescheduling actions are separated by patient and specialist roles");
 assert.ok(adminActionsModule.includes("admin-service-delete") && navigationActionsModule.includes("legal-open"), "Admin and navigation actions are isolated");
+assert.ok(patientActionsModule.includes('root.confirm') && patientActionsModule.includes('tg["showConfirm"]'), "Patient confirmations work in Telegram and browser mode");
+assert.ok(specialistActionsModule.includes('root.confirm') && specialistActionsModule.includes('tg["showConfirm"]'), "Specialist confirmations work in Telegram and browser mode");
 assert.ok(html.indexOf("./js/modules/events.js") < html.indexOf("./js/app.js"), "Events module loads before main app");
 const utilsSandbox={window:{}};
 vm.runInNewContext(utilsModule,utilsSandbox);
