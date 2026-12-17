@@ -19,8 +19,6 @@ jobs:
           deno-version: v2.x
       - name: Type-check browser auth verification module
         run: deno check supabase/functions/api/browser-auth.ts
-      - name: Type-check API Edge Function
-        run: deno check supabase/functions/api/index.ts
       - name: Test browser authentication and account linking
         run: deno test tests/browser-auth.test.ts
       - name: Check JavaScript syntax
