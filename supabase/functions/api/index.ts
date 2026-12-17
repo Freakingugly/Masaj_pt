@@ -283,6 +283,48 @@ async function targetSpecialistId(user: Any, requested: unknown): Promise<string
 async function route(method: string, path: string, c: { user: Any; body: Any; q: URLSearchParams }): Promise<Any> {
   const { user, body, q } = c;
   switch (`${method} ${path}`) {
+    case "GET /patient/profile": {
+      need(user, ["patient"]);
+      const [account, appointmentsResult, reviewsResult] = await Promise.all([
+        sb.from("users").select("full_name,email,phone,created_at").eq("id", user.id).maybeSingle(),
+        sb.from("appointments").select("id,status").eq("patient_user_id", user.id),
+        sb.from("patient_reviews").select("rating").eq("patient_user_id", user.id),
+      ]);
+      if (account.error) throw dbError(account.error);
+      if (appointmentsResult.error) throw dbError(appointmentsResult.error);
+      if (reviewsResult.error) throw dbError(reviewsResult.error);
+      const reviews = reviewsResult.data ?? [];
+      const completed = (appointmentsResult.data ?? []).filter((a: Any) => a.status === "completed").length;
+      const average = reviews.length ? Math.round(reviews.reduce((sum: number, r: Any) => sum + Number(r.rating), 0) / reviews.length * 10) / 10 : null;
+      return { profile: { full_name: account.data?.full_name ?? user.full_name, email: account.data?.email ?? null, phone: account.data?.phone ?? null, registered_at: account.data?.created_at ?? null, completed_services: completed, rating_average: average, rating_count: reviews.length } };
+    }
+
+    case "GET /staff/patient-profile": {
+      need(user, STAFF);
+      const appointmentId = uuid(q.get("appointment_id"));
+      const { data: appointment, error: appointmentError } = await sb.from("appointments")
+        .select("id,patient_user_id,patient_full_name,specialist_id").eq("id", appointmentId).maybeSingle();
+      if (appointmentError) throw dbError(appointmentError);
+      if (!appointment) throw new HttpError(404, "Запис не знайдено");
+      if (user.role === "specialist") {
+        const specialist = await mySpecialist(user);
+        if (!specialist || specialist.id !== appointment.specialist_id) throw new HttpError(403, "Немає доступу до профілю цього пацієнта");
+      }
+      if (!appointment.patient_user_id) throw new HttpError(404, "Для цього запису немає прив’язаного профілю пацієнта");
+      const [account, appointmentsResult, reviewsResult] = await Promise.all([
+        sb.from("users").select("full_name,created_at").eq("id", appointment.patient_user_id).maybeSingle(),
+        sb.from("appointments").select("id,status").eq("patient_user_id", appointment.patient_user_id),
+        sb.from("patient_reviews").select("rating").eq("patient_user_id", appointment.patient_user_id),
+      ]);
+      if (account.error) throw dbError(account.error);
+      if (appointmentsResult.error) throw dbError(appointmentsResult.error);
+      if (reviewsResult.error) throw dbError(reviewsResult.error);
+      const reviews = reviewsResult.data ?? [];
+      const completed = (appointmentsResult.data ?? []).filter((a: Any) => a.status === "completed").length;
+      const average = reviews.length ? Math.round(reviews.reduce((sum: number, r: Any) => sum + Number(r.rating), 0) / reviews.length * 10) / 10 : null;
+      return { profile: { full_name: account.data?.full_name ?? appointment.patient_full_name, registered_at: account.data?.created_at ?? null, completed_services: completed, rating_average: average, rating_count: reviews.length } };
+    }
+
     case "GET /me": {
       const sp = STAFF.includes(user.role) ? await mySpecialist(user) : null;
       return { user: { id: user.id, telegram_id: user.telegram_id, full_name: user.full_name, phone: user.phone, role: user.role, email: user.email ?? null }, specialist_id: sp?.id ?? null };
