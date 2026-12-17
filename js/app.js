@@ -53,7 +53,7 @@ function authScreen(){
   return '<section class="auth-page"><div class="auth-brand"><span class="eyebrow">MASAJ · REESTR</span><h1>Вхід до особистого кабінету</h1><p>Увійдіть за електронною поштою, щоб відкрити свій профіль, записи та налаштування.</p></div>'+sessionMessage+'<form id="browser-auth-form" class="card col"><label for="auth-email">Електронна пошта</label><input id="auth-email" type="email" autocomplete="email" required placeholder="name@example.com"><label for="auth-password">Пароль</label><input id="auth-password" type="password" autocomplete="current-password" minlength="8" required placeholder="Не менше 8 символів"><button class="btn" type="submit">Увійти</button><button class="btn g" type="button" data-auth-action="signup">Створити акаунт</button><button class="btn g" type="button" data-auth-action="reset">Забули пароль?</button></form><p class="auth-note">Новий акаунт потрібно підтвердити через лист на пошті. Щоб зберегти ваш чинний профіль і роль, після підтвердження прив’яжіть його до Telegram-акаунта в застосунку Telegram.</p></section>';
 }
 function authLinkPanel(){
-  if(!hasTelegram)return '';
+  if(!hasTelegram)return '<button class="legal-footer-link" data-auth-action="logout"><span><b>Вийти з акаунта</b><small>Завершити вхід через email на цьому пристрої</small></span><span>→</span></button>';
   if(!S.authPanelOpen)return '<button class="legal-footer-link" data-auth-action="open"><span><b>Вхід через email</b><small>Підключити пошту та пароль до цього профілю</small></span><span>→</span></button>';
   return '<section class="card col auth-link-panel"><div><b>Підключення входу через email</b><small>Створіть акаунт або увійдіть у вже підтверджений акаунт. Потім прив’яжіть його до цього Telegram-профілю.</small></div><form id="telegram-auth-form"><label for="tg-auth-email">Електронна пошта</label><input id="tg-auth-email" type="email" autocomplete="email" required placeholder="name@example.com"><label for="tg-auth-password">Пароль</label><input id="tg-auth-password" type="password" minlength="8" required placeholder="Не менше 8 символів"><div class="row"><button class="btn g" type="button" data-auth-action="signup">Створити акаунт</button><button class="btn" type="submit">Увійти</button></div><button class="btn g" type="button" data-auth-action="link">Прив’язати до Telegram</button><button class="btn g" type="button" data-auth-action="reset">Відновити пароль</button></form>'+(S.authMessage?'<p class="auth-message">'+esc(S.authMessage)+'</p>':'')+'<button class="chip" type="button" data-auth-action="close">Закрити</button></section>';
 }
@@ -68,6 +68,10 @@ async function handleAuthAction(action,form){
       if(!email||password.length<8)throw new Error('Вкажіть пошту та пароль не коротше 8 символів.');
       const result=await window.MasajAuth.signUp(email,password);
       S.authMessage=result.session?'Акаунт створено. Тепер натисніть «Прив’язати до Telegram».':'Ми надіслали лист для підтвердження пошти. Після підтвердження поверніться сюди, увійдіть і натисніть «Прив’язати до Telegram».';
+    }else if(action==='logout'){
+      await window.MasajAuth.signOut();
+      S.me=null;S.cat=null;S.authMessage='Ви вийшли з акаунта.';
+      if(hasTelegram){S.authPanelOpen=false;const [me,cat]=await Promise.all([api('/me'),api('/catalog')]);S.me=me;S.cat=cat;}
     }else if(action==='reset'){
       if(!email)throw new Error('Спочатку вкажіть електронну пошту.');
       await window.MasajAuth.resetPassword(email);
