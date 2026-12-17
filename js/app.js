@@ -1,10 +1,10 @@
-const tg=window.Telegram&&Telegram.WebApp,API="https://fzhhiwyyvvzmakmhumdj.supabase.co/functions/v1/api";
+const tg=window.Telegram&&Telegram.WebApp,hasTelegram=!!(tg&&tg.initData),API="https://fzhhiwyyvvzmakmhumdj.supabase.co/functions/v1/api";
 const {esc,fd,money,ST,mask,phoneOk}=window.MasajUtils;
 const {normPlace,specialistPlaces,placeKey}=window.MasajLocation;
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
-const say=m=>tg&&tg.initData?tg.showAlert(m):alert(m);
+const say=m=>hasTelegram&&tg.showAlert?tg.showAlert(m):alert(m);
 const hap=t=>tg&&tg.HapticFeedback&&tg.HapticFeedback.selectionChanged();
-const S={tab:'book',step:1,mode:'spec',spec:null,svc:null,off:0,days:[],date:null,slots:[],slot:null,f:{name:'',phone:'+380',comment:''},ct:'req',profile:null,publicReviews:[],reviewPage:1,reviewPages:1,reviewTotal:0,supportTickets:[],adminSupport:[],supportFilter:'all',minePage:10,mineFilter:'planned',staffPage:10,staffFilter:'planned',mineHideHistory:false};
+const S={authPanelOpen:false,authMessage:'',tab:'book',step:1,mode:'spec',spec:null,svc:null,off:0,days:[],date:null,slots:[],slot:null,f:{name:'',phone:'+380',comment:''},ct:'req',profile:null,publicReviews:[],reviewPage:1,reviewPages:1,reviewTotal:0,supportTickets:[],adminSupport:[],supportFilter:'all',minePage:10,mineFilter:'planned',staffPage:10,staffFilter:'planned',mineHideHistory:false};
 
 const api=window.MasajApi.createClient({baseUrl:API,getInitData:()=>tg?tg.initData:'',getAccessToken:()=>window.MasajAuth.getAccessToken()});
 const run=f=>f().catch(e=>say(e.message)).finally(render);
@@ -20,16 +20,16 @@ async function loadDays(){
   S.days=(await api(`/days?specialist_id=${S.spec.id}&service_id=${S.svc.id}&month=${k}`)).available;
 }
 async function submit(){
-  tg.MainButton.showProgress();
+  if(hasTelegram)tg.MainButton.showProgress();
   try{
-    await Promise.race([new Promise(r=>tg.requestWriteAccess?tg.requestWriteAccess(()=>r()):r()),new Promise(r=>setTimeout(r,4000))]);
+    if(hasTelegram)await Promise.race([new Promise(r=>tg.requestWriteAccess?tg.requestWriteAccess(()=>r()):r()),new Promise(r=>setTimeout(r,4000))]);
     await api('/appointments',{specialist_id:S.spec.id,service_id:S.svc.id,date:S.date,start_time:S.slot,full_name:S.f.name,phone:S.f.phone,comment:S.f.comment});
-    tg.HapticFeedback.notificationOccurred('success');
+    if(hasTelegram&&tg.HapticFeedback)tg.HapticFeedback.notificationOccurred('success');
     Object.assign(S,{step:1,spec:null,svc:null,date:null,slot:null,days:[],slots:[],tab:'mine',mine:null});
     say('Заявку надіслано майстру. Ми повідомимо, щойно її підтвердять.');
     loadMine();
-  }catch(e){tg.HapticFeedback.notificationOccurred('error');say(e.message)}
-  finally{tg.MainButton.hideProgress();render()}
+  }catch(e){if(hasTelegram&&tg.HapticFeedback)tg.HapticFeedback.notificationOccurred('error');say(e.message)}
+  finally{if(hasTelegram)tg.MainButton.hideProgress();render()}
 }
 function main(){
   if(S.step===1)return;
@@ -48,18 +48,59 @@ const {isAdmin,loadAdmin,adminTabs,specialistForm,serviceForm,viewAdminAppointme
 const {viewSupport,legalFooter,viewLegal}=window.MasajInformationViews.createInformationViews({state:S,escapeHtml:esc,viewAdminSupport});
 
 // ---------- shell ----------
+function authScreen(){
+  const sessionMessage=S.authMessage?'<div class="auth-message">'+esc(S.authMessage)+'</div>':'';
+  return '<section class="auth-page"><div class="auth-brand"><span class="eyebrow">MASAJ · REESTR</span><h1>Вхід до особистого кабінету</h1><p>Увійдіть за електронною поштою, щоб відкрити свій профіль, записи та налаштування.</p></div>'+sessionMessage+'<form id="browser-auth-form" class="card col"><label for="auth-email">Електронна пошта</label><input id="auth-email" type="email" autocomplete="email" required placeholder="name@example.com"><label for="auth-password">Пароль</label><input id="auth-password" type="password" autocomplete="current-password" minlength="8" required placeholder="Не менше 8 символів"><button class="btn" type="submit">Увійти</button><button class="btn g" type="button" data-auth-action="signup">Створити акаунт</button><button class="btn g" type="button" data-auth-action="reset">Забули пароль?</button></form><p class="auth-note">Новий акаунт потрібно підтвердити через лист на пошті. Щоб зберегти ваш чинний профіль і роль, після підтвердження прив’яжіть його до Telegram-акаунта в застосунку Telegram.</p></section>';
+}
+function authLinkPanel(){
+  if(!hasTelegram)return '';
+  if(!S.authPanelOpen)return '<button class="legal-footer-link" data-auth-action="open"><span><b>Вхід через email</b><small>Підключити пошту та пароль до цього профілю</small></span><span>→</span></button>';
+  return '<section class="card col auth-link-panel"><div><b>Підключення входу через email</b><small>Створіть акаунт або увійдіть у вже підтверджений акаунт. Потім прив’яжіть його до цього Telegram-профілю.</small></div><form id="telegram-auth-form"><label for="tg-auth-email">Електронна пошта</label><input id="tg-auth-email" type="email" autocomplete="email" required placeholder="name@example.com"><label for="tg-auth-password">Пароль</label><input id="tg-auth-password" type="password" minlength="8" required placeholder="Не менше 8 символів"><div class="row"><button class="btn g" type="button" data-auth-action="signup">Створити акаунт</button><button class="btn" type="submit">Увійти</button></div><button class="btn g" type="button" data-auth-action="link">Прив’язати до Telegram</button><button class="btn g" type="button" data-auth-action="reset">Відновити пароль</button></form>'+(S.authMessage?'<p class="auth-message">'+esc(S.authMessage)+'</p>':'')+'<button class="chip" type="button" data-auth-action="close">Закрити</button></section>';
+}
+async function handleAuthAction(action,form){
+  const email=(form?.querySelector('input[type=email]')?.value||'').trim().toLowerCase();
+  const password=form?.querySelector('input[type=password]')?.value||'';
+  try{
+    S.authMessage='';
+    if(action==='open'){S.authPanelOpen=true;render();return}
+    if(action==='close'){S.authPanelOpen=false;render();return}
+    if(action==='signup'){
+      if(!email||password.length<8)throw new Error('Вкажіть пошту та пароль не коротше 8 символів.');
+      const result=await window.MasajAuth.signUp(email,password);
+      S.authMessage=result.session?'Акаунт створено. Тепер натисніть «Прив’язати до Telegram».':'Ми надіслали лист для підтвердження пошти. Після підтвердження поверніться сюди, увійдіть і натисніть «Прив’язати до Telegram».';
+    }else if(action==='reset'){
+      if(!email)throw new Error('Спочатку вкажіть електронну пошту.');
+      await window.MasajAuth.resetPassword(email);
+      S.authMessage='Якщо акаунт із такою поштою існує, на неї надіслано лист для відновлення пароля.';
+    }else if(action==='link'){
+      if(!hasTelegram)throw new Error('Прив’язку потрібно виконати всередині Telegram.');
+      const session=await window.MasajAuth.getSession();
+      if(!session)throw new Error('Спочатку увійдіть у підтверджений email-акаунт.');
+      await api('/auth/link',{});
+      const [me,cat]=await Promise.all([api('/me'),api('/catalog')]);
+      S.me=me;S.cat=cat;S.authMessage='Email успішно прив’язано до вашого профілю.';
+    }else throw new Error('Невідома дія.');
+  }catch(e){S.authMessage=e.message||'Не вдалося виконати дію.'}
+  render();
+}
 function render(){
-  if(!tg||!tg.initData){$('#app').innerHTML='<div class="empty">Відкрийте застосунок через Telegram-бота.</div>';$('#nav').innerHTML='';return}
-  if(!S.cat||!S.me){$('#app').innerHTML='<div class="empty">Завантаження…</div>';return}
+  if(!S.me||!S.cat){
+    $('#app').innerHTML=hasTelegram?'<div class="empty">Завантаження…</div>':authScreen();
+    $('#nav').innerHTML='';
+    if(!hasTelegram)bindAuthUi();
+    return;
+  }
   const keep=document.activeElement&&document.activeElement.id;
   const hero='';
   const prog=S.tab=='book'?`<div class="prog">${[1,2,3,4].map(i=>`<i class="${i<=S.step?'on':''}"></i>`).join('')}</div>`:'';
   const pageContent=S.tab==='legal'?viewLegal():hero+prog+(S.tab=='book'?[viewStep1,viewStep2,viewStep3,viewStep4][S.step-1]():S.tab=='mine'?viewMine():S.tab=='admin'?viewAdmin():S.tab=='support'?viewSupport():viewCab());
-  $('#app').innerHTML=S.chatId?viewChat():pageContent+(S.tab==='legal'?'':legalFooter());
+  $('#app').innerHTML=S.chatId?viewChat():pageContent+(S.tab==='legal'?'':legalFooter()+authLinkPanel());
+  bindAuthUi();
   if(S.tab!='book')$('#app').style.paddingTop='16px';else $('#app').style.paddingTop='';
   const navItems=[['book','Запис','Запис'],['mine','Мої записи','Записи'],...(isStaff()?[['cab','Кабінет','Кабінет']]:[]),['support','Тех.підтримка','Допомога'],...(isAdmin()?[['admin','Адмін','Адмін']]:[])];
   $('#nav').innerHTML=navItems.map(([k,label,compact])=>`<button type="button" class="nav-item ${S.tab==k?'on':''}" data-a="tab" data-v="${k}" aria-current="${S.tab==k?'page':'false'}"><span class="nav-label-full">${label}</span><span class="nav-label-compact">${compact}</span></button>`).join('');
   if(keep){const e=document.getElementById(keep);e&&e.focus()}
+  if(!hasTelegram){renderBrowserAction();return}
   const mb=tg.MainButton,bk=tg.BackButton;
   if(S.tab=='book'){
     const ready=S.step===1?false:S.step===2?!!S.svc:S.step===3?!!(S.date&&S.slot):true;
@@ -68,6 +109,27 @@ function render(){
     mb.color=ready?'#cbd5e1':'#65748a';mb.setParams({color:ready?'#cbd5e1':'#65748a',text_color:'#142033'});
     S.step>1?bk.show():bk.hide();
   }else{mb.hide();bk.hide()}
+}
+function bindAuthUi(){
+  const authForm=$('#browser-auth-form'),telegramForm=$('#telegram-auth-form');
+  if(authForm&&!authForm.dataset.bound){authForm.dataset.bound='1';authForm.addEventListener('submit',async e=>{e.preventDefault();try{await window.MasajAuth.signIn($('#auth-email').value,$('#auth-password').value);S.authMessage='';await startAuthenticatedApp()}catch(err){S.authMessage=err.message;render()}})}
+  if(telegramForm&&!telegramForm.dataset.bound){telegramForm.dataset.bound='1';telegramForm.addEventListener('submit',async e=>{e.preventDefault();try{await window.MasajAuth.signIn($('#tg-auth-email').value,$('#tg-auth-password').value);S.authMessage='Вхід виконано. Тепер натисніть «Прив’язати до Telegram».';render()}catch(err){S.authMessage=err.message;render()}})}
+  document.querySelectorAll('[data-auth-action]').forEach(button=>{if(button.dataset.bound)return;button.dataset.bound='1';button.addEventListener('click',()=>handleAuthAction(button.dataset.authAction,button.closest('section')||button.closest('form')));});
+}
+function renderBrowserAction(){
+  let host=$('#browser-action');
+  if(!host)return;
+  if(S.tab!=='book'||S.step===1){host.innerHTML='';return}
+  const label=S.step===2?'До календаря':S.step===3?'До контактів':'Підтвердити запис';
+  host.innerHTML='<button class="btn" id="browser-main-action">'+label+'</button>';
+  $('#browser-main-action').onclick=main;
+}
+async function startAuthenticatedApp(){
+  try{
+    const [me,cat]=await Promise.all([api('/me'),api('/catalog'),loadPublicReviews(1)]);
+    S.me=me;S.cat=cat;S.f.name=me.user.full_name||'';if(me.user.phone)S.f.phone=mask(me.user.phone);
+    S.authMessage='';render();
+  }catch(e){S.me=null;S.cat=null;S.authMessage=e.message;render()}
 }
 const act=window.MasajActions.createActionDispatcher({S,tg,hap,$,run,say,render,discoverNearbySettlements,stopChatPolling,loadMine,loadCab,loadAdmin,isAdmin,rejectModal,loadPublicReviews,openRescheduleRequestModal,openChat,fetchStaffAppointments,spId,api,loadDays});
 window.MasajEvents.bindEvents({state:S,api,run,render,act,loadCab,loadAdmin,mask,$,say,documentRef:document});
@@ -98,13 +160,16 @@ const appointmentPollTimer=setInterval(refreshVisibleAppointments,8000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshVisibleAppointments()});
 
 (async function init(){
-  if(!tg||!tg.initData)return render();
-  tg.ready();tg.expand();
-  tg.MainButton.onClick(main);
-  tg.BackButton.onClick(()=>{if(S.step>1){S.step--;render()}});
+  if(hasTelegram){
+    tg.ready();tg.expand();
+    tg.MainButton.onClick(main);
+    tg.BackButton.onClick(()=>{if(S.step>1){S.step--;render()}});
+    await startAuthenticatedApp();
+    return;
+  }
   try{
-    const [me,cat]=await Promise.all([api('/me'),api('/catalog'),loadPublicReviews(1)]);
-    S.me=me;S.cat=cat;S.f.name=me.user.full_name||'';if(me.user.phone)S.f.phone=mask(me.user.phone);
-  }catch(e){$('#app').innerHTML=`<div class="empty">${esc(e.message)}</div>`;return}
-  render();
+    const session=await window.MasajAuth.getSession();
+    if(!session){render();return}
+    await startAuthenticatedApp();
+  }catch(e){S.authMessage=e.message;render()}
 })();
