@@ -13,7 +13,8 @@
         return true;
       }
       if (a=='tab') {
-        {if(S.chatId){S.chatId=null;S.chatData=null;stopChatPolling()}S.tab=d.v;if(S.tab=='mine')loadMine();else if(S.tab==='profile')run(async()=>{S.patientProfile=null;await loadPatientProfile()});else if(S.tab=='cab')loadCab();else if(S.tab=='support'){if(S.me.user.role==='moderator'){run(async()=>{S.adminSupport=(await api('/admin/support'+(S.supportFilter!=='all'?'?status='+S.supportFilter:''))).tickets;render()})}else{S.supportTickets=null;run(async()=>{S.supportTickets=(await api('/support/tickets')).tickets})}}else if(S.tab=='admin'){S.at='overview';S.editSpec=undefined;S.editSvc=undefined;loadAdmin()}else render()}
+        const allowed={book:['patient','specialist','admin'],mine:['patient','specialist','admin'],profile:['patient'],partners:['patient','specialist'],cab:['specialist','admin'],support:['patient','specialist','admin','moderator'],admin:['admin','moderator']};if(!allowed[d.v]||!allowed[d.v].includes(S.me?.user?.role)){say('Ця вкладка недоступна для вашої ролі.');return true;}
+        {if(S.chatId){S.chatId=null;S.chatData=null;stopChatPolling()}S.tab=d.v;if(S.tab=='mine')loadMine();else if(S.tab==='profile')run(async()=>{S.patientProfile=null;await loadPatientProfile()});else if(S.tab==='partners')run(async()=>{await root.MasajPartnerAreaInstance.load();render()});else if(S.tab=='cab')loadCab();else if(S.tab=='support'){if(S.me.user.role==='moderator'){run(async()=>{S.adminSupport=(await api('/admin/support'+(S.supportFilter!=='all'?'?status='+S.supportFilter:''))).tickets;render()})}else{S.supportTickets=null;run(async()=>{S.supportTickets=(await api('/support/tickets')).tickets})}}else if(S.tab=='admin'){S.at='overview';S.editSpec=undefined;S.editSvc=undefined;loadAdmin()}else render()}
         return true;
       }
       if (a==='admin-menu-open') {
