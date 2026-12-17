@@ -57,7 +57,8 @@ function render(){
   const pageContent=S.tab==='legal'?viewLegal():hero+prog+(S.tab=='book'?[viewStep1,viewStep2,viewStep3,viewStep4][S.step-1]():S.tab=='mine'?viewMine():S.tab=='admin'?viewAdmin():S.tab=='support'?viewSupport():viewCab());
   $('#app').innerHTML=S.chatId?viewChat():pageContent+(S.tab==='legal'?'':legalFooter());
   if(S.tab!='book')$('#app').style.paddingTop='16px';else $('#app').style.paddingTop='';
-  $('#nav').innerHTML=[['book','Запис'],['mine','Мої записи'],...(isStaff()?[['cab','Кабінет']]:[]),['support','Тех.підтримка'],...(isAdmin()?[['admin','Адмін']]:[])].map(([k,t])=>`<button class="${S.tab==k?'on':''}" data-a="tab" data-v="${k}">${t}</button>`).join('');
+  const navItems=[['book','Запис','Запис'],['mine','Мої записи','Записи'],...(isStaff()?[['cab','Кабінет','Кабінет']]:[]),['support','Тех.підтримка','Допомога'],...(isAdmin()?[['admin','Адмін','Адмін']]:[])];
+  $('#nav').innerHTML=navItems.map(([k,label,compact])=>`<button type="button" class="nav-item ${S.tab==k?'on':''}" data-a="tab" data-v="${k}" aria-current="${S.tab==k?'page':'false'}"><span class="nav-label-full">${label}</span><span class="nav-label-compact">${compact}</span></button>`).join('');
   if(keep){const e=document.getElementById(keep);e&&e.focus()}
   const mb=tg.MainButton,bk=tg.BackButton;
   if(S.tab=='book'){

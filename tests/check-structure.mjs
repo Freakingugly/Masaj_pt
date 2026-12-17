@@ -472,3 +472,8 @@ assert.ok(locationModule.includes("function discoverNearbySettlements()"), "Spec
 assert.ok(locationModule.includes("nominatim.openstreetmap.org/search") && locationModule.includes("overpass-api.de/api/interpreter"), "Nearby settlement discovery uses OSM geocoding and Overpass");
 assert.ok(specialistModule.includes('data-a="geo-discover"') && specialistModule.includes("geo-discover-status"), "Nearby settlement search has an actionable control and status");
 assert.ok(css.includes("#geo-discover-status"), "Nearby settlement search status is styled");
+
+assert.ok(html.includes('<nav id="nav" aria-label="Навігація"></nav>'), "Primary navigation has an accessible label");
+assert.ok(js.includes("navItems.map") && js.includes("nav-label-full") && js.includes("nav-label-compact") && js.includes('aria-current="\u0024{S.tab==k?\'page\':\'false\'}"'), "Role navigation renders accessible full and compact labels");
+assert.ok(css.includes("#nav .nav-item") && css.includes("@media(max-width:600px)") && css.includes("justify-content:space-between"), "Shared navigation has balanced desktop and compact mobile layouts");
+assert.ok(css.includes("@media(max-width:350px)") && css.includes("safe-area-inset-bottom"), "Navigation supports narrow phones and device safe areas");
