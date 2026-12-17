@@ -1,10 +1,13 @@
 (function attachMasajApi(global){
-  function createClient({baseUrl,getInitData=()=>''}){
+  function createClient({baseUrl,getInitData=()=>'',getAccessToken=()=>null}){
     if(!baseUrl)throw new Error('API base URL is required');
     return async function api(path,body){
+      const headers={'Content-Type':'application/json','X-Telegram-Init-Data':getInitData()||''};
+      const token=await getAccessToken();
+      if(token)headers.Authorization='Bearer '+token;
       const response=await global.fetch(baseUrl+path,{
         method:body?'POST':'GET',
-        headers:{'Content-Type':'application/json','X-Telegram-Init-Data':getInitData()||''},
+        headers,
         body:body?JSON.stringify(body):undefined
       });
       const payload=await response.json().catch(()=>({}));
