@@ -155,6 +155,11 @@ async function enforceApiRateLimits(user: Any, method: string, path: string) {
     "/staff/profile/upload/sign": { bucket: "profile-upload", limit: 10, seconds: 600 },
     "/staff/profile/upload/complete": { bucket: "profile-upload", limit: 10, seconds: 600 },
     "/staff/profile/media-delete": { bucket: "profile-media-delete", limit: 10, seconds: 600 },
+    "/partner/invitations": { bucket: "partner-invites", limit: 10, seconds: 3600 },
+    "/partner/invitations/accept": { bucket: "partner-invite-accept", limit: 20, seconds: 3600 },
+    "/partner/invitations/revoke": { bucket: "partner-invite-revoke", limit: 20, seconds: 3600 },
+    "/partner/team/role": { bucket: "partner-team-role", limit: 20, seconds: 3600 },
+    "/partner/team/remove": { bucket: "partner-team-remove", limit: 20, seconds: 3600 },
   };
   const rule = rules[path];
   if (rule) await enforceRateLimit(user, rule.bucket, rule.limit, rule.seconds);
@@ -423,6 +428,243 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const { data, error } = await sb.from("partner_members").select("partner_profile_id,member_role,status,partner_profiles(id,partner_type,display_name,description,phone,email,website,location,status,is_public,created_at)").eq("user_id", user.id).eq("status", "active");
       if (error) throw dbError(error);
       return { profiles: data ?? [] };
+    }
+
+
+    case "GET /partner/invitations": {
+      const now = new Date().toISOString();
+      const sentResult = await sb.from("partner_invitations")
+        .select("id,partner_profile_id,invited_by_user_id,invite_method,target_telegram_id,target_email_normalized,target_phone_normalized,status,expires_at,created_at,partner_profiles(display_name,partner_type)")
+        .eq("invited_by_user_id", user.id).eq("status", "pending").gt("expires_at", now)
+        .order("created_at", { ascending: false }).limit(100);
+      if (sentResult.error) throw dbError(sentResult.error);
+      const receivedQueries: Any[] = [];
+      if (user.telegram_id) receivedQueries.push(sb.from("partner_invitations")
+        .select("id,partner_profile_id,invited_by_user_id,invite_method,status,expires_at,created_at,partner_profiles(display_name,partner_type)")
+        .eq("invite_method", "telegram").eq("target_telegram_id", String(user.telegram_id)).eq("status", "pending").gt("expires_at", now));
+      const email = String(user.email ?? "").trim().toLowerCase();
+      if (email && user.email_verified_at) receivedQueries.push(sb.from("partner_invitations")
+        .select("id,partner_profile_id,invited_by_user_id,invite_method,status,expires_at,created_at,partner_profiles(display_name,partner_type)")
+        .eq("invite_method", "email").eq("target_email_normalized", email).eq("status", "pending").gt("expires_at", now));
+      const phone = user.phone ? normalizePhone(String(user.phone)) : null;
+      if (phone) receivedQueries.push(sb.from("partner_invitations")
+        .select("id,partner_profile_id,invited_by_user_id,invite_method,status,expires_at,created_at,partner_profiles(display_name,partner_type)")
+        .eq("invite_method", "phone").eq("target_phone_normalized", phone).eq("status", "pending").gt("expires_at", now));
+      const receivedResults = await Promise.all(receivedQueries);
+      for (const result of receivedResults) if (result.error) throw dbError(result.error);
+      const received = receivedResults.flatMap((result: Any) => result.data ?? []);
+      const sentIds = new Set((sentResult.data ?? []).map((x: Any) => x.id));
+      return { sent: sentResult.data ?? [], received: received.filter((x: Any) => !sentIds.has(x.id)) };
+    }
+
+    case "GET /partner/team": {
+      const profileId = uuid(q.get("profile_id"));
+      const { data: access, error: accessError } = await sb.from("partner_members")
+        .select("member_role,status").eq("partner_profile_id", profileId).eq("user_id", user.id).eq("status", "active").maybeSingle();
+      if (accessError) throw dbError(accessError);
+      if (!access) throw new HttpError(403, "Немає доступу до цієї партнерської команди");
+      const { data: members, error: membersError } = await sb.from("partner_members")
+        .select("user_id,member_role,status,accepted_at,created_at,users!partner_members_user_id_fkey(full_name,username)")
+        .eq("partner_profile_id", profileId).eq("status", "active").order("created_at", { ascending: true });
+      if (membersError) throw dbError(membersError);
+      let invitations: Any[] = [];
+      if (["owner", "manager"].includes(access.member_role)) {
+        const result = await sb.from("partner_invitations")
+          .select("id,invite_method,target_telegram_id,target_email_normalized,target_phone_normalized,status,expires_at,created_at")
+          .eq("partner_profile_id", profileId).eq("status", "pending").gt("expires_at", new Date().toISOString())
+          .order("created_at", { ascending: false }).limit(100);
+        if (result.error) throw dbError(result.error);
+        invitations = result.data ?? [];
+      }
+      return { members: members ?? [], invitations, my_role: access.member_role };
+    }
+
+    case "POST /partner/invitations": {
+      const profileId = uuid(body.profile_id);
+      const { data: access, error: accessError } = await sb.from("partner_members")
+        .select("member_role,status").eq("partner_profile_id", profileId).eq("user_id", user.id).eq("status", "active").maybeSingle();
+      if (accessError) throw dbError(accessError);
+      if (!access || !["owner", "manager"].includes(access.member_role)) throw new HttpError(403, "Запрошувати учасників можуть лише власник або менеджер");
+      const method = str(body.method, 20, "Спосіб запрошення", true)!;
+      if (!["telegram", "email", "phone", "link"].includes(method)) throw bad("Оберіть коректний спосіб запрошення");
+      const values: Any = { target_telegram_id: null, target_email_normalized: null, target_phone_normalized: null, token_hash: null };
+      let targetUser: Any = null;
+      let inviteUrl: string | null = null;
+      if (method === "telegram") {
+        const target = str(body.target, 20, "Telegram ID", true)!;
+        if (!/^\d{1,20}$/.test(target) || /^0+$/.test(target) || BigInt(target) > 9223372036854775807n) throw bad("Вкажіть коректний Telegram ID користувача");
+        values.target_telegram_id = target;
+        if (String(user.telegram_id ?? "") === target) throw bad("Не можна запросити самого себе");
+        const found = await sb.from("users").select("id,telegram_id").eq("telegram_id", target).maybeSingle();
+        if (found.error) throw dbError(found.error);
+        targetUser = found.data;
+      } else if (method === "email") {
+        const target = str(body.target, 254, "Email", true)!.toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target)) throw bad("Вкажіть коректний email");
+        if (String(user.email ?? "").toLowerCase() === target) throw bad("Не можна запросити самого себе");
+        values.target_email_normalized = target;
+        const found = await sb.from("users").select("id,telegram_id").eq("email", target).not("email_verified_at", "is", null).maybeSingle();
+        if (found.error) throw dbError(found.error);
+        targetUser = found.data;
+      } else if (method === "phone") {
+        const targetRaw = str(body.target, 30, "Телефон", true)!;
+        const target = normalizePhone(targetRaw);
+        if (!target) throw bad("Вкажіть коректний номер телефону");
+        if (user.phone && normalizePhone(String(user.phone)) === target) throw bad("Не можна запросити самого себе");
+        values.target_phone_normalized = target;
+        const found = await sb.from("users").select("id,phone,telegram_id").not("phone", "is", null).limit(1000);
+        if (found.error) throw dbError(found.error);
+        targetUser = (found.data ?? []).find((row: Any) => normalizePhone(String(row.phone)) === target) ?? null;
+      } else {
+        const bytes = crypto.getRandomValues(new Uint8Array(32));
+        const token = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+        const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+        values.token_hash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+        inviteUrl = "https://masaj-pt.pages.dev/#partner_invite=" + token;
+      }
+      const { data: profile, error: profileError } = await sb.from("partner_profiles")
+        .select("display_name,owner_user_id").eq("id", profileId).maybeSingle();
+      if (profileError) throw dbError(profileError);
+      if (!profile) throw new HttpError(404, "Партнерський профіль не знайдено");
+      if (targetUser?.id === profile.owner_user_id) throw bad("Ця людина вже є власником профілю");
+      if (targetUser?.id) {
+        const { data: existingMember, error: memberLookupError } = await sb.from("partner_members")
+          .select("status").eq("partner_profile_id", profileId).eq("user_id", targetUser.id).maybeSingle();
+        if (memberLookupError) throw dbError(memberLookupError);
+        if (existingMember?.status === "active") throw new HttpError(409, "Ця людина вже є учасником команди");
+      }
+      const { data: invitation, error } = await sb.from("partner_invitations").insert({
+        partner_profile_id: profileId, invited_by_user_id: user.id, invite_method: method,
+        ...values, expires_at: new Date(Date.now() + 7 * 86400000).toISOString(),
+      }).select("id,partner_profile_id,invite_method,status,expires_at,created_at").single();
+      if (error) throw dbError(error);
+      let notificationCreated = false;
+      if (targetUser?.id) {
+        const { error: notificationError } = await sb.from("user_notifications").insert({
+          recipient_user_id: targetUser.id, notification_type: "partner_invitation",
+          title: "Запрошення до партнерської команди",
+          body: "Вас запросили приєднатися до команди «" + profile.display_name + "». Відкрийте розділ «Партнерам», щоб прийняти запрошення.",
+          data: { invitation_id: invitation.id, partner_profile_id: profileId },
+          dedupe_key: "partner-invitation:" + invitation.id,
+        });
+        if (notificationError) console.error("partner invitation notification failed", notificationError);
+        else notificationCreated = true;
+      }
+      const telegramTarget = method === "telegram" ? values.target_telegram_id : targetUser?.telegram_id;
+      let telegramSent = false;
+      if (telegramTarget) {
+        const sent = await tg("sendMessage", {
+          chat_id: String(telegramTarget),
+          text: "Вас запросили до партнерської команди «" + profile.display_name + "». Відкрийте партнерський кабінет, щоб переглянути та прийняти запрошення.",
+          reply_markup: { inline_keyboard: [[{ text: "Відкрити партнерський кабінет", web_app: { url: "https://masaj-pt.pages.dev/" } }]] },
+        });
+        telegramSent = sent?.ok === true;
+        if (!telegramSent) console.warn("partner invitation Telegram delivery failed", sent?.description ?? "unknown error");
+      }
+      await audit(user.telegram_id ?? null, "partner_invitation_created", invitation.id, { partner_profile_id: profileId, invite_method: method, telegram_sent: telegramSent });
+      return { invitation, invite_url: inviteUrl, notification_created: notificationCreated, telegram_sent: telegramSent };
+    }
+
+    case "POST /partner/invitations/accept": {
+      const token = body.token == null ? null : str(body.token, 128, "Токен", true);
+      const invitationId = body.id == null ? null : uuid(body.id);
+      if (!token && !invitationId) throw bad("Не вказано запрошення");
+      let query = sb.from("partner_invitations").select("*,partner_profiles(id,display_name,partner_type,owner_user_id)");
+      if (token) {
+        if (!/^[a-f0-9]{64}$/i.test(token)) throw bad("Посилання запрошення некоректне");
+        const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+        const hash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+        query = query.eq("invite_method", "link").eq("token_hash", hash);
+      } else query = query.eq("id", invitationId);
+      const { data: invitation, error } = await query.maybeSingle();
+      if (error) throw dbError(error);
+      if (!invitation) throw new HttpError(404, "Запрошення не знайдено або посилання недійсне");
+      if (invitation.status !== "pending") throw new HttpError(409, "Це запрошення вже використано або відкликано");
+      if (new Date(invitation.expires_at).getTime() <= Date.now()) {
+        await sb.from("partner_invitations").update({ status: "expired" }).eq("id", invitation.id).eq("status", "pending");
+        throw new HttpError(410, "Термін дії запрошення минув");
+      }
+      if (invitation.invited_by_user_id === user.id || invitation.partner_profiles?.owner_user_id === user.id) throw bad("Не можна прийняти власне запрошення");
+      if (invitation.invite_method === "telegram" && String(user.telegram_id ?? "") !== String(invitation.target_telegram_id)) throw new HttpError(403, "Це запрошення адресоване іншому Telegram-акаунту");
+      if (invitation.invite_method === "email" && (!user.email_verified_at || String(user.email ?? "").trim().toLowerCase() !== invitation.target_email_normalized)) throw new HttpError(403, "Увійдіть в акаунт із підтвердженою поштою, на яку надіслано запрошення");
+      if (invitation.invite_method === "phone" && (!user.phone || normalizePhone(String(user.phone)) !== invitation.target_phone_normalized)) throw new HttpError(403, "Номер телефону профілю не збігається із запрошенням");
+      const { data: existing, error: existingError } = await sb.from("partner_members")
+        .select("id,status").eq("partner_profile_id", invitation.partner_profile_id).eq("user_id", user.id).maybeSingle();
+      if (existingError) throw dbError(existingError);
+      if (existing?.status === "active") throw new HttpError(409, "Ви вже є учасником цієї команди");
+      const acceptedAt = new Date().toISOString();
+      const { data: accepted, error: acceptError } = await sb.from("partner_invitations").update({
+        status: "accepted", accepted_by_user_id: user.id, accepted_at: acceptedAt,
+      }).eq("id", invitation.id).eq("status", "pending").select("id").maybeSingle();
+      if (acceptError) throw dbError(acceptError);
+      if (!accepted) throw new HttpError(409, "Запрошення вже прийнято або відкликано");
+      const { error: memberError } = await sb.from("partner_members").upsert({
+        partner_profile_id: invitation.partner_profile_id, user_id: user.id, member_role: "member",
+        status: "active", invited_by_user_id: invitation.invited_by_user_id, accepted_at: acceptedAt,
+      }, { onConflict: "partner_profile_id,user_id" });
+      if (memberError) {
+        const { error: rollbackError } = await sb.from("partner_invitations").update({
+          status: "pending", accepted_by_user_id: null, accepted_at: null,
+        }).eq("id", invitation.id).eq("status", "accepted").eq("accepted_by_user_id", user.id);
+        if (rollbackError) console.error("partner invitation rollback failed", rollbackError);
+        throw dbError(memberError);
+      }
+      await audit(user.telegram_id ?? null, "partner_invitation_accepted", invitation.id, { partner_profile_id: invitation.partner_profile_id });
+      return { ok: true, profile: invitation.partner_profiles };
+    }
+
+    case "POST /partner/invitations/revoke": {
+      const invitationId = uuid(body.id);
+      const { data: invitation, error: loadError } = await sb.from("partner_invitations")
+        .select("id,partner_profile_id,status").eq("id", invitationId).maybeSingle();
+      if (loadError) throw dbError(loadError);
+      if (!invitation) throw new HttpError(404, "Запрошення не знайдено");
+      const { data: access, error: accessError } = await sb.from("partner_members")
+        .select("member_role,status").eq("partner_profile_id", invitation.partner_profile_id).eq("user_id", user.id).eq("status", "active").maybeSingle();
+      if (accessError) throw dbError(accessError);
+      if (!access || !["owner", "manager"].includes(access.member_role)) throw new HttpError(403, "Відкликати запрошення може лише власник або менеджер");
+      if (invitation.status !== "pending") throw new HttpError(409, "Це запрошення вже не активне");
+      const { data: revoked, error } = await sb.from("partner_invitations").update({ status: "revoked", revoked_at: new Date().toISOString() })
+        .eq("id", invitationId).eq("status", "pending").select("id").maybeSingle();
+      if (error) throw dbError(error);
+      if (!revoked) throw new HttpError(409, "Запрошення вже використано або відкликано");
+      await audit(user.telegram_id ?? null, "partner_invitation_revoked", invitationId, { partner_profile_id: invitation.partner_profile_id });
+      return { ok: true };
+    }
+
+    case "POST /partner/team/role": {
+      const profileId = uuid(body.profile_id), memberId = uuid(body.user_id);
+      const role = str(body.member_role, 20, "Роль", true)!;
+      if (!["manager", "member"].includes(role)) throw bad("Некоректна роль учасника");
+      const { data: owner, error: ownerError } = await sb.from("partner_members")
+        .select("member_role,status").eq("partner_profile_id", profileId).eq("user_id", user.id).eq("status", "active").maybeSingle();
+      if (ownerError) throw dbError(ownerError);
+      if (!owner || owner.member_role !== "owner") throw new HttpError(403, "Змінювати ролі може лише власник партнерського профілю");
+      const { data: target, error: targetError } = await sb.from("partner_members")
+        .select("id,member_role").eq("partner_profile_id", profileId).eq("user_id", memberId).eq("status", "active").maybeSingle();
+      if (targetError) throw dbError(targetError);
+      if (!target || target.member_role === "owner" || memberId === user.id) throw bad("Цьому учаснику не можна змінити роль");
+      const { error } = await sb.from("partner_members").update({ member_role: role }).eq("id", target.id);
+      if (error) throw dbError(error);
+      await audit(user.telegram_id ?? null, "partner_member_role_changed", target.id, { partner_profile_id: profileId, member_role: role });
+      return { ok: true };
+    }
+
+    case "POST /partner/team/remove": {
+      const profileId = uuid(body.profile_id), memberId = uuid(body.user_id);
+      const { data: access, error: accessError } = await sb.from("partner_members")
+        .select("member_role,status").eq("partner_profile_id", profileId).eq("user_id", user.id).eq("status", "active").maybeSingle();
+      if (accessError) throw dbError(accessError);
+      if (!access || !["owner", "manager"].includes(access.member_role)) throw new HttpError(403, "Видаляти учасників може лише власник або менеджер");
+      const { data: target, error: targetError } = await sb.from("partner_members")
+        .select("id,member_role").eq("partner_profile_id", profileId).eq("user_id", memberId).eq("status", "active").maybeSingle();
+      if (targetError) throw dbError(targetError);
+      if (!target || target.member_role === "owner" || memberId === user.id) throw bad("Цього учасника не можна видалити");
+      if (access.member_role === "manager" && target.member_role !== "member") throw new HttpError(403, "Менеджер може видаляти лише звичайних учасників");
+      const { error } = await sb.from("partner_members").update({ status: "removed" }).eq("id", target.id);
+      if (error) throw dbError(error);
+      await audit(user.telegram_id ?? null, "partner_member_removed", target.id, { partner_profile_id: profileId });
+      return { ok: true };
     }
 
     case "GET /me": {

@@ -120,7 +120,7 @@ function render(){
   bindAuthUi();
   if(S.tab==='partners')partnerArea.bind();
   if(S.tab!='book')$('#app').style.paddingTop='16px';else $('#app').style.paddingTop='';
-  const role=S.me.user.role;const navItems=[...(['patient','specialist','admin'].includes(role)?[['book','Запис','Запис'],['mine','Мої записи','Записи']]:[]),...(role==='patient'?[['profile','Мій профіль','Профіль']]:[]),...(['patient','specialist'].includes(role)?[['partners','Партнерам','Партнери']]:[]),...(isStaff()?[['cab','Кабінет','Кабінет']]:[]),...(['admin','moderator'].includes(role)?[['moderation','Модерація','Модерація']]:[]),...(['patient','specialist','admin','moderator'].includes(role)?[['support','Тех.підтримка','Допомога']]:[]),...(isAdmin()?[['admin','Адмін','Адмін']]:[])];
+  const role=S.me.user.role;const navItems=[...(['patient','specialist','admin'].includes(role)?[['book','Запис','Запис'],['mine','Мої записи','Записи']]:[]),...(role==='patient'?[['profile','Мій профіль','Профіль']]:[]),...(['patient','specialist','admin','moderator'].includes(role)?[['partners','Партнерам','Партнери']]:[]),...(isStaff()?[['cab','Кабінет','Кабінет']]:[]),...(['admin','moderator'].includes(role)?[['moderation','Модерація','Модерація']]:[]),...(['patient','specialist','admin','moderator'].includes(role)?[['support','Тех.підтримка','Допомога']]:[]),...(isAdmin()?[['admin','Адмін','Адмін']]:[])];
   $('#nav').innerHTML=navItems.map(([k,label,compact])=>`<button type="button" class="nav-item ${S.tab==k?'on':''}" data-a="tab" data-v="${k}" aria-current="${S.tab==k?'page':'false'}"><span class="nav-label-full">${label}</span><span class="nav-label-compact">${compact}</span></button>`).join('');
   if(keep){const e=document.getElementById(keep);e&&e.focus()}
   if(!hasTelegram){renderBrowserAction();return}
@@ -152,7 +152,7 @@ function renderBrowserAction(){
 async function startAuthenticatedApp(){
   try{
     const [me,cat]=await Promise.all([api('/me'),api('/catalog'),loadPublicReviews(1)]);
-    S.me=me;S.cat=cat;if(me.user.role==='moderator'){S.tab='moderation';await partnerArea.loadReview();}S.f.name=me.user.full_name||'';if(me.user.phone)S.f.phone=mask(me.user.phone);
+    S.me=me;S.cat=cat;const hasPartnerInvite=new URLSearchParams(window.location.hash.slice(1)).has('partner_invite');if(hasPartnerInvite){S.tab='partners';await partnerArea.load();}else if(me.user.role==='moderator'){S.tab='moderation';await partnerArea.loadReview();}S.f.name=me.user.full_name||'';if(me.user.phone)S.f.phone=mask(me.user.phone);
     S.authMessage='';render();
   }catch(e){S.me=null;S.cat=null;S.authMessage=e.message;render()}
 }
