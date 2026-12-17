@@ -592,16 +592,23 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         .select("id,status").eq("partner_profile_id", invitation.partner_profile_id).eq("user_id", user.id).maybeSingle();
       if (existingError) throw dbError(existingError);
       if (existing?.status === "active") throw new HttpError(409, "Ви вже є учасником цієї команди");
-      const { error: memberError } = await sb.from("partner_members").upsert({
-        partner_profile_id: invitation.partner_profile_id, user_id: user.id, member_role: "member",
-        status: "active", invited_by_user_id: invitation.invited_by_user_id, accepted_at: new Date().toISOString(),
-      }, { onConflict: "partner_profile_id,user_id" });
-      if (memberError) throw dbError(memberError);
+      const acceptedAt = new Date().toISOString();
       const { data: accepted, error: acceptError } = await sb.from("partner_invitations").update({
-        status: "accepted", accepted_by_user_id: user.id, accepted_at: new Date().toISOString(),
+        status: "accepted", accepted_by_user_id: user.id, accepted_at: acceptedAt,
       }).eq("id", invitation.id).eq("status", "pending").select("id").maybeSingle();
       if (acceptError) throw dbError(acceptError);
       if (!accepted) throw new HttpError(409, "Запрошення вже прийнято або відкликано");
+      const { error: memberError } = await sb.from("partner_members").upsert({
+        partner_profile_id: invitation.partner_profile_id, user_id: user.id, member_role: "member",
+        status: "active", invited_by_user_id: invitation.invited_by_user_id, accepted_at: acceptedAt,
+      }, { onConflict: "partner_profile_id,user_id" });
+      if (memberError) {
+        const { error: rollbackError } = await sb.from("partner_invitations").update({
+          status: "pending", accepted_by_user_id: null, accepted_at: null,
+        }).eq("id", invitation.id).eq("status", "accepted").eq("accepted_by_user_id", user.id);
+        if (rollbackError) console.error("partner invitation rollback failed", rollbackError);
+        throw dbError(memberError);
+      }
       await audit(user.telegram_id ?? null, "partner_invitation_accepted", invitation.id, { partner_profile_id: invitation.partner_profile_id });
       return { ok: true, profile: invitation.partner_profiles };
     }
