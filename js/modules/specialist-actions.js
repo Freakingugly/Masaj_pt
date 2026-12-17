@@ -2,7 +2,7 @@
   function createSpecialistActions(deps){
     const {S,tg,$,run,say,render,discoverNearbySettlements,stopChatPolling,loadMine,loadCab,loadAdmin,isAdmin,rejectModal,loadPublicReviews,openRescheduleRequestModal,openChat,fetchStaffAppointments,spId,api,loadDays}=deps;
     const confirmAction=(message,callback)=>{if(tg&&typeof tg.showConfirm==="function"){tg["showConfirm"](message,callback);return;}callback(typeof root.confirm==="function"?root.confirm(message):false);};
-    const handled=new Set(["geo-discover","staff-more","staff-filter","appointment-complete","appointment-no-show","patient-review-submit","share-earnings","profile-save","profile-media-delete","staff-cal-month","staff-cal-date","service-form-open","service-form-close","service-create","service-edit","service-edit-close","service-edit-save","service-toggle","service-remove","sched-add","sched-del","reschedule-propose","ok","no","save","off","off-hours","deloff"]);
+    const handled=new Set(["geo-discover","staff-more","staff-filter","appointment-complete","appointment-no-show","patient-review-submit","patient-profile-open","share-earnings","profile-save","profile-media-delete","staff-cal-month","staff-cal-date","service-form-open","service-form-close","service-create","service-edit","service-edit-close","service-edit-save","service-toggle","service-remove","sched-add","sched-del","reschedule-propose","ok","no","save","off","off-hours","deloff"]);
     function handle(a,d,el){
       if(!handled.has(a))return false;
       if (a==='geo-discover') {
@@ -15,6 +15,28 @@
       }
       if (a==='staff-filter'&&['planned','completed','rejected','cancelled','transferred','all'].includes(d.v)) {
         {S.staffFilter=d.v;S.staffPage=10;render()}
+        return true;
+      }
+      if (a==='patient-profile-open') {
+        run(async()=>{
+          const result=await api('/staff/patient-profile?appointment_id='+encodeURIComponent(d.id));
+          const p=result.profile,modal=document.createElement('div');
+          modal.className='patient-profile-modal';
+          modal.innerHTML='<section class="patient-profile-dialog" role="dialog" aria-modal="true" aria-label="Профіль пацієнта"><button type="button" class="patient-profile-close" aria-label="Закрити">×</button><div class="patient-avatar">👤</div><h2 class="patient-profile-name"></h2><p class="patient-profile-caption">Профіль пацієнта</p><div class="patient-profile-stats"><div class="patient-profile-stat"><small>Зареєстрований</small><b class="patient-profile-date"></b></div><div class="patient-profile-stat"><small>Отримано послуг</small><b class="patient-profile-count"></b></div><div class="patient-profile-stat"><small>Середній рейтинг</small><b class="patient-profile-average"></b><span class="patient-profile-stars"></span><small class="patient-profile-reviews"></small></div></div><p class="patient-profile-caption">Статистика сформована за завершеними послугами та оцінками спеціалістів.</p></section>';
+          const date=p.registered_at?new Date(p.registered_at).toLocaleDateString('uk-UA',{day:'numeric',month:'long',year:'numeric'}):'Немає даних',avg=p.rating_average;
+          modal.querySelector('.patient-profile-name').textContent=p.full_name||'Пацієнт';
+          modal.querySelector('.patient-profile-date').textContent=date;
+          modal.querySelector('.patient-profile-count').textContent=String(p.completed_services||0);
+          modal.querySelector('.patient-profile-average').textContent=avg===null?'Без оцінок':Number(avg).toFixed(1)+'/5';
+          modal.querySelector('.patient-profile-stars').textContent=avg===null?'☆☆☆☆☆':'★'.repeat(Math.round(avg))+'☆'.repeat(5-Math.round(avg));
+          modal.querySelector('.patient-profile-reviews').textContent=String(p.rating_count||0)+' оцінок';
+          const close=()=>modal.remove();
+          modal.querySelector('.patient-profile-close').addEventListener('click',close);
+          modal.addEventListener('click',e=>{if(e.target===modal)close()});
+          const onKey=e=>{if(e.key==='Escape'){close();document.removeEventListener('keydown',onKey)}};
+          document.addEventListener('keydown',onKey);
+          document.body.append(modal);
+        });
         return true;
       }
       if (a==='patient-review-submit') {

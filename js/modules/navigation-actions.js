@@ -1,7 +1,7 @@
 (function(root){
   function createNavigationActions(deps){
-    const {S,tg,$,run,say,render,discoverNearbySettlements,stopChatPolling,loadMine,loadCab,loadAdmin,isAdmin,rejectModal,loadPublicReviews,openRescheduleRequestModal,openChat,fetchStaffAppointments,spId,api,loadDays}=deps;
-    const handled=new Set(["legal-open","legal-back","tab","admin-menu-open","admin-menu-close","atab","reviews-page","mode","spec","svc","back-spec","back-service","month","spec-scroll","date","slot","chat-open","ct"]);
+    const {S,tg,$,run,say,render,discoverNearbySettlements,stopChatPolling,loadMine,loadCab,loadAdmin,isAdmin,rejectModal,loadPublicReviews,openRescheduleRequestModal,openChat,fetchStaffAppointments,spId,api,loadDays,loadPatientProfile}=deps;
+    const handled=new Set(["legal-open","legal-back","tab","admin-menu-open","admin-menu-close","atab","reviews-page","mode","spec","svc","back-spec","back-service","month","spec-scroll","date","slot","chat-open","ct","profile"]);
     function handle(a,d,el){
       if(!handled.has(a))return false;
       if (a==='legal-open') {
@@ -13,7 +13,7 @@
         return true;
       }
       if (a=='tab') {
-        {if(S.chatId){S.chatId=null;S.chatData=null;stopChatPolling()}S.tab=d.v;if(S.tab=='mine')loadMine();else if(S.tab=='cab')loadCab();else if(S.tab=='support'){if(S.me.user.role==='moderator'){run(async()=>{S.adminSupport=(await api('/admin/support'+(S.supportFilter!=='all'?'?status='+S.supportFilter:''))).tickets;render()})}else{S.supportTickets=null;run(async()=>{S.supportTickets=(await api('/support/tickets')).tickets})}}else if(S.tab=='admin'){S.at='overview';S.editSpec=undefined;S.editSvc=undefined;loadAdmin()}else render()}
+        {if(S.chatId){S.chatId=null;S.chatData=null;stopChatPolling()}S.tab=d.v;if(S.tab=='mine')loadMine();else if(S.tab==='profile')run(async()=>{S.patientProfile=null;await loadPatientProfile()});else if(S.tab=='cab')loadCab();else if(S.tab=='support'){if(S.me.user.role==='moderator'){run(async()=>{S.adminSupport=(await api('/admin/support'+(S.supportFilter!=='all'?'?status='+S.supportFilter:''))).tickets;render()})}else{S.supportTickets=null;run(async()=>{S.supportTickets=(await api('/support/tickets')).tickets})}}else if(S.tab=='admin'){S.at='overview';S.editSpec=undefined;S.editSvc=undefined;loadAdmin()}else render()}
         return true;
       }
       if (a==='admin-menu-open') {

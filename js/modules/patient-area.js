@@ -75,6 +75,13 @@
         render();say('Запит на перенесення надіслано. Запис зміниться після згоди іншої сторони.');
       })};
     }
+    async function loadPatientProfile(){S.patientProfile=(await api('/patient/profile')).profile;return S.patientProfile}
+    function viewPatientProfile(){
+      if(!S.patientProfile)return '<div class="empty">Завантаження профілю…</div>';
+      const p=S.patientProfile,avg=p.rating_average,stars=avg===null?'☆☆☆☆☆':'★'.repeat(Math.round(avg))+'☆'.repeat(5-Math.round(avg));
+      const registered=p.registered_at?new Date(p.registered_at).toLocaleDateString('uk-UA',{day:'numeric',month:'long',year:'numeric'}):'—';
+      return '<section class="patient-own-profile"><div class="patient-own-profile-head"><div class="patient-avatar">👤</div><div><h2>'+esc(p.full_name||'Профіль пацієнта')+'</h2><small>Ваш особистий профіль</small></div></div><div class="patient-profile-stats"><div class="patient-profile-stat"><small>У сервісі з</small><b>'+registered+'</b></div><div class="patient-profile-stat"><small>Отримано послуг</small><b>'+Number(p.completed_services||0)+'</b></div><div class="patient-profile-stat"><small>Рейтинг</small><b>'+(avg===null?'Ще немає оцінок':Number(avg).toFixed(1)+'/5')+'</b><span class="patient-profile-stars">'+stars+'</span><small>'+Number(p.rating_count||0)+' оцінок</small></div></div><div class="patient-profile-contacts">'+(p.phone?'<div><small>Телефон</small><b>'+esc(p.phone)+'</b></div>':'')+(p.email?'<div><small>Email</small><b>'+esc(p.email)+'</b></div>':'')+'</div><p class="hint">Рейтинг формується за оцінками спеціалістів після наданих послуг. Його бачать спеціалісти під час розгляду ваших заявок.</p></section>';
+    }
     function viewMine(){
       if(!S.mine)return '<div class="empty">Завантаження…</div>';
       const isTransferred=a=>a.reschedule_request?.status==='accepted'||a.reschedule_status==='accepted'||a.was_rescheduled===true;
@@ -92,7 +99,7 @@
       const tools='<div class="mine-filters" role="group" aria-label="Фільтр моїх записів">'+filterOptions.map(([value,label])=>'<button type="button" class="mine-filter-btn '+(S.mineFilter===value?'on':'')+'" data-a="mine-filter" data-v="'+value+'" aria-pressed="'+(S.mineFilter===value?'true':'false')+'">'+label+'</button>').join('')+'</div>';
       return '<h3>Мої записи</h3>'+tools+'<small class="hint">Показано '+visible.length+' із '+filtered.length+'</small>'+(cards||'<div class="empty">Записів у цій категорії немає.</div>')+(visible.length<filtered.length?'<button class="btn g" data-a="mine-more">Показати ще</button>':'');
     }
-    return Object.freeze({chatMessagesHtml,viewChat,openChat,stopChatPolling,startChatPolling,loadMine,rescheduleControls,openRescheduleRequestModal,viewMine});
+    return Object.freeze({chatMessagesHtml,viewChat,openChat,stopChatPolling,startChatPolling,loadMine,loadPatientProfile,viewPatientProfile,rescheduleControls,openRescheduleRequestModal,viewMine});
   }
   global.MasajPatientArea=Object.freeze({createPatientArea});
 })(window);

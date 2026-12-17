@@ -742,3 +742,25 @@ nav button.on{color:#1b281d}
 .telegram-auth-entry:focus-visible{outline:3px solid rgba(34,158,217,.45);outline-offset:3px}
 
 .telegram-auth-fallback{display:block;text-align:center;font-size:.9rem;color:var(--muted,#aeb9b4);text-decoration:underline;margin-top:-.35rem;padding:.35rem}
+
+/* Patient profile and staff profile preview */
+.patient-own-profile{max-width:760px;margin:12px auto;padding:22px;border:1px solid var(--line);border-radius:22px;background:var(--card,rgba(255,255,255,.035))}
+.patient-own-profile-head{display:flex;align-items:center;gap:14px;margin-bottom:22px}
+.patient-own-profile-head h2{margin:0 0 4px;font-size:1.25rem}
+.patient-avatar{width:54px;height:54px;display:grid;place-items:center;border-radius:50%;background:rgba(190,208,230,.12);font-size:25px}
+.patient-profile-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}
+.patient-profile-stat{display:flex;flex-direction:column;gap:6px;min-width:0;padding:14px;border:1px solid var(--line);border-radius:15px;background:rgba(255,255,255,.025)}
+.patient-profile-stat small,.patient-profile-contacts small{color:var(--muted);font-size:12px}
+.patient-profile-stat b{font-size:17px;overflow-wrap:anywhere}
+.patient-profile-stars{color:#e8b85c;letter-spacing:2px;font-size:19px}
+.patient-profile-contacts{display:flex;flex-wrap:wrap;gap:12px;margin:14px 0}
+.patient-profile-contacts>div{display:flex;flex-direction:column;gap:4px}
+.patient-profile-open{margin:8px 0}
+.patient-profile-modal{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:18px;background:rgba(0,0,0,.68);backdrop-filter:blur(7px)}
+.patient-profile-dialog{position:relative;width:min(100%,480px);padding:26px;border:1px solid var(--line);border-radius:22px;background:var(--panel,#14251f);box-shadow:0 24px 80px #0009;text-align:center}
+.patient-profile-dialog .patient-avatar{margin:0 auto 12px}
+.patient-profile-dialog h2{margin:0;font-size:1.35rem}
+.patient-profile-caption{color:var(--muted);font-size:13px;line-height:1.5}
+.patient-profile-close{position:absolute;top:10px;right:12px;width:36px;height:36px;border:0;border-radius:50%;background:rgba(255,255,255,.08);color:inherit;font-size:26px;cursor:pointer}
+.patient-profile-dialog .patient-profile-stats{text-align:left}
+@media(max-width:560px){.patient-profile-stats{grid-template-columns:1fr}.patient-own-profile{padding:16px}.patient-profile-dialog{padding:22px 16px}}
