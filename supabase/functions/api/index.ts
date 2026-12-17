@@ -464,7 +464,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (accessError) throw dbError(accessError);
       if (!access) throw new HttpError(403, "Немає доступу до цієї партнерської команди");
       const { data: members, error: membersError } = await sb.from("partner_members")
-        .select("user_id,member_role,status,accepted_at,created_at,users(full_name,username)")
+        .select("user_id,member_role,status,accepted_at,created_at,users!partner_members_user_id_fkey(full_name,username)")
         .eq("partner_profile_id", profileId).eq("status", "active").order("created_at", { ascending: true });
       if (membersError) throw dbError(membersError);
       let invitations: Any[] = [];
