@@ -643,3 +643,84 @@ nav button.on{color:#1b281d}
 /* Past dates are never highlighted as working days or bookable slots */
 .staff-calendar-panel .calendar-day.past{background:rgba(255,255,255,.025);color:rgba(220,228,235,.32);border-color:rgba(255,255,255,.045);opacity:.34}
 .calendar-panel .calendar-day.past{background:rgba(255,255,255,.025);color:rgba(220,228,235,.3);border-color:rgba(255,255,255,.045);opacity:.34;cursor:not-allowed}
+
+
+/* Shared role navigation: balanced desktop dock and compact mobile tabs */
+#nav{
+  left:50%;
+  right:auto;
+  bottom:calc(12px + env(safe-area-inset-bottom));
+  width:max-content;
+  max-width:calc(100% - 32px);
+  min-height:64px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  padding:7px;
+  overflow-x:auto;
+  overflow-y:hidden;
+  overscroll-behavior-x:contain;
+  scrollbar-width:none;
+  border:1px solid rgba(214,183,116,.28);
+  border-radius:24px;
+  background:rgba(8,25,17,.94);
+  box-shadow:0 12px 34px rgba(0,0,0,.34),inset 0 1px 0 rgba(255,255,255,.035);
+}
+#nav::-webkit-scrollbar{display:none}
+#nav .nav-item{
+  display:flex;
+  flex:0 0 auto;
+  align-items:center;
+  justify-content:center;
+  min-width:104px;
+  min-height:48px;
+  padding:10px 17px;
+  border:1px solid transparent;
+  border-radius:17px;
+  background:transparent;
+  color:#c0bdae;
+  font-size:13px;
+  font-weight:750;
+  line-height:1.15;
+  white-space:nowrap;
+  transition:background .18s,color .18s,box-shadow .18s;
+}
+#nav .nav-item.on{
+  border-color:rgba(242,218,164,.55);
+  background:linear-gradient(145deg,#f0dca7,#c49b55);
+  color:#1b281d;
+  box-shadow:0 4px 13px rgba(0,0,0,.2),inset 0 1px 0 rgba(255,255,255,.35);
+}
+#nav .nav-label-compact{display:none}
+#nav .nav-item:focus-visible{outline:2px solid #f0dca7;outline-offset:3px}
+@media(max-width:600px){
+  #nav{
+    width:calc(100% - 20px);
+    max-width:520px;
+    min-height:60px;
+    justify-content:space-between;
+    gap:3px;
+    padding:6px;
+    border-radius:20px;
+  }
+  #nav .nav-item{
+    flex:1 1 0;
+    min-width:0;
+    min-height:46px;
+    padding:8px 3px;
+    border-radius:14px;
+    font-size:clamp(9px,2.8vw,11px);
+    letter-spacing:-.025em;
+    white-space:nowrap;
+  }
+  #nav .nav-label-full{display:none}
+  #nav .nav-label-compact{display:inline}
+}
+@media(max-width:350px){
+  #nav{width:calc(100% - 14px);gap:2px;padding:5px}
+  #nav .nav-item{padding-inline:1px;font-size:9px}
+}
+@media(min-width:601px) and (max-width:760px){
+  #nav .nav-item{min-width:92px;padding-inline:12px;font-size:12px}
+}

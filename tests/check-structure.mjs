@@ -214,7 +214,7 @@ assert.ok(adminModule.includes("['archive','Архів спеціалістів'
 assert.ok(adminModule.includes('data-a="review-delete"') && actionsModule.includes("api('/admin/review/delete'"), "Admin review panel supports permanent deletion");
 assert.ok(actionsModule.includes("api('/admin/specialist/archive'") && actionsModule.includes("S.at==='archive'") && actionsModule.includes("Перемістити спеціаліста"), "Delete action moves specialists to the archive and permanent deletion is available only inside it");
 assert.ok(adminModule.includes("function viewAdmin()"), "Admin panel view is present");
-assert.ok(js.includes("isAdmin()?[['admin','Адмін']]"), "Admin navigation is role-gated");
+assert.ok(js.includes("...(isAdmin()?[['admin','Адмін','Адмін']]:[])"), "Admin navigation is role-gated");
 for (const route of ["/admin/overview", "/admin/specialist", "/admin/service", "/admin/role", "/admin/audit"]) {
   assert.ok((route==="/admin/audit"?adminModule:actionsModule).includes(route), `Expected admin API flow: ${route}`);
 }
@@ -446,7 +446,7 @@ for (const documentTitle of ["Користувацька угода","Прави
 }
 assert.ok(informationModule.includes("безпосередньо спеціалісту після особистої зустрічі") && informationModule.includes("готівкою або переказом на банківську картку"), "Current payment terms direct clients to pay specialists after the in-person service");
 assert.ok(css.includes(".legal-footer-link") && css.includes(".legal-document") && css.includes(".legal-copy"), "Legal document center uses compact responsive styling");
-assert.ok(html.includes("20261216.30"), "Frontend assets use refreshed cache version after booking location UI changes");
+assert.ok(html.includes("20261217.01"), "Frontend assets use refreshed cache version after booking location UI changes");
 console.log("Legal documents center regression checks passed.");
 
 assert.ok(adminModule.includes("Array.isArray(S.admin.services)?S.admin.services:[]") && adminModule.includes("Array.isArray(S.admin.specialists)?S.admin.specialists:[]"), "Admin editor safely handles null specialist and service collections");
@@ -460,7 +460,7 @@ assert.ok(locationModule.includes("function specialistPlaces(p)") && bookingView
 assert.ok(specialistModule.includes("loc-studio") && specialistModule.includes("loc-base-visit") && specialistModule.includes("loc-radius") && specialistModule.includes("loc-additional") && specialistModule.includes("loc-excluded"), "Specialist can configure studio, travel radius, included and excluded places");
 assert.ok(specialistModule.includes("loc-fee-mode") && specialistModule.includes("loc-fee-amount"), "Specialist can define travel fee terms");
 assert.ok(css.includes(".specialist-location-summary") && css.includes(".location-filter"), "Service area UI styles are present");
-assert.ok(html.includes("20261216.30"), "Service area and booking assets use refreshed cache version");
+assert.ok(html.includes("20261217.01"), "Service area and booking assets use refreshed cache version");
 assert.ok(js.includes("refreshVisibleAppointments") && js.includes("setInterval(refreshVisibleAppointments,8000)") && js.includes("visibilitychange"), "Patient and specialist appointment lists refresh automatically without a page reload");
 
 assert.ok(actionsModule.includes("x[3]==='кабінет'") && actionsModule.includes("x[3]==='обидва'"), "Additional locations support studio, travel, or both");
@@ -472,3 +472,8 @@ assert.ok(locationModule.includes("function discoverNearbySettlements()"), "Spec
 assert.ok(locationModule.includes("nominatim.openstreetmap.org/search") && locationModule.includes("overpass-api.de/api/interpreter"), "Nearby settlement discovery uses OSM geocoding and Overpass");
 assert.ok(specialistModule.includes('data-a="geo-discover"') && specialistModule.includes("geo-discover-status"), "Nearby settlement search has an actionable control and status");
 assert.ok(css.includes("#geo-discover-status"), "Nearby settlement search status is styled");
+
+assert.ok(html.includes('<nav id="nav" aria-label="Навігація"></nav>'), "Primary navigation has an accessible label");
+assert.ok(js.includes("navItems.map") && js.includes("nav-label-full") && js.includes("nav-label-compact") && js.includes('aria-current="\u0024{S.tab==k?\'page\':\'false\'}"'), "Role navigation renders accessible full and compact labels");
+assert.ok(css.includes("#nav .nav-item") && css.includes("@media(max-width:600px)") && css.includes("justify-content:space-between"), "Shared navigation has balanced desktop and compact mobile layouts");
+assert.ok(css.includes("@media(max-width:350px)") && css.includes("safe-area-inset-bottom"), "Navigation supports narrow phones and device safe areas");
