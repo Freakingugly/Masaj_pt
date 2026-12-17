@@ -284,7 +284,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
   switch (`${method} ${path}`) {
     case "GET /me": {
       const sp = STAFF.includes(user.role) ? await mySpecialist(user) : null;
-      return { user: { id: user.id, telegram_id: user.telegram_id, full_name: user.full_name, phone: user.phone, role: user.role }, specialist_id: sp?.id ?? null };
+      return { user: { id: user.id, telegram_id: user.telegram_id, full_name: user.full_name, phone: user.phone, role: user.role, email: user.email ?? null }, specialist_id: sp?.id ?? null };
     }
 
     case "GET /catalog": {
@@ -1707,6 +1707,19 @@ Deno.serve(async (req) => {
       const { profile: linked, email } = await linkTelegramProfile(sb, telegramProfile, authUser, (status, message) => { throw new HttpError(status, message); });
       await audit(telegramProfile.telegram_id ?? null, "browser_account_linked", String(linked.id), { email });
       return json({ ok: true, profile: linked });
+    }
+    if (req.method === "POST" && path === "/auth/unlink") {
+      const rawTelegram = req.headers.get("x-telegram-init-data") ?? "";
+      const initUser = await verifyInitData(rawTelegram);
+      const authUser = await verifyConfirmedAuthUser(auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : "");
+      const telegramProfile = await ensureUser(initUser);
+      await enforceApiRateLimits(telegramProfile, req.method, path);
+      const { data: unlinked, error } = await sb.from("users").update({ auth_user_id: null, email: null, email_verified_at: null })
+        .eq("id", telegramProfile.id).eq("auth_user_id", authUser.id).select("id").maybeSingle();
+      if (error) throw dbError(error);
+      if (!unlinked) throw new HttpError(409, "Цей email-акаунт уже не прив’язаний до поточного профілю");
+      await audit(telegramProfile.telegram_id ?? null, "browser_account_unlinked", String(telegramProfile.id), {});
+      return json({ ok: true });
     }
     let user: Any;
     if (auth.toLowerCase().startsWith("bearer ")) {

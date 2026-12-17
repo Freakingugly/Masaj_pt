@@ -56,6 +56,9 @@ function authScreen(){
 }
 function authLinkPanel(){
   if(!hasTelegram)return '<button class="legal-footer-link" data-auth-action="logout"><span><b>Вийти з акаунта</b><small>Завершити вхід через email на цьому пристрої</small></span><span>→</span></button>';
+  const linkedEmail=S.me?.user?.email;
+  if(linkedEmail&&!S.authPanelOpen)return '<button class="legal-footer-link" data-auth-action="open-account"><span><b>Безпека та акаунт</b><small>Email підключено: '+esc(linkedEmail)+'</small></span><span>→</span></button>';
+  if(linkedEmail&&S.authPanelOpen)return '<section class="card col auth-link-panel"><div><b>Безпека та акаунт</b><small>До профілю підключено підтверджену пошту '+esc(linkedEmail)+'.</small></div><button class="btn r" type="button" data-auth-action="unlink">Відв’язати email від профілю</button><button class="chip" type="button" data-auth-action="close">Закрити</button></section>';
   if(!S.authPanelOpen)return '<button class="legal-footer-link" data-auth-action="open"><span><b>Вхід через email</b><small>Підключити пошту та пароль до цього профілю</small></span><span>→</span></button>';
   return '<section class="card col auth-link-panel"><div><b>Підключення входу через email</b><small>Створіть акаунт або увійдіть у вже підтверджений акаунт. Потім прив’яжіть його до цього Telegram-профілю.</small></div><form id="telegram-auth-form"><label for="tg-auth-email">Електронна пошта</label><input id="tg-auth-email" type="email" autocomplete="email" required placeholder="name@example.com"><label for="tg-auth-password">Пароль</label><input id="tg-auth-password" type="password" minlength="8" required placeholder="Не менше 8 символів"><div class="row"><button class="btn g" type="button" data-auth-action="signup">Створити акаунт</button><button class="btn" type="submit">Увійти</button></div><button class="btn g" type="button" data-auth-action="link">Прив’язати до Telegram</button><button class="btn g" type="button" data-auth-action="reset">Відновити пароль</button></form>'+(S.authMessage?'<p class="auth-message">'+esc(S.authMessage)+'</p>':'')+'<button class="chip" type="button" data-auth-action="close">Закрити</button></section>';
 }
@@ -64,7 +67,7 @@ async function handleAuthAction(action,form){
   const password=form?.querySelector('input[type=password]')?.value||'';
   try{
     S.authMessage='';
-    if(action==='open'){S.authPanelOpen=true;render();return}
+    if(action==='open'||action==='open-account'){S.authPanelOpen=true;render();return}
     if(action==='close'){S.authPanelOpen=false;render();return}
     if(action==='signup'){
       if(!email||password.length<8)throw new Error('Вкажіть пошту та пароль не коротше 8 символів.');
@@ -83,8 +86,20 @@ async function handleAuthAction(action,form){
       const session=await window.MasajAuth.getSession();
       if(!session)throw new Error('Спочатку увійдіть у підтверджений email-акаунт.');
       await api('/auth/link',{});
+      S.authPanelOpen=false;
       const [me,cat]=await Promise.all([api('/me'),api('/catalog')]);
-      S.me=me;S.cat=cat;S.authMessage='Email успішно прив’язано до вашого профілю.';
+      S.me=me;S.cat=cat;S.authMessage='';
+    }else if(action==='unlink'){
+      if(!hasTelegram)throw new Error('Відв’язування доступне у профілі Telegram.');
+      const session=await window.MasajAuth.getSession();
+      if(!session)throw new Error('Увійдіть у підключений email-акаунт, щоб підтвердити дію.');
+      const accepted=await new Promise(resolve=>{if(tg?.showConfirm)tg.showConfirm('Відв’язати email від цього профілю? Вхід через пошту припиниться, але сам email-акаунт не буде видалено.',resolve);else resolve(confirm('Відв’язати email від цього профілю? Сам email-акаунт не буде видалено.'))});
+      if(!accepted)return;
+      await api('/auth/unlink',{});
+      await window.MasajAuth.signOut();
+      S.authPanelOpen=false;
+      const [me,cat]=await Promise.all([api('/me'),api('/catalog')]);
+      S.me=me;S.cat=cat;S.authMessage='';
     }else throw new Error('Невідома дія.');
   }catch(e){S.authMessage=e.message||'Не вдалося виконати дію.'}
   render();
