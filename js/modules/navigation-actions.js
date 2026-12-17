@@ -18,6 +18,7 @@
         return true;
       }
       if (a==='admin-menu-open') {
+        if(!['admin','moderator'].includes(S.me?.user?.role)){say('Недостатньо прав.');return true;}
         {S.adminMenuOpen=true;render()}
         return true;
       }
@@ -26,6 +27,7 @@
         return true;
       }
       if (a=='atab') {
+        if(S.me?.user?.role!=='admin'){say('Цей розділ доступний лише адміністратору.');return true;}
         {S.adminMenuOpen=false;S.at=d.v;S.editSpec=undefined;S.editSvc=undefined;S.adminServiceRows=null;S.adminApps=null;loadAdmin()}
         return true;
       }
@@ -33,6 +35,7 @@
         run(async()=>{const next=Math.max(1,Math.min(S.reviewPages,S.reviewPage+Number(d.v)));if(next!==S.reviewPage){await loadPublicReviews(next);render();$('#app').scrollIntoView({behavior:'smooth',block:'end'})}})
         return true;
       }
+      if (a==='ct') {if(!['specialist','admin'].includes(S.me?.user?.role)){say('Кабінет спеціаліста недоступний для вашої ролі.');return true;}if(!['req','cal','sch','services','profile','stats'].includes(d.v)){say('Невідомий розділ кабінету.');return true;}}
       if (a=='mode') {
         {S.mode=d.v;render()}
         return true;
