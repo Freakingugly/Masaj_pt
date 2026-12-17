@@ -1,7 +1,7 @@
 (function(root){
   function createNavigationActions(deps){
     const {S,tg,$,run,say,render,discoverNearbySettlements,stopChatPolling,loadMine,loadCab,loadAdmin,isAdmin,rejectModal,loadPublicReviews,openRescheduleRequestModal,openChat,fetchStaffAppointments,spId,api,loadDays,loadPatientProfile}=deps;
-    const handled=new Set(["legal-open","legal-back","tab","admin-menu-open","admin-menu-close","atab","reviews-page","mode","spec","svc","back-spec","back-service","month","spec-scroll","date","slot","chat-open","ct","profile"]);
+    const handled=new Set(["legal-open","legal-back","tab","admin-menu-open","admin-menu-close","atab","reviews-page","partner-review","mode","spec","svc","back-spec","back-service","month","spec-scroll","date","slot","chat-open","ct","profile"]);
     function handle(a,d,el){
       if(!handled.has(a))return false;
       if (a==='legal-open') {
@@ -13,8 +13,8 @@
         return true;
       }
       if (a=='tab') {
-        const allowed={book:['patient','specialist','admin'],mine:['patient','specialist','admin'],profile:['patient'],partners:['patient','specialist'],cab:['specialist','admin'],support:['patient','specialist','admin','moderator'],admin:['admin']};if(!allowed[d.v]||!allowed[d.v].includes(S.me?.user?.role)){say('Ця вкладка недоступна для вашої ролі.');return true;}
-        {if(S.chatId){S.chatId=null;S.chatData=null;stopChatPolling()}S.tab=d.v;if(S.tab=='mine')loadMine();else if(S.tab==='profile')run(async()=>{S.patientProfile=null;await loadPatientProfile()});else if(S.tab==='partners')run(async()=>{await root.MasajPartnerAreaInstance.load();render()});else if(S.tab=='cab')loadCab();else if(S.tab=='support'){if(S.me.user.role==='moderator'){run(async()=>{S.adminSupport=(await api('/admin/support'+(S.supportFilter!=='all'?'?status='+S.supportFilter:''))).tickets;render()})}else{S.supportTickets=null;run(async()=>{S.supportTickets=(await api('/support/tickets')).tickets})}}else if(S.tab=='admin'){S.at='overview';S.editSpec=undefined;S.editSvc=undefined;loadAdmin()}else render()}
+        const allowed={book:['patient','specialist','admin'],mine:['patient','specialist','admin'],profile:['patient'],partners:['patient','specialist'],moderation:['admin','moderator'],cab:['specialist','admin'],support:['patient','specialist','admin','moderator'],admin:['admin']};if(!allowed[d.v]||!allowed[d.v].includes(S.me?.user?.role)){say('Ця вкладка недоступна для вашої ролі.');return true;}
+        {if(S.chatId){S.chatId=null;S.chatData=null;stopChatPolling()}S.tab=d.v;if(S.tab=='mine')loadMine();else if(S.tab==='profile')run(async()=>{S.patientProfile=null;await loadPatientProfile()});else if(S.tab==='partners')run(async()=>{await root.MasajPartnerAreaInstance.load();render()});else if(S.tab==='moderation')run(async()=>{await root.MasajPartnerAreaInstance.loadReview();render()});else if(S.tab=='cab')loadCab();else if(S.tab=='support'){if(S.me.user.role==='moderator'){run(async()=>{S.adminSupport=(await api('/admin/support'+(S.supportFilter!=='all'?'?status='+S.supportFilter:''))).tickets;render()})}else{S.supportTickets=null;run(async()=>{S.supportTickets=(await api('/support/tickets')).tickets})}}else if(S.tab=='admin'){S.at='overview';S.editSpec=undefined;S.editSvc=undefined;loadAdmin()}else render()}
         return true;
       }
       if (a==='admin-menu-open') {
@@ -31,6 +31,7 @@
         {S.adminMenuOpen=false;S.at=d.v;S.editSpec=undefined;S.editSvc=undefined;S.adminServiceRows=null;S.adminApps=null;loadAdmin()}
         return true;
       }
+      if (a==='partner-review') {if(!['admin','moderator'].includes(S.me?.user?.role)){say('Недостатньо прав для розгляду заявок.');return true;}run(async()=>{const note=$('#partner-note-'+d.id)?.value||'';await root.MasajPartnerAreaInstance.review(d.id,d.status,note)});return true;}
       if (a==='reviews-page') {
         run(async()=>{const next=Math.max(1,Math.min(S.reviewPages,S.reviewPage+Number(d.v)));if(next!==S.reviewPage){await loadPublicReviews(next);render();$('#app').scrollIntoView({behavior:'smooth',block:'end'})}})
         return true;
