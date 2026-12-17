@@ -167,6 +167,16 @@ const dualAuthApi=dualAuthSandbox.window.MasajApi.createClient({
 await dualAuthApi("/auth/link",{});
 assert.equal(dualAuthCalls[0].options.headers["X-Telegram-Init-Data"],"verified-telegram-init-data","Account linking sends verified Telegram initData");
 assert.equal(dualAuthCalls[0].options.headers.Authorization,"Bearer supabase-access-token","Account linking sends the Supabase bearer session");
+const telegramOnlyCalls=[];
+const telegramOnlySandbox={window:{fetch:async(url,options)=>{telegramOnlyCalls.push({url,options});return {ok:true,json:async()=>({ok:true})};}}};
+vm.runInNewContext(apiModule,telegramOnlySandbox);
+const telegramOnlyApi=telegramOnlySandbox.window.MasajApi.createClient({
+  baseUrl:"https://example.test/api",
+  getInitData:()=>"telegram-init-data",
+  getAccessToken:async()=>"another-browser-session"
+});
+await telegramOnlyApi("/me");
+assert.equal(telegramOnlyCalls[0].options.headers.Authorization,undefined,"Normal Telegram requests never inherit a different browser session");
 const failingApi = {window:{fetch:async()=>({ok:false,status:403,json:async()=>({error:"Forbidden"})})}};
 vm.runInNewContext(apiModule,failingApi);
 const failingRequest=failingApi.window.MasajApi.createClient({baseUrl:"https://example.test/api"});
