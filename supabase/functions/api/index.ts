@@ -453,8 +453,8 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const receivedResults = await Promise.all(receivedQueries);
       for (const result of receivedResults) if (result.error) throw dbError(result.error);
       const received = receivedResults.flatMap((result: Any) => result.data ?? []);
-      const receivedIds = new Set(received.map((x: Any) => x.id));
-      return { sent: sentResult.data ?? [], received: received.filter((x: Any) => !receivedIds.has(x.id)) };
+      const sentIds = new Set((sentResult.data ?? []).map((x: Any) => x.id));
+      return { sent: sentResult.data ?? [], received: received.filter((x: Any) => !sentIds.has(x.id)) };
     }
 
     case "GET /partner/team": {
