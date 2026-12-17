@@ -46,7 +46,7 @@ const isStaff=()=>S.me&&['specialist','admin'].includes(S.me.user.role);
 /* ---------- admin panel ---------- */
 const {isAdmin,loadAdmin,adminTabs,specialistForm,serviceForm,viewAdminAppointments,viewAdminSpecialistServices,viewAdminSchedule,viewAdminAnalytics,viewAdminSupport,viewAdmin}=window.MasajAdminArea.createAdminArea({state:S,api,run,escapeHtml:esc,formatDate:fd,money,statusLabels:ST,rescheduleControls});
 const {viewSupport,legalFooter,viewLegal}=window.MasajInformationViews.createInformationViews({state:S,escapeHtml:esc,viewAdminSupport});
-const partnerArea=window.MasajPartnerArea.createPartnerArea({state:S,api,escapeHtml:esc,formatDate:fd});window.MasajPartnerAreaInstance=partnerArea;
+const partnerArea=window.MasajPartnerArea.createPartnerArea({state:S,api,escapeHtml:esc,formatDate:fd,render,say});window.MasajPartnerAreaInstance=partnerArea;
 
 // ---------- shell ----------
 function authScreen(){
@@ -115,12 +115,12 @@ function render(){
   const keep=document.activeElement&&document.activeElement.id;
   const hero='';
   const prog=S.tab=='book'?`<div class="prog">${[1,2,3,4].map(i=>`<i class="${i<=S.step?'on':''}"></i>`).join('')}</div>`:'';
-  const pageContent=S.tab==='legal'?viewLegal():S.tab==='partners'?partnerArea.view():hero+prog+(S.tab=='book'?[viewStep1,viewStep2,viewStep3,viewStep4][S.step-1]():S.tab=='mine'?viewMine():S.tab=='profile'?viewPatientProfile():S.tab=='admin'?viewAdmin():S.tab=='support'?viewSupport():viewCab());
+  const pageContent=S.tab==='legal'?viewLegal():S.tab==='partners'?partnerArea.view():S.tab==='moderation'?partnerArea.reviewView():hero+prog+(S.tab=='book'?[viewStep1,viewStep2,viewStep3,viewStep4][S.step-1]():S.tab=='mine'?viewMine():S.tab=='profile'?viewPatientProfile():S.tab=='admin'?viewAdmin():S.tab=='support'?viewSupport():viewCab());
   $('#app').innerHTML=S.chatId?viewChat():pageContent+(S.tab==='legal'?'':legalFooter()+authLinkPanel());
   bindAuthUi();
   if(S.tab==='partners')partnerArea.bind();
   if(S.tab!='book')$('#app').style.paddingTop='16px';else $('#app').style.paddingTop='';
-  const navItems=[['book','Запис','Запис'],['mine','Мої записи','Записи'],...(S.me.user.role==='patient'?[['profile','Мій профіль','Профіль']]:[]),...(S.me.user.role==='patient'||S.me.user.role==='specialist'?[['partners','Партнерам','Партнери']]:[]),...(isStaff()?[['cab','Кабінет','Кабінет']]:[]),['support','Тех.підтримка','Допомога'],...(isAdmin()?[['admin','Адмін','Адмін']]:[])];
+  const role=S.me.user.role;const navItems=[...(['patient','specialist','admin'].includes(role)?[['book','Запис','Запис'],['mine','Мої записи','Записи']]:[]),...(role==='patient'?[['profile','Мій профіль','Профіль']]:[]),...(['patient','specialist'].includes(role)?[['partners','Партнерам','Партнери']]:[]),...(isStaff()?[['cab','Кабінет','Кабінет']]:[]),...(['admin','moderator'].includes(role)?[['moderation','Модерація','Модерація']]:[]),...(['patient','specialist','admin','moderator'].includes(role)?[['support','Тех.підтримка','Допомога']]:[]),...(isAdmin()?[['admin','Адмін','Адмін']]:[])];
   $('#nav').innerHTML=navItems.map(([k,label,compact])=>`<button type="button" class="nav-item ${S.tab==k?'on':''}" data-a="tab" data-v="${k}" aria-current="${S.tab==k?'page':'false'}"><span class="nav-label-full">${label}</span><span class="nav-label-compact">${compact}</span></button>`).join('');
   if(keep){const e=document.getElementById(keep);e&&e.focus()}
   if(!hasTelegram){renderBrowserAction();return}
