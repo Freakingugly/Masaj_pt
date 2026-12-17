@@ -556,7 +556,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         const sent = await tg("sendMessage", {
           chat_id: String(telegramTarget),
           text: "Вас запросили до партнерської команди «" + profile.display_name + "». Відкрийте партнерський кабінет, щоб переглянути та прийняти запрошення.",
-          reply_markup: { inline_keyboard: [[{ text: "Відкрити партнерський кабінет", web_app: { url: "https://masaj-pt.pages.dev/" } }]] },
+          reply_markup: { inline_keyboard: [[{ text: "Відкрити партнерський кабінет", web_app: { url: "https://masaj-pt.pages.dev/?open=partners" } }]] },
         });
         telegramSent = sent?.ok === true;
         if (!telegramSent) console.warn("partner invitation Telegram delivery failed", sent?.description ?? "unknown error");
