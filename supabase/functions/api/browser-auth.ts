@@ -39,3 +39,33 @@ export async function verifyBrowserSession(
   }
   return profile;
 }
+
+
+export async function linkTelegramProfile(
+  sb: any,
+  telegramProfile: any,
+  authUser: any,
+  fail: AuthFailure,
+): Promise<any> {
+  const { data: currentLink, error: lookupError } = await sb.from("users")
+    .select("id,auth_user_id,email").eq("id", telegramProfile.id).single();
+  if (lookupError || !currentLink) fail(503, "Не вдалося перевірити профіль Telegram");
+  if (currentLink.auth_user_id && currentLink.auth_user_id !== authUser.id) {
+    fail(409, "До цього профілю Telegram уже привʼязано інший обліковий запис");
+  }
+  const { data: alreadyLinked, error: linkedError } = await sb.from("users")
+    .select("id").eq("auth_user_id", authUser.id).maybeSingle();
+  if (linkedError) fail(503, "Не вдалося перевірити привʼязку облікового запису");
+  if (alreadyLinked && alreadyLinked.id !== telegramProfile.id) {
+    fail(409, "Цей обліковий запис уже привʼязано до іншого профілю Masaj.pt");
+  }
+  const email = (authUser.email ?? "").trim().toLowerCase();
+  const { data: linked, error: linkError } = await sb.from("users")
+    .update({ auth_user_id: authUser.id, email, email_verified_at: authUser.email_confirmed_at })
+    .eq("id", telegramProfile.id).select("id,full_name,role,email").single();
+  if (linkError || !linked) {
+    if (linkError?.code === "23505") fail(409, "Ця пошта вже використовується іншим профілем");
+    fail(503, "Не вдалося привʼязати облікові записи");
+  }
+  return { profile: linked, email };
+}
