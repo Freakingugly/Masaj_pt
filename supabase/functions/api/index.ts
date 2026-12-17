@@ -150,6 +150,7 @@ async function enforceApiRateLimits(user: Any, method: string, path: string) {
     "/chat/send": { bucket: "chat-send", limit: 20, seconds: 60 },
     "/support/tickets": { bucket: "support-create", limit: 3, seconds: 3600 },
     "/reviews": { bucket: "review-create", limit: 5, seconds: 3600 },
+    "/patient-reviews": { bucket: "patient-review-create", limit: 5, seconds: 3600 },
     "/staff/service": { bucket: "service-create", limit: 10, seconds: 3600 },
     "/staff/profile/upload/sign": { bucket: "profile-upload", limit: 10, seconds: 600 },
     "/staff/profile/upload/complete": { bucket: "profile-upload", limit: 10, seconds: 600 },
@@ -729,10 +730,24 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const reviewIds = rows.length ? await sb.from("specialist_reviews").select("appointment_id").in("appointment_id", rows.map((r) => r.id)) : {data:[],error:null};
       if (reviewIds.error) throw dbError(reviewIds.error);
       const reviewed = new Set((reviewIds.data ?? []).map((r: Any) => r.appointment_id));
+      const patientIds = [...new Set(rows.map((r: Any) => r.patient_user_id).filter(Boolean))];
+      const patientReviewsResult = patientIds.length ? await sb.from("patient_reviews").select("appointment_id,patient_user_id,rating,comment,created_at").in("patient_user_id", patientIds) : {data:[],error:null};
+      if (patientReviewsResult.error) throw dbError(patientReviewsResult.error);
+      const patientRatingMap = new Map<string,{sum:number,count:number}>();
+      for (const review of patientReviewsResult.data ?? []) {
+        const rating = patientRatingMap.get(review.patient_user_id) ?? {sum:0,count:0};
+        rating.sum += Number(review.rating); rating.count++; patientRatingMap.set(review.patient_user_id,rating);
+      }
+      const appointmentPatientReviewMap = new Map((patientReviewsResult.data ?? []).map((r: Any) => [r.appointment_id,r]));
       return {
         appointments: rows.map((r) => ({
           id: r.id, status: r.status, date: r.appointment_date, start_time: hhmm(r.start_time), end_time: hhmm(r.end_time),
+          patient_user_id: r.patient_user_id,
           patient_full_name: r.patient_full_name, patient_phone: r.patient_phone, comment: r.comment,
+          patient_rating: patientRatingMap.get(r.patient_user_id)?.count ? Math.round(patientRatingMap.get(r.patient_user_id)!.sum / patientRatingMap.get(r.patient_user_id)!.count * 10) / 10 : null,
+          patient_rating_count: patientRatingMap.get(r.patient_user_id)?.count ?? 0,
+          patient_review: appointmentPatientReviewMap.get(r.id) ?? null,
+          can_rate_patient: r.status === "completed" && !appointmentPatientReviewMap.has(r.id),
           rejection_reason: r.rejection_reason, service_title: r.service_title, specialist_name: r.specialist_name,
           chat_closed_at: r.chat_closed_at ?? null, has_review: reviewed.has(r.id), chat_unread: unread.get(r.id) ?? 0,
           can_request_reschedule: (user.role === "specialist" || (user.role === "admin" && (r.patient_user_id !== user.id || minutesUntil(r.appointment_date, r.start_time) > CANCEL_MIN_HOURS * 60))) && ["pending", "confirmed"].includes(r.status) && r.reschedule_status !== "pending",
@@ -1135,6 +1150,22 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       }).select("id,rating,comment,created_at").single();
       if (error) throw dbError(error);
       await audit(user.telegram_id, "specialist_review_created", data.id, { specialist_id: appointment.specialist_id, rating });
+      return { ok: true, review: data };
+    }
+
+    case "POST /patient-reviews": {
+      need(user, STAFF);
+      const appointmentId = uuid(body.appointment_id);
+      const rating = intIn(body.rating, 1, 5, "Оцінка");
+      const comment = str(body.comment, 1000, "Коментар");
+      const { data: appointment, error: appointmentError } = await sb.from("appointments").select("id,patient_user_id,specialist_id,status").eq("id", appointmentId).maybeSingle();
+      if (appointmentError) throw dbError(appointmentError);
+      if (!appointment) throw new HttpError(404, "Запис не знайдено");
+      if (appointment.status !== "completed") throw bad("Оцінити пацієнта можна лише після завершеної послуги");
+      if (user.role === "specialist") { const specialist = await mySpecialist(user); if (!specialist || specialist.id !== appointment.specialist_id) throw new HttpError(403, "Немає доступу до цього запису"); }
+      const { data, error } = await sb.from("patient_reviews").insert({appointment_id:appointment.id,patient_user_id:appointment.patient_user_id,specialist_id:appointment.specialist_id,rating,comment}).select("id,rating,comment,created_at").single();
+      if (error) throw dbError(error);
+      await audit(user.telegram_id, "patient_review_created", data.id, { patient_user_id: appointment.patient_user_id, rating });
       return { ok: true, review: data };
     }
 
