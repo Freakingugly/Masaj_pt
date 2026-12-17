@@ -115,7 +115,7 @@ function render(){
   const keep=document.activeElement&&document.activeElement.id;
   const hero='';
   const prog=S.tab=='book'?`<div class="prog">${[1,2,3,4].map(i=>`<i class="${i<=S.step?'on':''}"></i>`).join('')}</div>`:'';
-  const pageContent=S.tab==='legal'?viewLegal():hero+prog+(S.tab=='book'?[viewStep1,viewStep2,viewStep3,viewStep4][S.step-1]():S.tab=='mine'?viewMine():S.tab=='profile'?viewPatientProfile():S.tab=='admin'?viewAdmin():S.tab=='support'?viewSupport():viewCab());
+  const pageContent=S.tab==='legal'?viewLegal():S.tab==='partners'?partnerArea.view():hero+prog+(S.tab=='book'?[viewStep1,viewStep2,viewStep3,viewStep4][S.step-1]():S.tab=='mine'?viewMine():S.tab=='profile'?viewPatientProfile():S.tab=='admin'?viewAdmin():S.tab=='support'?viewSupport():viewCab());
   $('#app').innerHTML=S.chatId?viewChat():pageContent+(S.tab==='legal'?'':legalFooter()+authLinkPanel());
   bindAuthUi();
   if(S.tab==='partners')partnerArea.bind();
