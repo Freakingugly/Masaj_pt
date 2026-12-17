@@ -2,7 +2,7 @@
   function createSpecialistActions(deps){
     const {S,tg,$,run,say,render,discoverNearbySettlements,stopChatPolling,loadMine,loadCab,loadAdmin,isAdmin,rejectModal,loadPublicReviews,openRescheduleRequestModal,openChat,fetchStaffAppointments,spId,api,loadDays}=deps;
     const confirmAction=(message,callback)=>{if(tg&&typeof tg.showConfirm==="function"){tg["showConfirm"](message,callback);return;}callback(typeof root.confirm==="function"?root.confirm(message):false);};
-    const handled=new Set(["geo-discover","staff-more","staff-filter","appointment-complete","appointment-no-show","share-earnings","profile-save","profile-media-delete","staff-cal-month","staff-cal-date","service-form-open","service-form-close","service-create","service-edit","service-edit-close","service-edit-save","service-toggle","service-remove","sched-add","sched-del","reschedule-propose","ok","no","save","off","off-hours","deloff"]);
+    const handled=new Set(["geo-discover","staff-more","staff-filter","appointment-complete","appointment-no-show","patient-review-submit","share-earnings","profile-save","profile-media-delete","staff-cal-month","staff-cal-date","service-form-open","service-form-close","service-create","service-edit","service-edit-close","service-edit-save","service-toggle","service-remove","sched-add","sched-del","reschedule-propose","ok","no","save","off","off-hours","deloff"]);
     function handle(a,d,el){
       if(!handled.has(a))return false;
       if (a==='geo-discover') {
@@ -15,6 +15,10 @@
       }
       if (a==='staff-filter'&&['planned','completed','rejected','cancelled','transferred','all'].includes(d.v)) {
         {S.staffFilter=d.v;S.staffPage=10;render()}
+        return true;
+      }
+      if (a==='patient-review-submit') {
+        run(async()=>{const rating=Number($('#patient-review-rating-'+d.id).value),comment=$('#patient-review-comment-'+d.id).value;await api('/patient-reviews',{appointment_id:d.id,rating,comment});S.reqs=await fetchStaffAppointments();if(S.ct==='cal')S.staffCalendar=(await api('/staff/appointments')).appointments;say('Оцінку пацієнта збережено')})
         return true;
       }
       if (a==='appointment-complete'||a==='appointment-no-show') {
