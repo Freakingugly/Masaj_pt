@@ -124,6 +124,17 @@ assert.equal(apiCalls[0].url,"https://example.test/api/appointments");
 assert.equal(apiCalls[0].options.method,"POST");
 assert.equal(apiCalls[0].options.headers["X-Telegram-Init-Data"],"telegram-init");
 assert.equal(JSON.parse(apiCalls[0].options.body).specialist_id,"spec-1");
+const dualAuthCalls=[];
+const dualAuthSandbox={window:{fetch:async(url,options)=>{dualAuthCalls.push({url,options});return {ok:true,json:async()=>({ok:true})};}}};
+vm.runInNewContext(apiModule,dualAuthSandbox);
+const dualAuthApi=dualAuthSandbox.window.MasajApi.createClient({
+  baseUrl:"https://example.test/api",
+  getInitData:()=>"verified-telegram-init-data",
+  getAccessToken:async()=>"supabase-access-token"
+});
+await dualAuthApi("/auth/link",{});
+assert.equal(dualAuthCalls[0].options.headers["X-Telegram-Init-Data"],"verified-telegram-init-data","Account linking sends verified Telegram initData");
+assert.equal(dualAuthCalls[0].options.headers.Authorization,"Bearer supabase-access-token","Account linking sends the Supabase bearer session");
 const failingApi = {window:{fetch:async()=>({ok:false,status:403,json:async()=>({error:"Forbidden"})})}};
 vm.runInNewContext(apiModule,failingApi);
 const failingRequest=failingApi.window.MasajApi.createClient({baseUrl:"https://example.test/api"});
