@@ -3,6 +3,7 @@ import {
   decideAppointment, BOT_TOKEN, ADMIN_ID, TZ,
 } from "./shared.ts";
 import { countAppointmentsOutsideWeeklySchedule } from "./schedule-guards.mjs";
+import { verifyBrowserSession as verifyBrowserSessionWithClient, verifyConfirmedAuthUser as verifyConfirmedAuthUserWithClient } from "./browser-auth.ts";
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -60,34 +61,12 @@ async function verifyInitData(raw: string): Promise<Any> {
 }
 
 // ---------- Supabase Auth bearer verification (browser sessions) ----------
+const authFailure = (status: number, message: string): never => { throw new HttpError(status, message); };
 async function verifyConfirmedAuthUser(token: string): Promise<Any> {
-  if (!token) throw new HttpError(401, "Не авторизовано");
-  const { data, error } = await sb.auth.getUser(token);
-  const authUser = data?.user;
-  if (error || !authUser) throw new HttpError(401, "Сесія браузера недійсна або завершилася");
-  if (!authUser.email_confirmed_at) throw new HttpError(403, "Підтвердіть електронну пошту перед входом");
-  const email = (authUser.email ?? "").trim().toLowerCase();
-  if (!email) throw new HttpError(403, "Для цього облікового запису не знайдено підтверджену пошту");
-  return authUser;
+  return await verifyConfirmedAuthUserWithClient(sb, token, authFailure);
 }
-
 async function verifyBrowserSession(token: string): Promise<Any> {
-  const authUser = await verifyConfirmedAuthUser(token);
-  const { data: profile, error: profileError } = await sb.from("users")
-    .select("*").eq("auth_user_id", authUser.id).maybeSingle();
-  if (profileError) throw new HttpError(503, "Не вдалося перевірити профіль користувача");
-  if (!profile) throw new HttpError(403, "Обліковий запис ще не повʼязаний із профілем Masaj.pt");
-
-  const verifiedEmail = (authUser.email ?? "").trim().toLowerCase();
-  if ((profile.email ?? "").trim().toLowerCase() !== verifiedEmail ||
-      !profile.email_verified_at) {
-    const { data: updated, error: updateError } = await sb.from("users")
-      .update({ email: verifiedEmail, email_verified_at: authUser.email_confirmed_at })
-      .eq("id", profile.id).select("*").single();
-    if (updateError || !updated) throw new HttpError(503, "Не вдалося оновити підтверджену пошту профілю");
-    return updated;
-  }
-  return profile;
+  return await verifyBrowserSessionWithClient(sb, token, authFailure);
 }
 
 // ---------- helpers ----------
