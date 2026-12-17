@@ -59,6 +59,32 @@ async function verifyInitData(raw: string): Promise<Any> {
   return user;
 }
 
+// ---------- Supabase Auth bearer verification (browser sessions) ----------
+async function verifyBrowserSession(token: string): Promise<Any> {
+  if (!token) throw new HttpError(401, "Не авторизовано");
+  const { data, error } = await sb.auth.getUser(token);
+  const authUser = data?.user;
+  if (error || !authUser) throw new HttpError(401, "Сесія браузера недійсна або завершилася");
+  if (!authUser.email_confirmed_at) throw new HttpError(403, "Підтвердіть електронну пошту перед входом");
+
+  const { data: profile, error: profileError } = await sb.from("users")
+    .select("*").eq("auth_user_id", authUser.id).maybeSingle();
+  if (profileError) throw new HttpError(503, "Не вдалося перевірити профіль користувача");
+  if (!profile) throw new HttpError(403, "Обліковий запис ще не повʼязаний із профілем Masaj.pt");
+
+  const verifiedEmail = (authUser.email ?? "").trim().toLowerCase();
+  if (!verifiedEmail) throw new HttpError(403, "Для цього облікового запису не знайдено підтверджену пошту");
+  if ((profile.email ?? "").trim().toLowerCase() !== verifiedEmail ||
+      !profile.email_verified_at) {
+    const { data: updated, error: updateError } = await sb.from("users")
+      .update({ email: verifiedEmail, email_verified_at: authUser.email_confirmed_at })
+      .eq("id", profile.id).select("*").single();
+    if (updateError || !updated) throw new HttpError(503, "Не вдалося оновити підтверджену пошту профілю");
+    return updated;
+  }
+  return profile;
+}
+
 // ---------- helpers ----------
 const str = (v: unknown, max: number, field: string, required = false): string | null => {
   const s = v === undefined || v === null ? "" : String(v).trim();
@@ -1685,9 +1711,14 @@ Deno.serve(async (req) => {
       return json(await runScheduledReminders());
     }
     const auth = req.headers.get("authorization") ?? "";
-    const raw = req.headers.get("x-telegram-init-data") ?? (auth.toLowerCase().startsWith("tma ") ? auth.slice(4) : "");
-    const initUser = await verifyInitData(raw);
-    const user = await ensureUser(initUser);
+    let user: Any;
+    if (auth.toLowerCase().startsWith("bearer ")) {
+      user = await verifyBrowserSession(auth.slice(7).trim());
+    } else {
+      const raw = req.headers.get("x-telegram-init-data") ?? (auth.toLowerCase().startsWith("tma ") ? auth.slice(4) : "");
+      const initUser = await verifyInitData(raw);
+      user = await ensureUser(initUser);
+    }
     await enforceApiRateLimits(user, req.method, path);
     const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
     return json(await route(req.method, path, { user, body, q: url.searchParams }));
