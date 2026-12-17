@@ -3,7 +3,7 @@ import {
   decideAppointment, BOT_TOKEN, ADMIN_ID, TZ,
 } from "./shared.ts";
 import { countAppointmentsOutsideWeeklySchedule } from "./schedule-guards.mjs";
-import { verifyBrowserSession as verifyBrowserSessionWithClient, verifyConfirmedAuthUser as verifyConfirmedAuthUserWithClient } from "./browser-auth.ts";
+import { linkTelegramProfile, verifyBrowserSession as verifyBrowserSessionWithClient, verifyConfirmedAuthUser as verifyConfirmedAuthUserWithClient } from "./browser-auth.ts";
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -1704,26 +1704,7 @@ Deno.serve(async (req) => {
       const authUser = await verifyConfirmedAuthUser(auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : "");
       const telegramProfile = await ensureUser(initUser);
       await enforceApiRateLimits(telegramProfile, req.method, path);
-      const { data: currentLink, error: lookupError } = await sb.from("users")
-        .select("id,auth_user_id,email").eq("id", telegramProfile.id).single();
-      if (lookupError || !currentLink) throw new HttpError(503, "Не вдалося перевірити профіль Telegram");
-      if (currentLink.auth_user_id && currentLink.auth_user_id !== authUser.id) {
-        throw new HttpError(409, "До цього профілю Telegram уже привʼязано інший обліковий запис");
-      }
-      const { data: alreadyLinked, error: linkedError } = await sb.from("users")
-        .select("id").eq("auth_user_id", authUser.id).maybeSingle();
-      if (linkedError) throw new HttpError(503, "Не вдалося перевірити привʼязку облікового запису");
-      if (alreadyLinked && alreadyLinked.id !== telegramProfile.id) {
-        throw new HttpError(409, "Цей обліковий запис уже привʼязано до іншого профілю Masaj.pt");
-      }
-      const email = (authUser.email ?? "").trim().toLowerCase();
-      const { data: linked, error: linkError } = await sb.from("users")
-        .update({ auth_user_id: authUser.id, email, email_verified_at: authUser.email_confirmed_at })
-        .eq("id", telegramProfile.id).select("id,full_name,role,email").single();
-      if (linkError || !linked) {
-        if (linkError?.code === "23505") throw new HttpError(409, "Ця пошта вже використовується іншим профілем");
-        throw new HttpError(503, "Не вдалося привʼязати облікові записи");
-      }
+      const { profile: linked, email } = await linkTelegramProfile(sb, telegramProfile, authUser, (status, message) => { throw new HttpError(status, message); });
       await audit(telegramProfile.telegram_id ?? null, "browser_account_linked", String(linked.id), { email });
       return json({ ok: true, profile: linked });
     }
