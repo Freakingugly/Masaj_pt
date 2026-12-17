@@ -2,8 +2,11 @@
   function createClient({baseUrl,getInitData=()=>'',getAccessToken=()=>null}){
     if(!baseUrl)throw new Error('API base URL is required');
     return async function api(path,body){
-      const headers={'Content-Type':'application/json','X-Telegram-Init-Data':getInitData()||''};
-      const token=await getAccessToken();
+      const initData=getInitData()||'';
+      const headers={'Content-Type':'application/json','X-Telegram-Init-Data':initData};
+      // In Telegram mode, keep normal app requests bound to Telegram identity.
+      // Send the Supabase token only for the explicit dual-proof link endpoint.
+      const token=(!initData||path==='/auth/link')?await getAccessToken():null;
       if(token)headers.Authorization='Bearer '+token;
       const response=await global.fetch(baseUrl+path,{
         method:body?'POST':'GET',
