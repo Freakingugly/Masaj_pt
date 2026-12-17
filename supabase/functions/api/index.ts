@@ -520,7 +520,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         const token = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
         const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
         values.token_hash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
-        inviteUrl = "https://masaj-pt.pages.dev/?partner_invite=" + token;
+        inviteUrl = "https://masaj-pt.pages.dev/#partner_invite=" + token;
       }
       const { data: profile, error: profileError } = await sb.from("partner_profiles")
         .select("display_name,owner_user_id").eq("id", profileId).maybeSingle();
