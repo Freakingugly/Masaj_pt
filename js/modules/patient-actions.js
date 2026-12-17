@@ -1,7 +1,7 @@
 (function(root){
   function createPatientActions(deps){
     const {S,tg,$,run,say,render,discoverNearbySettlements,stopChatPolling,loadMine,loadCab,loadAdmin,isAdmin,rejectModal,loadPublicReviews,openRescheduleRequestModal,openChat,fetchStaffAppointments,spId,api,loadDays}=deps;
-    const confirmAction=(message,callback)=>{if(tg&&typeof tg.showConfirm==="function"){confirmAction(message,callback);return;}callback(typeof root.confirm==="function"?root.confirm(message):false);};
+    const confirmAction=(message,callback)=>{if(tg&&typeof tg.showConfirm==="function"){tg["showConfirm"](message,callback);return;}callback(typeof root.confirm==="function"?root.confirm(message):false);};
     const handled=new Set(["mine-more","mine-filter","review-submit","chat-close","chat-delete-rejected","chat-close-for-all","chat-send","cancel","reschedule-respond"]);
     function handle(a,d,el){
       if(!handled.has(a))return false;
