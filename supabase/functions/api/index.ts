@@ -495,7 +495,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         if (!/^\d{1,20}$/.test(target) || /^0+$/.test(target)) throw bad("Telegram ID має містити лише цифри");
         values.target_telegram_id = target;
         if (String(user.telegram_id ?? "") === target) throw bad("Не можна запросити самого себе");
-        const found = await sb.from("users").select("id").eq("telegram_id", target).maybeSingle();
+        const found = await sb.from("users").select("id,telegram_id").eq("telegram_id", target).maybeSingle();
         if (found.error) throw dbError(found.error);
         targetUser = found.data;
       } else if (method === "email") {
@@ -503,7 +503,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target)) throw bad("Вкажіть коректний email");
         if (String(user.email ?? "").toLowerCase() === target) throw bad("Не можна запросити самого себе");
         values.target_email_normalized = target;
-        const found = await sb.from("users").select("id").eq("email", target).not("email_verified_at", "is", null).maybeSingle();
+        const found = await sb.from("users").select("id,telegram_id").eq("email", target).not("email_verified_at", "is", null).maybeSingle();
         if (found.error) throw dbError(found.error);
         targetUser = found.data;
       } else if (method === "phone") {
@@ -512,7 +512,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         if (!target) throw bad("Вкажіть коректний номер телефону");
         if (user.phone && normalizePhone(String(user.phone)) === target) throw bad("Не можна запросити самого себе");
         values.target_phone_normalized = target;
-        const found = await sb.from("users").select("id,phone").not("phone", "is", null).limit(1000);
+        const found = await sb.from("users").select("id,phone,telegram_id").not("phone", "is", null).limit(1000);
         if (found.error) throw dbError(found.error);
         targetUser = (found.data ?? []).find((row: Any) => normalizePhone(String(row.phone)) === target) ?? null;
       } else {
@@ -527,11 +527,18 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (profileError) throw dbError(profileError);
       if (!profile) throw new HttpError(404, "Партнерський профіль не знайдено");
       if (targetUser?.id === profile.owner_user_id) throw bad("Ця людина вже є власником профілю");
+      if (targetUser?.id) {
+        const { data: existingMember, error: memberLookupError } = await sb.from("partner_members")
+          .select("status").eq("partner_profile_id", profileId).eq("user_id", targetUser.id).maybeSingle();
+        if (memberLookupError) throw dbError(memberLookupError);
+        if (existingMember?.status === "active") throw new HttpError(409, "Ця людина вже є учасником команди");
+      }
       const { data: invitation, error } = await sb.from("partner_invitations").insert({
         partner_profile_id: profileId, invited_by_user_id: user.id, invite_method: method,
         ...values, expires_at: new Date(Date.now() + 7 * 86400000).toISOString(),
       }).select("id,partner_profile_id,invite_method,status,expires_at,created_at").single();
       if (error) throw dbError(error);
+      let notificationCreated = false;
       if (targetUser?.id) {
         const { error: notificationError } = await sb.from("user_notifications").insert({
           recipient_user_id: targetUser.id, notification_type: "partner_invitation",
@@ -541,9 +548,21 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
           dedupe_key: "partner-invitation:" + invitation.id,
         });
         if (notificationError) console.error("partner invitation notification failed", notificationError);
+        else notificationCreated = true;
       }
-      await audit(user.telegram_id ?? null, "partner_invitation_created", invitation.id, { partner_profile_id: profileId, invite_method: method });
-      return { invitation, invite_url: inviteUrl, notification_created: Boolean(targetUser?.id) };
+      const telegramTarget = method === "telegram" ? values.target_telegram_id : targetUser?.telegram_id;
+      let telegramSent = false;
+      if (telegramTarget) {
+        const sent = await tg("sendMessage", {
+          chat_id: String(telegramTarget),
+          text: "Вас запросили до партнерської команди «" + profile.display_name + "». Відкрийте партнерський кабінет, щоб переглянути та прийняти запрошення.",
+          reply_markup: { inline_keyboard: [[{ text: "Відкрити партнерський кабінет", web_app: { url: "https://masaj-pt.pages.dev/" } }]] },
+        });
+        telegramSent = sent?.ok === true;
+        if (!telegramSent) console.warn("partner invitation Telegram delivery failed", sent?.description ?? "unknown error");
+      }
+      await audit(user.telegram_id ?? null, "partner_invitation_created", invitation.id, { partner_profile_id: profileId, invite_method: method, telegram_sent: telegramSent });
+      return { invitation, invite_url: inviteUrl, notification_created: notificationCreated, telegram_sent: telegramSent };
     }
 
     case "POST /partner/invitations/accept": {
