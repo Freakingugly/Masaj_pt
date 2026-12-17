@@ -460,7 +460,7 @@ assert.ok(locationModule.includes("function specialistPlaces(p)") && bookingView
 assert.ok(specialistModule.includes("loc-studio") && specialistModule.includes("loc-base-visit") && specialistModule.includes("loc-radius") && specialistModule.includes("loc-additional") && specialistModule.includes("loc-excluded"), "Specialist can configure studio, travel radius, included and excluded places");
 assert.ok(specialistModule.includes("loc-fee-mode") && specialistModule.includes("loc-fee-amount"), "Specialist can define travel fee terms");
 assert.ok(css.includes(".specialist-location-summary") && css.includes(".location-filter"), "Service area UI styles are present");
-assert.ok(html.includes("20261216.30"), "Service area and booking assets use refreshed cache version");
+assert.ok(html.includes("20261217.01"), "Service area and booking assets use refreshed cache version");
 assert.ok(js.includes("refreshVisibleAppointments") && js.includes("setInterval(refreshVisibleAppointments,8000)") && js.includes("visibilitychange"), "Patient and specialist appointment lists refresh automatically without a page reload");
 
 assert.ok(actionsModule.includes("x[3]==='кабінет'") && actionsModule.includes("x[3]==='обидва'"), "Additional locations support studio, travel, or both");
