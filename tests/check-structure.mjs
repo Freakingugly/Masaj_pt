@@ -412,6 +412,11 @@ const rateLimitMigration = await readFile(new URL("../supabase/migrations/202612
 assert.ok(rateLimitMigration.includes("public.api_rate_limits") && rateLimitMigration.toLowerCase().includes("enable row level security"), "Rate-limit storage is protected by RLS");
 assert.ok(rateLimitMigration.includes("SECURITY INVOKER") && rateLimitMigration.includes("GRANT EXECUTE ON FUNCTION public.consume_api_rate_limit") && rateLimitMigration.includes("TO service_role"), "Rate-limit RPC runs with caller privileges and is restricted to service role");
 assert.ok(apiSource.includes("consume_api_rate_limit") && apiSource.includes("enforceApiRateLimits") && apiSource.includes('"Retry-After"'), "API enforces database-backed rate limits and returns Retry-After");
+assert.ok(apiSource.includes("async function verifyConfirmedAuthUser") && apiSource.includes("sb.auth.getUser(token)"), "Browser sessions are verified server-side through Supabase Auth");
+assert.ok(apiSource.includes('path === "/auth/link"') && apiSource.includes("verifyInitData(rawTelegram)") && apiSource.includes("verifyConfirmedAuthUser"), "Account linking requires both a verified Telegram session and confirmed email session");
+assert.ok(apiSource.includes("alreadyLinked.id !== telegramProfile.id") && apiSource.includes('browser_account_linked'), "Account linking rejects identity conflicts and records an audit event");
+assert.ok(authModule.includes("SUPABASE_PUBLISHABLE_KEY") && authModule.includes("signInWithPassword") && authModule.includes("signUp") && authModule.includes("resetPasswordForEmail"), "Browser auth client provides email sign-in, sign-up, and password reset");
+assert.ok(js.includes("getAccessToken:()=>window.MasajAuth.getAccessToken()"), "Main API client can attach the browser session");
 for (const limit of ['"/appointments": { bucket: "appointments", limit: 5, seconds: 600 }','"/chat/send": { bucket: "chat-send", limit: 20, seconds: 60 }','"/support/tickets": { bucket: "support-create", limit: 3, seconds: 3600 }']) {
   assert.ok(apiSource.includes(limit), `API has a dedicated anti-spam rule: ${limit}`);
 }
