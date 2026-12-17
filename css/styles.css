@@ -740,3 +740,5 @@ nav button.on{color:#1b281d}
 
 .telegram-auth-entry{display:flex;align-items:center;justify-content:center;gap:10px;text-decoration:none;text-align:center;background:#229ed9!important;border-color:#229ed9!important;color:#fff!important;font-weight:700}
 .telegram-auth-entry:focus-visible{outline:3px solid rgba(34,158,217,.45);outline-offset:3px}
+
+.telegram-auth-fallback{display:block;text-align:center;font-size:.9rem;color:var(--muted,#aeb9b4);text-decoration:underline;margin-top:-.35rem;padding:.35rem}
