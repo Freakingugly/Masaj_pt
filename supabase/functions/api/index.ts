@@ -325,6 +325,106 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       return { profile: { full_name: account.data?.full_name ?? appointment.patient_full_name, registered_at: account.data?.created_at ?? null, completed_services: completed, rating_average: average, rating_count: reviews.length } };
     }
 
+    case "GET /partner/application": {
+      const { data, error } = await sb.from("partner_applications").select("id,partner_type,applicant_name,status,admin_note,created_at,updated_at").eq("applicant_user_id", user.id).order("created_at", { ascending: false }).limit(10);
+      if (error) throw dbError(error);
+      return { applications: data ?? [] };
+    }
+
+    case "POST /partner/application": {
+      if (!["patient", "specialist"].includes(user.role)) throw new HttpError(403, "Подати партнерську заявку можна з особистого профілю");
+      const partnerType = str(body.partner_type, 40, "Тип партнера", true)!;
+      if (!["specialist", "salon_spa_studio", "brand_supplier", "training_center"].includes(partnerType)) throw bad("Оберіть коректний тип партнера");
+      const applicantName = str(body.applicant_name ?? user.full_name, 160, "Ім’я", true)!;
+      const phone = normalizePhone(str(body.phone ?? user.phone, 30, "Телефон", true)!);
+      if (!phone) throw bad("Вкажіть коректний номер телефону");
+      const email = String(user.email ?? "").trim().toLowerCase();
+      if (!email || !user.email_verified_at) throw new HttpError(409, "Для партнерської заявки спочатку підтвердіть email у своєму профілі");
+      const submitted = body.details && typeof body.details === "object" && !Array.isArray(body.details) ? body.details : {};
+      const details = {
+        display_name: str(submitted.display_name, 160, "Назва партнера", true),
+        description: str(submitted.description, 3000, "Опис"),
+        website: str(submitted.website, 300, "Сайт"),
+        location: str(submitted.location, 300, "Місто / адреса"),
+      };
+      const { data, error } = await sb.from("partner_applications").insert({
+        applicant_user_id: user.id, partner_type: partnerType, applicant_name: applicantName,
+        email, email_normalized: email, phone, phone_normalized: phone, submitted_data: details,
+      }).select("id,partner_type,applicant_name,status,created_at").single();
+      if (error) throw dbError(error);
+      await sb.from("user_notifications").insert({
+        recipient_user_id: user.id, notification_type: "partner_application_submitted",
+        title: "Партнерську заявку надіслано",
+        body: "Адміністратор перевірить заявку та повідомить про результат.",
+        data: { application_id: data.id },
+        dedupe_key: "partner-application-submitted:" + data.id,
+      });
+      await audit(user.telegram_id ?? null, "partner_application_submitted", data.id, { partner_type: partnerType });
+      return { application: data };
+    }
+
+    case "GET /admin/partner-applications": {
+      need(user, ["admin", "moderator"]);
+      const status = q.get("status");
+      let query = sb.from("partner_applications").select("id,applicant_user_id,partner_profile_id,partner_type,applicant_name,email,phone,submitted_data,status,admin_note,created_at,updated_at").order("created_at", { ascending: false }).limit(300);
+      if (status && ["new", "reviewing", "needs_info", "approved", "rejected", "suspended"].includes(status)) query = query.eq("status", status);
+      const { data, error } = await query;
+      if (error) throw dbError(error);
+      return { applications: data ?? [] };
+    }
+
+    case "POST /admin/partner-application/review": {
+      need(user, ["admin", "moderator"]);
+      const id = uuid(body.id);
+      const decision = str(body.status, 20, "Статус", true)!;
+      if (!["reviewing", "needs_info", "approved", "rejected", "suspended"].includes(decision)) throw bad("Некоректне рішення");
+      const note = str(body.admin_note, 2000, "Коментар");
+      const { data: application, error: loadError } = await sb.from("partner_applications").select("*").eq("id", id).maybeSingle();
+      if (loadError) throw dbError(loadError);
+      if (!application) throw new HttpError(404, "Заявку не знайдено");
+      if (application.status === "approved" || application.status === "rejected") throw new HttpError(409, "Цю заявку вже остаточно розглянуто");
+      let profileId = application.partner_profile_id;
+      if (decision === "approved") {
+        const d = application.submitted_data ?? {};
+        const { data: profile, error: profileError } = await sb.from("partner_profiles").insert({
+          partner_type: application.partner_type, owner_user_id: application.applicant_user_id,
+          display_name: d.display_name || application.applicant_name, description: d.description ?? null,
+          phone: application.phone, phone_normalized: application.phone_normalized,
+          email: application.email, email_normalized: application.email_normalized,
+          website: d.website ?? null, location: d.location ?? null,
+          status: "approved", is_public: false, approved_at: new Date().toISOString(), approved_by_user_id: user.id,
+        }).select("id").single();
+        if (profileError) throw dbError(profileError);
+        profileId = profile.id;
+        const { error: memberError } = await sb.from("partner_members").insert({
+          partner_profile_id: profileId, user_id: application.applicant_user_id,
+          member_role: "owner", status: "active", invited_by_user_id: user.id, accepted_at: new Date().toISOString(),
+        });
+        if (memberError) throw dbError(memberError);
+      }
+      const { data: updated, error } = await sb.from("partner_applications").update({
+        status: decision, admin_note: note, reviewed_by_user_id: user.id,
+        reviewed_at: new Date().toISOString(), partner_profile_id: profileId,
+      }).eq("id", id).select("id,status,partner_profile_id,admin_note,reviewed_at").single();
+      if (error) throw dbError(error);
+      await sb.from("user_notifications").insert({
+        recipient_user_id: application.applicant_user_id,
+        notification_type: "partner_application_" + decision,
+        title: decision === "approved" ? "Партнерську заявку схвалено" : decision === "rejected" ? "Партнерську заявку відхилено" : decision === "needs_info" ? "Потрібна інформація до заявки" : "Оновлено статус партнерської заявки",
+        body: note || (decision === "approved" ? "Ваш партнерський профіль створено. Наразі він приватний." : "Перевірте статус вашої партнерської заявки."),
+        data: { application_id: id, partner_profile_id: profileId },
+        dedupe_key: "partner-application-review:" + id + ":" + decision,
+      });
+      await audit(user.telegram_id ?? null, "partner_application_" + decision, id, { partner_profile_id: profileId });
+      return { application: updated };
+    }
+
+    case "GET /partner/profiles": {
+      const { data, error } = await sb.from("partner_members").select("partner_profile_id,member_role,status,partner_profiles(id,partner_type,display_name,description,phone,email,website,location,status,is_public,created_at)").eq("user_id", user.id).eq("status", "active");
+      if (error) throw dbError(error);
+      return { profiles: data ?? [] };
+    }
+
     case "GET /me": {
       const sp = STAFF.includes(user.role) ? await mySpecialist(user) : null;
       return { user: { id: user.id, telegram_id: user.telegram_id, full_name: user.full_name, phone: user.phone, role: user.role, email: user.email ?? null }, specialist_id: sp?.id ?? null };
