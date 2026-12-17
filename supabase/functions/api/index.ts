@@ -538,6 +538,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         ...values, expires_at: new Date(Date.now() + 7 * 86400000).toISOString(),
       }).select("id,partner_profile_id,invite_method,status,expires_at,created_at").single();
       if (error) throw dbError(error);
+      if (!inviteUrl) inviteUrl = "https://masaj-pt.pages.dev/?open=partners&invitation=" + encodeURIComponent(invitation.id);
       let notificationCreated = false;
       if (targetUser?.id) {
         const { error: notificationError } = await sb.from("user_notifications").insert({
