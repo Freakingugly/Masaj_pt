@@ -17,6 +17,8 @@
     return data.session||null;
   }
   async function getAccessToken(){
+    // Telegram-only mode must keep working even if the optional auth CDN is unavailable.
+    if(!global.supabase?.createClient)return null;
     const session=await getSession();
     return session?.access_token||null;
   }
