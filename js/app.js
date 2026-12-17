@@ -168,6 +168,7 @@ const appointmentPollTimer=setInterval(refreshVisibleAppointments,8000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshVisibleAppointments()});
 
 (async function init(){
+  if(window.location.hash.includes('type=recovery')){render();return}
   if(hasTelegram){
     tg.ready();tg.expand();
     tg.MainButton.onClick(main);
