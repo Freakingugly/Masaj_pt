@@ -492,7 +492,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       let inviteUrl: string | null = null;
       if (method === "telegram") {
         const target = str(body.target, 20, "Telegram ID", true)!;
-        if (!/^\d{1,20}$/.test(target) || /^0+$/.test(target)) throw bad("Telegram ID має містити лише цифри");
+        if (!/^\d{1,20}$/.test(target) || /^0+$/.test(target) || BigInt(target) > 9223372036854775807n) throw bad("Вкажіть коректний Telegram ID користувача");
         values.target_telegram_id = target;
         if (String(user.telegram_id ?? "") === target) throw bad("Не можна запросити самого себе");
         const found = await sb.from("users").select("id,telegram_id").eq("telegram_id", target).maybeSingle();
