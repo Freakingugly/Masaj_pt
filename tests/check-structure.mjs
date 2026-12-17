@@ -127,14 +127,21 @@ assert.equal(apiCalls[0].url,"https://example.test/api/appointments");
 assert.equal(apiCalls[0].options.method,"POST");
 assert.equal(apiCalls[0].options.headers["X-Telegram-Init-Data"],"telegram-init");
 assert.equal(JSON.parse(apiCalls[0].options.body).specialist_id,"spec-1");
-const authSandbox={location:{origin:"https://masaj-pt.pages.dev",pathname:"/"},supabase:{createClient:()=>({auth:{
-  getSession:async()=>({data:{session:{access_token:"session-token"}},error:null}),
-  signInWithPassword:async credentials=>({data:{user:{email:credentials.email}},error:null}),
-  signUp:async credentials=>({data:{user:{email:credentials.email}},error:null}),
-  resetPasswordForEmail:async()=>({error:null}),
-  signOut:async()=>({error:null}),
-  onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})
-}})}}};
+const authSandbox={
+  location:{origin:"https://masaj-pt.pages.dev",pathname:"/"},
+  supabase:{
+    createClient(){
+      return {auth:{
+        getSession:async()=>({data:{session:{access_token:"session-token"}},error:null}),
+        signInWithPassword:async credentials=>({data:{user:{email:credentials.email}},error:null}),
+        signUp:async credentials=>({data:{user:{email:credentials.email}},error:null}),
+        resetPasswordForEmail:async()=>({error:null}),
+        signOut:async()=>({error:null}),
+        onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})
+      }};
+    }
+  }
+};
 vm.runInNewContext(authModule,{window:authSandbox,URLSearchParams});
 const auth=authSandbox.MasajAuth;
 assert.equal(await auth.getAccessToken(),"session-token","Browser auth exposes the Supabase access token for API requests");
