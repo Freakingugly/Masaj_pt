@@ -46,7 +46,7 @@ const isStaff=()=>S.me&&['specialist','admin'].includes(S.me.user.role);
 /* ---------- admin panel ---------- */
 const {isAdmin,loadAdmin,adminTabs,specialistForm,serviceForm,viewAdminAppointments,viewAdminSpecialistServices,viewAdminSchedule,viewAdminAnalytics,viewAdminSupport,viewAdmin}=window.MasajAdminArea.createAdminArea({state:S,api,run,escapeHtml:esc,formatDate:fd,money,statusLabels:ST,rescheduleControls});
 const {viewSupport,legalFooter,viewLegal}=window.MasajInformationViews.createInformationViews({state:S,escapeHtml:esc,viewAdminSupport});
-const partnerArea=window.MasajPartnerArea.createPartnerArea({state:S,api,escapeHtml:esc,formatDate:fd});
+const partnerArea=window.MasajPartnerArea.createPartnerArea({state:S,api,escapeHtml:esc,formatDate:fd});window.MasajPartnerAreaInstance=partnerArea;
 
 // ---------- shell ----------
 function authScreen(){
