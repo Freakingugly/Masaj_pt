@@ -22,6 +22,8 @@ jobs:
         run: node --check js/modules/location.js
       - name: Check API client module syntax
         run: node --check js/modules/api-client.js
+      - name: Check browser auth module syntax
+        run: node --check js/modules/auth.js
       - name: Check reviews module syntax
         run: node --check js/modules/reviews.js
       - name: Check booking views module syntax
