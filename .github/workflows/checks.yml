@@ -41,6 +41,8 @@ jobs:
         run: node --check js/modules/specialist-area.js
       - name: Check admin area module syntax
         run: node --check js/modules/admin-area.js
+      - name: Check partner area module syntax
+        run: node --check js/modules/partner-area.js
       - name: Check information views module syntax
         run: node --check js/modules/information-views.js
       - name: Check patient actions module syntax
