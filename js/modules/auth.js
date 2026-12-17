@@ -42,6 +42,11 @@
     });
     if(error)throw error;
   }
+  async function updatePassword(password){
+    const {data,error}=await getClient().auth.updateUser({password});
+    if(error)throw error;
+    return data;
+  }
   async function signOut(){
     const {error}=await getClient().auth.signOut();
     if(error)throw error;
@@ -50,5 +55,5 @@
     const {data}=getClient().auth.onAuthStateChange(callback);
     return ()=>data.subscription.unsubscribe();
   }
-  global.MasajAuth=Object.freeze({getSession,getAccessToken,signIn,signUp,resetPassword,signOut,onAuthStateChange});
+  global.MasajAuth=Object.freeze({getSession,getAccessToken,signIn,signUp,resetPassword,updatePassword,signOut,onAuthStateChange});
 })(window);
