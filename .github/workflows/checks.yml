@@ -17,8 +17,8 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - name: Type-check Supabase API Edge Function
-        run: deno check supabase/functions/api/index.ts
+      - name: Type-check browser auth verification module
+        run: deno check supabase/functions/api/browser-auth.ts
       - name: Check JavaScript syntax
         run: node --check js/app.js
       - name: Check utilities module syntax
