@@ -60,20 +60,25 @@ async function verifyInitData(raw: string): Promise<Any> {
 }
 
 // ---------- Supabase Auth bearer verification (browser sessions) ----------
-async function verifyBrowserSession(token: string): Promise<Any> {
+async function verifyConfirmedAuthUser(token: string): Promise<Any> {
   if (!token) throw new HttpError(401, "Не авторизовано");
   const { data, error } = await sb.auth.getUser(token);
   const authUser = data?.user;
   if (error || !authUser) throw new HttpError(401, "Сесія браузера недійсна або завершилася");
   if (!authUser.email_confirmed_at) throw new HttpError(403, "Підтвердіть електронну пошту перед входом");
+  const email = (authUser.email ?? "").trim().toLowerCase();
+  if (!email) throw new HttpError(403, "Для цього облікового запису не знайдено підтверджену пошту");
+  return authUser;
+}
 
+async function verifyBrowserSession(token: string): Promise<Any> {
+  const authUser = await verifyConfirmedAuthUser(token);
   const { data: profile, error: profileError } = await sb.from("users")
     .select("*").eq("auth_user_id", authUser.id).maybeSingle();
   if (profileError) throw new HttpError(503, "Не вдалося перевірити профіль користувача");
   if (!profile) throw new HttpError(403, "Обліковий запис ще не повʼязаний із профілем Masaj.pt");
 
   const verifiedEmail = (authUser.email ?? "").trim().toLowerCase();
-  if (!verifiedEmail) throw new HttpError(403, "Для цього облікового запису не знайдено підтверджену пошту");
   if ((profile.email ?? "").trim().toLowerCase() !== verifiedEmail ||
       !profile.email_verified_at) {
     const { data: updated, error: updateError } = await sb.from("users")
@@ -1711,6 +1716,37 @@ Deno.serve(async (req) => {
       return json(await runScheduledReminders());
     }
     const auth = req.headers.get("authorization") ?? "";
+    const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
+    // Linking requires proof of BOTH identities in the same request:
+    // a verified Telegram initData session and a confirmed Supabase Auth session.
+    if (req.method === "POST" && path === "/auth/link") {
+      const rawTelegram = req.headers.get("x-telegram-init-data") ?? "";
+      const initUser = await verifyInitData(rawTelegram);
+      const authUser = await verifyConfirmedAuthUser(auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : "");
+      const telegramProfile = await ensureUser(initUser);
+      const { data: currentLink, error: lookupError } = await sb.from("users")
+        .select("id,auth_user_id,email").eq("id", telegramProfile.id).single();
+      if (lookupError || !currentLink) throw new HttpError(503, "Не вдалося перевірити профіль Telegram");
+      if (currentLink.auth_user_id && currentLink.auth_user_id !== authUser.id) {
+        throw new HttpError(409, "До цього профілю Telegram уже привʼязано інший обліковий запис");
+      }
+      const { data: alreadyLinked, error: linkedError } = await sb.from("users")
+        .select("id").eq("auth_user_id", authUser.id).maybeSingle();
+      if (linkedError) throw new HttpError(503, "Не вдалося перевірити привʼязку облікового запису");
+      if (alreadyLinked && alreadyLinked.id !== telegramProfile.id) {
+        throw new HttpError(409, "Цей обліковий запис уже привʼязано до іншого профілю Masaj.pt");
+      }
+      const email = (authUser.email ?? "").trim().toLowerCase();
+      const { data: linked, error: linkError } = await sb.from("users")
+        .update({ auth_user_id: authUser.id, email, email_verified_at: authUser.email_confirmed_at })
+        .eq("id", telegramProfile.id).select("id,full_name,role,email").single();
+      if (linkError || !linked) {
+        if (linkError?.code === "23505") throw new HttpError(409, "Ця пошта вже використовується іншим профілем");
+        throw new HttpError(503, "Не вдалося привʼязати облікові записи");
+      }
+      await audit(telegramProfile.telegram_id ?? null, "browser_account_linked", String(linked.id), { email });
+      return json({ ok: true, profile: linked });
+    }
     let user: Any;
     if (auth.toLowerCase().startsWith("bearer ")) {
       user = await verifyBrowserSession(auth.slice(7).trim());
@@ -1720,7 +1756,6 @@ Deno.serve(async (req) => {
       user = await ensureUser(initUser);
     }
     await enforceApiRateLimits(user, req.method, path);
-    const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
     return json(await route(req.method, path, { user, body, q: url.searchParams }));
   } catch (e) {
     if (e instanceof HttpError) return json({ error: e.message }, e.status, e.retryAfterSeconds ? { "Retry-After": String(e.retryAfterSeconds) } : {});
