@@ -155,7 +155,7 @@ assert.ok(authModule.includes("updateUser({password})"),"Browser auth supports s
 assert.ok(js.includes("browser-password-recovery") && js.includes("type=recovery"),"Browser UI handles password recovery links");
 assert.ok(js.includes("browser-auth-form") && js.includes("telegram-auth-form") && js.includes("auth/link"),"Browser sign-in and Telegram account linking UI are present");
 assert.ok(js.includes("renderBrowserAction") && html.includes('id="browser-action"'),"Browser mode has an action control for the multi-step booking flow");
-assert.ok(js.includes("data-auth-action=\\"logout\\""),"Browser mode exposes a sign-out action");
+assert.ok(js.includes('data-auth-action="logout"'),"Browser mode exposes a sign-out action");
 const dualAuthCalls=[];
 const dualAuthSandbox={window:{fetch:async(url,options)=>{dualAuthCalls.push({url,options});return {ok:true,json:async()=>({ok:true})};}}};
 vm.runInNewContext(apiModule,dualAuthSandbox);
