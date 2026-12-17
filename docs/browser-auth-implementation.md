@@ -21,10 +21,10 @@ The static app currently exits early unless Telegram WebApp initData exists. The
 ## Phased implementation
 
 1. **Schema foundation (this branch):** make Telegram ID nullable for future browser-only accounts; add unique Supabase Auth identity link, verified email metadata, and case-insensitive unique email index. Existing Telegram rows are unchanged.
-2. **API authentication:** add a second server-side auth path for Supabase bearer tokens; resolve the linked application profile; preserve Telegram auth as-is; ensure rate limits and audit logging work when Telegram ID is null.
-3. **Account linking:** add an explicit authenticated link flow for existing Telegram users. No email-based account takeover or duplicate profile creation.
-4. **Browser UI:** add sign-in, sign-up, email verification, password reset and sign-out screens. Keep Telegram launch behavior unchanged.
-5. **Regression tests:** cover Telegram auth, browser auth, unverified email rejection, role preservation, duplicate identity rejection, and all three roles.
+2. **API authentication (in progress):** the Edge Function accepts a Supabase bearer token only after server-side `auth.getUser` validation and email confirmation; it resolves only an already linked application profile. Telegram auth remains available.
+3. **Account linking (server endpoint added):** `POST /auth/link` requires BOTH a valid Telegram `initData` header and a confirmed Supabase bearer session in the same request. It links only the Telegram profile authenticated in that request, rejects conflicting links and duplicate identities, records verified email metadata, applies API rate limits, and writes an audit event. It never links by matching email alone.
+4. **Browser UI (not started):** add sign-in, sign-up, email verification, password reset, account-linking action, and sign-out screens. Keep Telegram launch behavior unchanged.
+5. **Regression tests (partial):** API client test verifies that a link request can send both credentials. Still required: endpoint-level tests for Telegram validation, unverified email rejection, role preservation, duplicate identity rejection, and all three roles.
 6. **Review and rollout:** review the branch diff and tests, then request explicit approval before merging, applying migrations, deploying functions, or changing Cloudflare production.
 
 ## Rollout note
