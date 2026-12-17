@@ -12,6 +12,7 @@ const navigationActionsModule = await readFile(new URL("../js/modules/navigation
 const actionsModule = [actionDispatcherModule,patientActionsModule,specialistActionsModule,adminActionsModule,navigationActionsModule].join("\\n");
 const locationModule = await readFile(new URL("../js/modules/location.js", import.meta.url), "utf8");
 const apiModule = await readFile(new URL("../js/modules/api-client.js", import.meta.url), "utf8");
+const authModule = await readFile(new URL("../js/modules/auth.js", import.meta.url), "utf8");
 const reviewsModule = await readFile(new URL("../js/modules/reviews.js", import.meta.url), "utf8");
 const utilsModule = await readFile(new URL("../js/modules/utils.js", import.meta.url), "utf8");
 const bookingViewsModule = await readFile(new URL("../js/modules/booking-views.js", import.meta.url), "utf8");
@@ -32,6 +33,8 @@ assert.match(html, /\.\/css\/styles\.css/);
 assert.match(html, /\.\/js\/modules\/utils\.js/);
 assert.match(html, /\.\/js\/modules\/location\.js/);
 assert.match(html, /\.\/js\/modules\/api-client\.js/);
+assert.match(html, /\.\/js\/modules\/auth\.js/);
+assert.ok(html.indexOf("./js/modules/auth.js") < html.indexOf("./js/app.js"), "Browser auth module loads before main app");
 assert.match(html, /\.\/js\/modules\/reviews\.js/);
 assert.match(html, /\.\/js\/modules\/booking-views\.js/);
 assert.match(html, /\.\/js\/modules\/patient-area\.js/);
@@ -124,6 +127,21 @@ assert.equal(apiCalls[0].url,"https://example.test/api/appointments");
 assert.equal(apiCalls[0].options.method,"POST");
 assert.equal(apiCalls[0].options.headers["X-Telegram-Init-Data"],"telegram-init");
 assert.equal(JSON.parse(apiCalls[0].options.body).specialist_id,"spec-1");
+const authSandbox={location:{origin:"https://masaj-pt.pages.dev",pathname:"/"},supabase:{createClient:()=>({auth:{
+  getSession:async()=>({data:{session:{access_token:"session-token"}},error:null}),
+  signInWithPassword:async credentials=>({data:{user:{email:credentials.email}},error:null}),
+  signUp:async credentials=>({data:{user:{email:credentials.email}},error:null}),
+  resetPasswordForEmail:async()=>({error:null}),
+  signOut:async()=>({error:null}),
+  onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})
+}})}}};
+vm.runInNewContext(authModule,{window:authSandbox,URLSearchParams});
+const auth=authSandbox.MasajAuth;
+assert.equal(await auth.getAccessToken(),"session-token","Browser auth exposes the Supabase access token for API requests");
+assert.equal((await auth.signIn("USER@example.com","password")).user.email,"user@example.com","Browser sign-in normalizes email");
+assert.equal((await auth.signUp("USER@example.com","password")).user.email,"user@example.com","Browser sign-up normalizes email");
+await auth.resetPassword("USER@example.com");
+await auth.signOut();
 const dualAuthCalls=[];
 const dualAuthSandbox={window:{fetch:async(url,options)=>{dualAuthCalls.push({url,options});return {ok:true,json:async()=>({ok:true})};}}};
 vm.runInNewContext(apiModule,dualAuthSandbox);
