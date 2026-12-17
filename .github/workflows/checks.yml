@@ -19,7 +19,7 @@ jobs:
           deno-version: v2.x
       - name: Type-check browser auth verification module
         run: deno check supabase/functions/api/browser-auth.ts
-      - name: Check JavaScript syntax
+      - name: Test browser authentication and account linking\n        run: deno test tests/browser-auth.test.ts\n      - name: Check JavaScript syntax
         run: node --check js/app.js
       - name: Check utilities module syntax
         run: node --check js/modules/utils.js
