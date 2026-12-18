@@ -2,7 +2,7 @@
   function createAdminActions(deps){
     const {S,tg,$,run,say,render,discoverNearbySettlements,stopChatPolling,loadMine,loadCab,loadAdmin,isAdmin,rejectModal,loadPublicReviews,openRescheduleRequestModal,openChat,fetchStaffAppointments,spId,api,loadDays}=deps;
     const confirmAction=(message,callback)=>{if(tg&&typeof tg.showConfirm==="function"){tg["showConfirm"](message,callback);return;}const accepted=typeof root.confirm==="function"?root.confirm(message):false;callback(accepted);};
-    const handled=new Set(["support-filter","support-reply","admin-when","analytics-apply","analytics-csv","review-visibility","review-delete","archive-spec","restore-spec","toggle-spec-archive","admin-sched-add","admin-sched-del","admin-sched-save","admin-sched-off","admin-sched-hours","admin-sched-deloff","catalog-manage-assignments","admin-service-add","admin-service-save","admin-service-toggle","admin-service-remove","admin-ok","admin-no","new-spec","delete-spec","edit-spec","new-service","edit-service","cancel-edit","admin-specialist-media-delete","save-spec","admin-service-delete","save-service","save-role","admin-partner-invite"]);
+    const handled=new Set(["support-filter","support-reply","admin-when","analytics-apply","analytics-csv","review-visibility","review-delete","archive-spec","restore-spec","toggle-spec-archive","admin-sched-add","admin-sched-del","admin-sched-save","admin-sched-off","admin-sched-hours","admin-sched-deloff","catalog-manage-assignments","admin-service-add","admin-service-save","admin-service-toggle","admin-service-remove","admin-ok","admin-no","new-spec","delete-spec","edit-spec","new-service","edit-service","cancel-edit","admin-specialist-media-delete","save-spec","admin-service-delete","save-service","save-role","admin-partner-invite","admin-partner-create-open","admin-partner-create-cancel","admin-partner-create","admin-referral-create","admin-referral-copy"]);
     function handle(a,d,el){
       if(!handled.has(a))return false;
       if (a==='support-filter') {
@@ -133,6 +133,25 @@
       }
       if (a=='save-service') {
         run(async()=>{await api('/admin/service',{id:d.id||undefined,title:$('#av-title').value,description:$('#av-desc').value,duration_minutes:$('#av-duration').value,price:$('#av-price').value,is_active:$('#av-active').checked});S.editSvc=undefined;S.admin=await api('/admin/overview');say('Послугу збережено')})
+        return true;
+      }
+      if (a==='admin-partner-create-open') { S.adminPartnerCreateOpen=true;render();return true; }
+      if (a==='admin-partner-create-cancel') { S.adminPartnerCreateOpen=false;render();return true; }
+      if (a==='admin-partner-create') {
+        if(S.me?.user?.role!=='admin'){say('Ця дія доступна лише адміністратору.');return true;}
+        const payload={partner_type:$('#ap-type')?.value,display_name:$('#ap-name')?.value?.trim(),owner_email:$('#ap-owner-email')?.value?.trim(),contact_email:$('#ap-contact-email')?.value?.trim()||undefined,phone:$('#ap-phone')?.value?.trim()||undefined,description:$('#ap-description')?.value?.trim()||undefined,website:$('#ap-website')?.value?.trim()||undefined,location:$('#ap-location')?.value?.trim()||undefined};
+        if(!payload.display_name||!payload.owner_email){say('Вкажіть назву партнера та email акаунта власника.');return true;}
+        run(async()=>{const result=await api('/admin/partner/profiles',payload);S.adminPartnerCreateOpen=false;S.adminPartnerApplications=(await api('/admin/partner-applications')).applications||[];S.adminPartnerProfiles=(await api('/admin/partner-profiles')).profiles||[];S.adminReferrals=(await api('/admin/referrals')).referrals||[];render();let copied=false;try{if(root.navigator?.clipboard?.writeText){await root.navigator.clipboard.writeText(result.referral_url);copied=true;}}catch(e){}if(copied)say('Партнера створено. Реферальне посилання скопійовано.');else if(typeof root.prompt==='function')root.prompt('Партнера створено. Скопіюйте реферальне посилання:',result.referral_url);else say('Партнера створено, реферальний код: '+result.referral_code);});
+        return true;
+      }
+      if (a==='admin-referral-create') {
+        if(S.me?.user?.role!=='admin'){say('Ця дія доступна лише адміністратору.');return true;}
+        run(async()=>{const result=await api('/admin/partner/referrals/create',{profile_id:d.id});S.adminReferrals=(await api('/admin/referrals')).referrals||[];render();say(result.already_exists?'Для цього партнера реферальне посилання вже існує.':'Реферальне посилання створено.');});
+        return true;
+      }
+      if (a==='admin-referral-copy') {
+        const url='https://masaj-pt.pages.dev/?ref='+encodeURIComponent(d.code||'');
+        run(async()=>{if(root.navigator?.clipboard?.writeText)await root.navigator.clipboard.writeText(url);else if(typeof root.prompt==='function')root.prompt('Скопіюйте реферальне посилання:',url);say('Реферальне посилання готове до передачі.');});
         return true;
       }
       if (a==='admin-partner-invite') {
