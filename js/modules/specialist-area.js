@@ -20,7 +20,7 @@
     function viewCab(){
       const tabs=`<div class="seg staff-tabs"><button class="${S.ct=='req'?'on':''}" data-a="ct" data-v="req">Заявки</button><button class="${S.ct=='cal'?'on':''}" data-a="ct" data-v="cal">Календар</button><button class="${S.ct=='sch'?'on':''}" data-a="ct" data-v="sch">Графік</button><button class="${S.ct=='services'?'on':''}" data-a="ct" data-v="services">Мої послуги</button>${S.me.user.role==='specialist'?'<button class="'+(S.ct==='profile'?'on':'')+'" data-a="ct" data-v="profile">Мій профіль</button><button class="'+(S.ct==='stats'?'on':'')+'" data-a="ct" data-v="stats">Статистика</button>':''}</div>`;
       const role=S.me.user.role,team=S.partnerTeamSpecialists||[];
-      const selectorOptions=role==='partner'?team:role==='specialist'&&team.length?[...(S.me.specialist_id&&!team.some(x=>x.id===S.me.specialist_id)?[{id:S.me.specialist_id,display_name:'Мій профіль'}]:[]),...team]:S.cat.specialists;
+      const selectorOptions=role==='partner'?team:role==='specialist'&&team.length?[...(S.me.specialist_id&&!team.some(x=>x.id===S.me.specialist_id)?[{id:S.me.specialist_id,display_name:'Мій профіль'}]:[]),...team]:((S.cat&&S.cat.specialists)||[]);
       const sel=(role==='specialist'&&!team.length)?'':`<label class="field-label">Спеціаліст команди</label><select data-a="tsp">${selectorOptions.map(p=>`<option value="${p.id}" ${p.id==S.tsp?'selected':''}>${esc(p.display_name)}${p.partner_name?' · '+esc(p.partner_name):''}</option>`).join('')}</select>`;
       if(S.ct==='profile'){
         if(!S.profile)return tabs+'<div class="empty">Завантаження профілю…</div>';
