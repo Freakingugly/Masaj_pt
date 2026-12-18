@@ -441,20 +441,17 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (!["specialist", "salon_spa_studio", "brand_supplier", "training_center"].includes(partnerType)) throw bad("Оберіть коректний тип партнера");
       const displayName = str(body.display_name, 160, "Назва партнера", true)!;
       const ownerPhone = body.owner_phone == null || body.owner_phone === "" ? null : normalizePhone(String(body.owner_phone));
-      if (!ownerPhone) throw bad("Вкажіть коректний телефон власника");
-      const { data: phoneUsers, error: ownerError } = await sb.from("users").select("id,email,telegram_id,phone").not("telegram_id", "is", null).not("phone", "is", null).limit(5000);
-      if (ownerError) throw dbError(ownerError);
-      if ((phoneUsers ?? []).length >= 5000) throw new HttpError(409, "Не вдалося однозначно перевірити номер. Зверніться до підтримки.");
-      const owners = (phoneUsers ?? []).filter((candidate: Any) => normalizePhone(String(candidate.phone || "")) === ownerPhone);
-      if (owners.length > 1) throw new HttpError(409, "Цей номер прив’язаний до кількох Telegram-акаунтів. Спочатку виправте дублікати.");
-      const owner = owners[0] ?? null;
-      if (!owner?.telegram_id) throw new HttpError(404, "Не знайдено користувача Masaj.pt з таким номером і прив’язаним Telegram. Людина має спочатку увійти через Telegram та додати цей номер у свій профіль.");
+      if (!ownerPhone) throw bad("Вкажіть коректний телефон майбутнього власника");
       const phone = body.phone == null || body.phone === "" ? ownerPhone : normalizePhone(String(body.phone));
       if (!phone) throw bad("Перевірте контактний телефон партнера");
       const contactEmail = body.contact_email == null || body.contact_email === "" ? null : str(body.contact_email, 254, "Контактний email")!.trim().toLowerCase();
-      if (contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) throw bad("Вкажіть коректний контактний email");
+      if (contactEmail && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(contactEmail)) throw bad("Вкажіть коректний контактний email");
+      const bytes = crypto.getRandomValues(new Uint8Array(24));
+      const claimToken = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+      const claimHash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(claimToken));
+      const claimTokenHash = [...new Uint8Array(claimHash)].map((b) => b.toString(16).padStart(2, "0")).join("");
       const { data: profile, error: profileError } = await sb.from("partner_profiles").insert({
-        partner_type: partnerType, owner_user_id: owner?.id ?? user.id, display_name: displayName,
+        partner_type: partnerType, owner_user_id: user.id, display_name: displayName,
         phone, phone_normalized: phone, email: contactEmail, email_normalized: contactEmail,
         description: body.description == null || body.description === "" ? null : str(body.description, 2000, "Опис"),
         website: body.website == null || body.website === "" ? null : str(body.website, 500, "Сайт"),
@@ -463,13 +460,10 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       }).select("id,display_name,partner_type,status").single();
       if (profileError) throw dbError(profileError);
       const { error: memberError } = await sb.from("partner_members").insert({
-        partner_profile_id: profile.id, user_id: owner?.id ?? user.id, member_role: "owner", status: "active",
+        partner_profile_id: profile.id, user_id: user.id, member_role: "owner", status: "active",
         invited_by_user_id: user.id, accepted_at: new Date().toISOString(),
       });
-      if (memberError) {
-        await sb.from("partner_profiles").delete().eq("id", profile.id);
-        throw dbError(memberError);
-      }
+      if (memberError) { await sb.from("partner_profiles").delete().eq("id", profile.id); throw dbError(memberError); }
       const { data: referral, error: referralError } = await sb.from("partner_referral_codes").insert({
         partner_profile_id: profile.id, code: newReferralCode(), created_by_user_id: user.id,
       }).select("code").single();
@@ -478,20 +472,20 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         await sb.from("partner_profiles").delete().eq("id", profile.id);
         throw dbError(referralError);
       }
-      const { error: notificationError } = await sb.from("user_notifications").insert({
-        recipient_user_id: owner.id, notification_type: "partner_profile_created",
-        title: "Вам створено партнерський профіль",
-        body: "Адміністратор створив партнерський профіль «" + displayName + "» і призначив вас власником. Відкрийте розділ «Партнерам», щоб керувати ним.",
-        data: { partner_profile_id: profile.id, referral_url: "https://masaj-pt.pages.dev/?ref=" + referral.code },
-        dedupe_key: "admin-partner-profile-created:" + profile.id,
+      const { error: claimError } = await sb.from("partner_owner_claims").insert({
+        partner_profile_id: profile.id, created_by_user_id: user.id,
+        phone_normalized: ownerPhone, token_hash: claimTokenHash,
+        expires_at: new Date(Date.now() + 30 * 86400000).toISOString(),
       });
-      if (notificationError && notificationError.code !== "23505") console.error("admin partner owner notification failed", notificationError);
-      await tg("sendMessage", {
-        chat_id: owner.telegram_id,
-        text: "🎉 Вам створено партнерський профіль «" + esc(displayName) + "». Ви призначені власником. Відкрийте Masaj.pt → «Партнерам», щоб керувати профілем.",
-      });
-      await audit(user.telegram_id ?? null, "admin_partner_profile_created", profile.id, { owner_user_id: owner.id, owner_phone: ownerPhone, partner_type: partnerType, awaiting_registration: false });
-      return { profile, referral_code: referral.code, referral_url: "https://masaj-pt.pages.dev/?ref=" + referral.code, owner_registered: true };
+      if (claimError) {
+        await sb.from("partner_referral_codes").delete().eq("partner_profile_id", profile.id);
+        await sb.from("partner_members").delete().eq("partner_profile_id", profile.id);
+        await sb.from("partner_profiles").delete().eq("id", profile.id);
+        throw dbError(claimError);
+      }
+      const inviteUrl = "https://t.me/Massaj_reestr_bot?start=partnerclaim_" + claimToken;
+      await audit(user.telegram_id ?? null, "admin_partner_profile_created_pending_owner", profile.id, { owner_phone: ownerPhone, partner_type: partnerType });
+      return { profile, referral_code: referral.code, referral_url: "https://masaj-pt.pages.dev/?ref=" + referral.code, invite_url: inviteUrl, owner_registered: false, owner_claim_pending: true };
     }
 
     case "POST /admin/partner/referrals/create": {
