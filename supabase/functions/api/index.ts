@@ -169,6 +169,7 @@ async function enforceApiRateLimits(user: Any, method: string, path: string) {
     "/staff/profile/upload/sign": { bucket: "profile-upload", limit: 10, seconds: 600 },
     "/staff/profile/upload/complete": { bucket: "profile-upload", limit: 10, seconds: 600 },
     "/staff/profile/media-delete": { bucket: "profile-media-delete", limit: 10, seconds: 600 },
+    "/notifications/read": { bucket: "notification-read", limit: 60, seconds: 60 },
     "/partner/invitations": { bucket: "partner-invites", limit: 10, seconds: 3600 },
     "/partner/invitations/accept": { bucket: "partner-invite-accept", limit: 20, seconds: 3600 },
     "/partner/invitations/revoke": { bucket: "partner-invite-revoke", limit: 20, seconds: 3600 },
@@ -342,6 +343,26 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const completed = (appointmentsResult.data ?? []).filter((a: Any) => a.status === "completed").length;
       const average = reviews.length ? Math.round(reviews.reduce((sum: number, r: Any) => sum + Number(r.rating), 0) / reviews.length * 10) / 10 : null;
       return { profile: { full_name: account.data?.full_name ?? appointment.patient_full_name, registered_at: account.data?.created_at ?? null, completed_services: completed, rating_average: average, rating_count: reviews.length } };
+    }
+
+    case "GET /notifications": {
+      const { data, error } = await sb.from("user_notifications")
+        .select("id,notification_type,title,body,data,read_at,created_at")
+        .eq("recipient_user_id", user.id).order("created_at", { ascending: false }).limit(50);
+      if (error) throw dbError(error);
+      const notifications = data ?? [];
+      return { notifications, unread_count: notifications.filter((item: Any) => !item.read_at).length };
+    }
+
+    case "POST /notifications/read": {
+      const notificationId = body.id == null ? null : uuid(body.id);
+      let query = sb.from("user_notifications").update({ read_at: new Date().toISOString() })
+        .eq("recipient_user_id", user.id).is("read_at", null);
+      if (notificationId) query = query.eq("id", notificationId);
+      const { data, error } = await query.select("id");
+      if (error) throw dbError(error);
+      if (notificationId && !(data ?? []).length) throw new HttpError(404, "Сповіщення не знайдено або вже прочитане");
+      return { ok: true, updated: (data ?? []).length };
     }
 
     case "GET /partner/application": {
