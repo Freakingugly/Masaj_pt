@@ -6,6 +6,11 @@
       S.admin=await api('/admin/overview');S.admin=S.admin&&typeof S.admin==='object'?S.admin:{};S.admin.specialists=Array.isArray(S.admin.specialists)?S.admin.specialists:[];S.admin.services=Array.isArray(S.admin.services)?S.admin.services:[];S.admin.users=Array.isArray(S.admin.users)?S.admin.users:[];
       if(S.at==='audit')S.audit=(await api('/admin/audit?limit=100')).logs;
       if(S.at==='reviews')S.adminReviews=(await api('/admin/reviews')).reviews;
+      if(S.at==='partners'){
+        const [applications,profiles]=await Promise.all([api('/admin/partner-applications'),api('/admin/partner-profiles')]);
+        S.adminPartnerApplications=Array.isArray(applications.applications)?applications.applications:[];
+        S.adminPartnerProfiles=Array.isArray(profiles.profiles)?profiles.profiles:[];
+      }
       if(S.at==='support')S.adminSupport=(await api('/admin/support'+(S.supportFilter!=='all'?'?status='+S.supportFilter:''))).tickets;
       if(S.at==='analytics'){
         const from=S.analyticsFrom||new Date(Date.now()-29*86400000).toISOString().slice(0,10);
@@ -38,6 +43,7 @@
         ['Записи та розклад','Керування прийомами й робочим часом',[['appointments','Усі записи'],['schedules','Графіки майстрів']]],
         ['Спеціалісти та послуги','Персонал, призначення послуг і каталог',[['specialists','Майстри'],['specialist-services','Послуги майстрів'],['services','Каталог послуг']]],
         ['Відгуки та підтримка','Зворотний зв’язок від користувачів',[['reviews','Відгуки'],['support','Технічна підтримка']]],
+        ['Партнери та реферали','Партнерські заявки, профілі та рекомендаційна програма',[['partners','Партнери'],['referrals','Реферальна програма']]],
         ['Користувачі та система','Облікові записи й історія дій',[['users','Користувачі'],['audit','Журнал дій']]],
         ['Архів','Приховані з робочого переліку спеціалісти',[['archive','Архів спеціалістів']]]
       ];
@@ -126,6 +132,18 @@
       if(S.at==='analytics')body=viewAdminAnalytics();
       if(S.at==='support')body=viewAdminSupport();
       if(S.at==='reviews')body=(Array.isArray(S.adminReviews)?S.adminReviews:[]).map(r=>'<div class="card col"><div class="top"><b>'+esc(r.specialists?.display_name||'Спеціаліст')+'</b><span class="specialist-rating">'+('★'.repeat(r.rating))+'</span></div><small>'+new Date(r.created_at).toLocaleString('uk-UA')+' · '+(r.is_published?'Опублікований':'Прихований')+'</small><p>'+esc(r.comment||'Без текстового коментаря')+'</p><div class="row"><button class="chip" data-a="review-visibility" data-id="'+r.id+'" data-published="'+(r.is_published?'1':'0')+'">'+(r.is_published?'Приховати':'Опублікувати')+'</button><button class="chip danger" data-a="review-delete" data-id="'+r.id+'">Видалити назавжди</button></div></div>').join('')||'<div class="empty">Відгуків поки немає.</div>';
+      if(S.at==='partners'){
+        const applications=Array.isArray(S.adminPartnerApplications)?S.adminPartnerApplications:[];
+        const profiles=Array.isArray(S.adminPartnerProfiles)?S.adminPartnerProfiles:[];
+        const typeNames={specialist:'Партнер-спеціаліст',salon:'Салон / SPA / студія',brand:'Бренд / постачальник',training:'Навчальний центр'};
+        const statusNames={new:'Нова',reviewing:'На розгляді',needs_info:'Потрібна інформація',approved:'Схвалена',rejected:'Відхилена',suspended:'Призупинена'};
+        body='<div class="grid admin-stats"><div class="card col"><b>'+applications.filter(x=>['new','reviewing','needs_info'].includes(x.status)).length+'</b><small>Заявки на розгляді</small></div><div class="card col"><b>'+profiles.length+'</b><small>Партнерських профілів</small></div><div class="card col"><b>'+profiles.filter(x=>x.is_public).length+'</b><small>Публічних профілів</small></div></div>'+
+        '<div class="card col"><div class="top"><div><h3>Заявки партнерів</h3><small>Перегляд і рішення щодо нових партнерів</small></div><button class="btn" data-a="tab" data-v="moderation">Відкрити модерацію заявок</button></div>'+
+        (applications.map(x=>'<div class="partner-profile-row"><div><b>'+esc(x.applicant_name||'Заявник')+'</b><small>'+esc(typeNames[x.partner_type]||x.partner_type)+' · '+esc(x.email||'email не вказано')+' · '+esc(x.phone||'телефон не вказано')+'</small><small>'+new Date(x.created_at).toLocaleString('uk-UA')+'</small></div><span class="chip">'+esc(statusNames[x.status]||x.status)+'</span></div>').join('')||'<div class="empty">Партнерських заявок поки немає.</div>')+'</div>'+
+        '<div class="card col"><h3>Партнерські профілі</h3><small>Схвалені профілі та стан публікації</small>'+
+        (profiles.map(x=>'<div class="partner-profile-row"><div><b>'+esc(x.display_name)+'</b><small>'+esc(typeNames[x.partner_type]||x.partner_type)+' · '+x.team_count+' учасн. · '+(x.is_public?'Публічний':'Приватний')+'</small><small>'+esc(x.email||'')+' '+esc(x.phone||'')+'</small></div><span class="chip">'+esc(statusNames[x.status]||x.status)+'</span></div>').join('')||'<div class="empty">Партнерських профілів поки немає.</div>')+'</div>';
+      }
+      if(S.at==='referrals')body='<div class="card col"><h3>Реферальна програма</h3><p>Цей розділ тепер є в адмінпанелі, але облік реферальних кодів, переходів, реєстрацій і винагород у базі ще не реалізований. Тому тут поки немає статистики й керувальних перемикачів — нулі не підміняють реальні дані.</p><div class="hint">Наступний етап: створити реферальні коди, прив’язувати нові реєстрації до запрошувача, рахувати підтверджені рекомендації та додати правила винагород. Поки цей функціонал не ввімкнено, жодних реферальних нарахувань не відбувається.</div></div>';
       if(S.at==='overview')body='<div class="grid admin-stats"><div class="card col"><b>'+a.specialists.length+'</b><small>Майстрів</small></div><div class="card col"><b>'+a.services.length+'</b><small>Послуг</small></div><div class="card col"><b>'+a.users.length+'</b><small>Користувачів</small></div></div><p class="hint">Дані оновлюються із сервера. Доступ до змін контролюється сервером.</p>';
       if(S.at==='specialists'||S.at==='archive'){
         const allSpecs=Array.isArray(a.specialists)?a.specialists:[];
