@@ -698,7 +698,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "GET /partner/profiles": {
-      const { data, error } = await sb.from("partner_members").select("partner_profile_id,member_role,status,partner_profiles(id,partner_type,display_name,description,phone,email,website,location,status,is_public,created_at)").eq("user_id", user.id).eq("status", "active");
+      const { data, error } = await sb.from("partner_members").select("partner_profile_id,member_role,status,partner_profiles(id,partner_type,display_name,description,phone,email,website,location,logo_url,status,is_public,public_consent_at,created_at)").eq("user_id", user.id).eq("status", "active");
       if (error) throw dbError(error);
       return { profiles: data ?? [] };
     }
