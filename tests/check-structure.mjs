@@ -30,6 +30,19 @@ assert.equal((apiSource.match(/await loadPair\(user,/g) || []).length, 3, "all a
 const apiShared = await readFile(new URL("../supabase/functions/api/shared.ts", import.meta.url), "utf8");
 const scheduleGuardsSource = await readFile(new URL("../supabase/functions/api/schedule-guards.mjs", import.meta.url), "utf8");
 const css = await readFile(new URL("../css/styles.css", import.meta.url), "utf8");
+const renderedActionSources = [js, bookingViewsModule, patientModule, specialistModule, adminModule, informationModule].join("\\n");
+const renderedActions = new Set([...renderedActionSources.matchAll(/data-a=["']([^"']+)["']/g)].map(match => match[1]));
+const actionHandlerSources = [actionsModule, eventsModule].join("\\n");
+const handledActions = new Set([
+  ...[...actionHandlerSources.matchAll(/(?:a\\s*===?\\s*["']([^"']+)["']|case\\s+["']([^"']+)["'])/g)].map(match => match[1] || match[2]),
+  ...[...eventsModule.matchAll(/dataset\\.a\\s*===?\\s*["']([^"']+)["']/g)].map(match => match[1]),
+]);
+const missingActionHandlers = [...renderedActions].filter(action => !handledActions.has(action));
+assert.deepEqual(missingActionHandlers, [], "Every rendered data-a button/control has a matching action or event handler");
+const partnerRenderedActions = new Set([...partnerModule.matchAll(/data-partner-action=["']([^"']+)["']/g)].map(match => match[1]));
+const partnerHandledActions = new Set([...partnerModule.matchAll(/action\\s*===?\\s*["']([^"']+)["']/g)].map(match => match[1]));
+assert.deepEqual([...partnerRenderedActions].filter(action => !partnerHandledActions.has(action)), [], "Every rendered partner action has a click handler");
+
 
 assert.match(html, /<html lang="uk">/);
 assert.match(html, /\.\/css\/styles\.css/);
