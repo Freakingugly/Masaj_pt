@@ -184,10 +184,10 @@ async function onMessage(msg: Any) {
   const text: string | undefined = typeof msg.text === "string" ? msg.text : undefined;
 
   const normalizePhone = (raw: string): string | null => {
-    const digits = raw.replace(/\\D/g, "");
-    if (/^0\\d{9}$/.test(digits)) return "+38" + digits;
-    if (/^380\\d{9}$/.test(digits)) return "+" + digits;
-    if (/^\\d{10,15}$/.test(digits)) return "+" + digits;
+    const digits = raw.replace(/\D/g, "");
+    if (/^0\d{9}$/.test(digits)) return "+38" + digits;
+    if (/^380\d{9}$/.test(digits)) return "+" + digits;
+    if (/^\d{10,15}$/.test(digits)) return "+" + digits;
     return null;
   };
   const contact = msg.contact;
@@ -204,6 +204,32 @@ async function onMessage(msg: Any) {
     const phone = normalizePhone(String(contact.phone_number ?? ""));
     if (!phone) {
       await tg("sendMessage", { chat_id: from.id, text: "Не вдалося розпізнати номер. Перевірте контакт Telegram і спробуйте ще раз." });
+      return;
+    }
+    if (state.state === "awaiting_phone_verification") {
+      const { data: duplicatePhone, error: duplicateError } = await sb.from("users")
+        .select("id").eq("phone", phone).neq("id", user.id).limit(1).maybeSingle();
+      if (duplicateError) {
+        console.error("phone verification duplicate lookup failed", duplicateError);
+        await tg("sendMessage", { chat_id: from.id, text: "Не вдалося перевірити номер. Спробуйте ще раз трохи пізніше." });
+        return;
+      }
+      if (duplicatePhone) {
+        await tg("sendMessage", { chat_id: from.id, text: "Цей номер уже прив’язаний до іншого профілю Masaj.pt. Якщо це ваш старий акаунт, зверніться до підтримки, щоб об’єднати профілі." });
+        return;
+      }
+      const { error: updateError } = await sb.from("users").update({ phone }).eq("id", user.id);
+      if (updateError) {
+        console.error("phone verification update failed", updateError);
+        await tg("sendMessage", { chat_id: from.id, text: "Не вдалося зберегти номер у профілі. Спробуйте ще раз." });
+        return;
+      }
+      await clearState(from.id);
+      await tg("sendMessage", { chat_id: from.id, text: "✅ Номер телефону підтверджено та збережено у вашому профілі Masaj.pt.", reply_markup: { remove_keyboard: true } });
+      return;
+    }
+    if (state.state !== "awaiting_partner_owner_contact") {
+      await tg("sendMessage", { chat_id: from.id, text: "Цей контакт зараз не очікується. Відкрийте підтвердження номера у профілі Masaj.pt та спробуйте ще раз." });
       return;
     }
     const claimId = String(state.payload?.claim_id ?? "");
@@ -252,7 +278,17 @@ async function onMessage(msg: Any) {
 
   if (text?.startsWith("/start")) {
     if (st) await clearState(from.id);
-    const claimToken = text.split(/\\s+/)[1]?.startsWith("partnerclaim_") ? text.split(/\\s+/)[1].slice("partnerclaim_".length) : "";
+    const startParam = text.split(" ")[1] || "";
+    if (startParam === "verifyphone") {
+      await setState(from.id, "awaiting_phone_verification", {});
+      await tg("sendMessage", {
+        chat_id: from.id,
+        text: "Щоб підтвердити номер у вашому профілі Masaj.pt, поділіться власним контактом через кнопку нижче. Ми не приймаємо переслані контакти.",
+        reply_markup: { keyboard: [[{ text: "📱 Підтвердити номер телефону", request_contact: true }]], resize_keyboard: true, one_time_keyboard: true },
+      });
+      return;
+    }
+    const claimToken = startParam.startsWith("partnerclaim_") ? startParam.slice("partnerclaim_".length) : "";
     if (/^[0-9a-f]{48}$/i.test(claimToken)) {
       const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(claimToken));
       const tokenHash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
