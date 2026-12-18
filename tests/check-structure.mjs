@@ -544,3 +544,13 @@ assert.ok(css.includes("@media(max-width:350px)") && css.includes("safe-area-ins
 assert.ok(partnerModule.includes("Подати заявку на партнерство") && partnerModule.includes("data-partner-action=\"open-application\""), "Eligible users have a clear partner application CTA");
 assert.ok(partnerModule.includes("pendingApp=apps.find") && partnerModule.includes("Повторно подавати її не потрібно"), "Partner cabinet hides duplicate submission while an application is pending");
 assert.ok(apiSource.includes('.in("status", ["new", "reviewing", "needs_info"])') && apiSource.includes("У вас уже є партнерська заявка на розгляді"), "Partner application API rejects duplicate pending applications");
+
+
+const referralMigration = await readFile(new URL("../supabase/migrations/20261218100000_partner_referrals.sql", import.meta.url), "utf8");
+assert.ok(referralMigration.includes("partner_referral_codes") && referralMigration.includes("partner_referral_clicks") && referralMigration.includes("enable row level security"), "Referral codes and click attribution are stored in RLS-protected tables");
+assert.ok(apiSource.includes('path === "/referral/click"') && apiSource.includes("applyReferralConversion") && apiSource.includes('case "GET /admin/referrals"'), "Referral click tracking, registration attribution, and admin statistics are implemented");
+assert.ok(apiSource.includes('case "POST /partner/referrals/rotate"') && apiSource.includes('access.member_role !== "owner"'), "Only partner owners can rotate referral links");
+assert.ok(partnerModule.includes("partner-referral-card") && partnerModule.includes("copy-referral") && partnerModule.includes("rotate-referral"), "Partner owner and manager have referral controls and statistics");
+assert.ok(partnerModule.includes("team.my_role==='owner'?'<button") && partnerModule.includes("team.my_role==='owner'?'Власник"), "Manager cannot see the owner-only referral rotation button");
+assert.ok(clientSource.includes("X-Referral-Click-Id") && html.includes("modules/referral.js"), "Referral click attribution is preserved from landing page through authenticated API calls");
+console.log("Partner referral and owner/manager permission regression checks passed.");
