@@ -34,6 +34,7 @@
     function view(){
       const apps=S.partnerApplications||[],profiles=S.partnerProfiles||[],inv=S.partnerInvitations||{sent:[],received:[]};
       let html='<section class="partner-page"><header><small>MASAJ · ПАРТНЕРСТВО</small><h2>Партнерський кабінет</h2><p>Керуйте партнерськими профілями, командами та запрошеннями.</p></header>';
+      if(['patient','specialist'].includes(S.me?.user?.role))html+='<div class="partner-application-cta"><p>Хочете стати партнером Masaj.pt?</p><button class="btn primary" type="button" data-partner-action="open-application">Подати заявку на партнерство</button></div>';
       if(inviteToken)html+='<div class="card col partner-incoming-invite"><h3>Вас запросили до партнерської команди</h3><p>Підтвердіть запрошення, щоб приєднатися до команди.</p><button class="btn primary" type="button" data-partner-action="accept-link">Прийняти запрошення</button></div>';
       if((inv.received||[]).length)html+='<div class="card col"><h3>Запрошення для вас</h3>'+(inv.received||[]).map(x=>'<div class="partner-invite-row"><span><b>'+esc(x.partner_profiles?.display_name||'Партнерська команда')+'</b><small>'+esc(methods[x.invite_method]||x.invite_method)+' · до '+fd(x.expires_at)+'</small></span><button class="btn" type="button" data-partner-action="accept" data-id="'+esc(x.id)+'">Прийняти</button></div>').join('')+'</div>';
       if(profiles.length)html+='<div class="card col"><h3>Мої партнерські профілі</h3>'+profiles.map(x=>'<div class="partner-profile-row"><div><b>'+esc(x.partner_profiles?.display_name||'Партнер')+'</b><small>'+(x.member_role==='owner'?'Власник':x.member_role==='manager'?'Менеджер':'Учасник')+' · '+esc(statuses[x.partner_profiles?.status]||x.partner_profiles?.status||'')+'</small></div></div>'+teamView(x)).join('')+'</div>';
@@ -57,7 +58,8 @@
         const action=button.dataset.partnerAction,id=button.dataset.id,profileId=button.dataset.profile,userId=button.dataset.user;
         button.disabled=true;
         try{
-          if(action==='toggle-team'){if(openTeams.has(profileId))openTeams.delete(profileId);else{openTeams.add(profileId);await loadTeam(profileId);}render();}
+          if(action==='open-application'){const form=document.getElementById('partner-application-form');if(form){form.scrollIntoView({behavior:'smooth',block:'start'});form.querySelector('input,select,textarea')?.focus({preventScroll:true});}}
+          else if(action==='toggle-team'){if(openTeams.has(profileId))openTeams.delete(profileId);else{openTeams.add(profileId);await loadTeam(profileId);}render();}
           else if(action==='accept'){await api('/partner/invitations/accept',{id});await load();render();say('Ви приєдналися до партнерської команди.');}
           else if(action==='accept-link'){await api('/partner/invitations/accept',{token:inviteToken});inviteToken='';history.replaceState(null,'',window.location.pathname+window.location.search);await load();render();say('Ви приєдналися до партнерської команди.');}
           else if(action==='revoke'){await api('/partner/invitations/revoke',{id});await loadTeam(profileId);render();say('Запрошення відкликано.');}
