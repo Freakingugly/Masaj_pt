@@ -417,14 +417,14 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (!["specialist", "salon", "brand", "training"].includes(partnerType)) throw bad("Оберіть коректний тип партнера");
       const displayName = str(body.display_name, 160, "Назва партнера", true)!;
       const ownerEmail = str(body.owner_email, 254, "Email власника акаунта", true)!.trim().toLowerCase();
-      if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(ownerEmail)) throw bad("Вкажіть коректний email власника");
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownerEmail)) throw bad("Вкажіть коректний email власника");
       const { data: owner, error: ownerError } = await sb.from("users").select("id,email,telegram_id").eq("email", ownerEmail).maybeSingle();
       if (ownerError) throw dbError(ownerError);
       if (!owner) throw new HttpError(404, "Користувача з таким email ще немає. Спочатку нехай зареєструється. Підтвердження email для цього не потрібне.");
       const phone = body.phone == null || body.phone === "" ? null : normalizePhone(String(body.phone));
       if (body.phone && !phone) throw bad("Перевірте номер телефону");
       const contactEmail = body.contact_email == null || body.contact_email === "" ? ownerEmail : str(body.contact_email, 254, "Контактний email")!.trim().toLowerCase();
-      if (contactEmail && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(contactEmail)) throw bad("Вкажіть коректний контактний email");
+      if (contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) throw bad("Вкажіть коректний контактний email");
       const { data: profile, error: profileError } = await sb.from("partner_profiles").insert({
         partner_type: partnerType, owner_user_id: owner.id, display_name: displayName,
         phone, phone_normalized: phone, email: contactEmail, email_normalized: contactEmail,
@@ -471,7 +471,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       need(user, ["admin"]);
       const profileId = uuid(body.profile_id);
       const targetEmail = str(body.email, 254, "Email запрошеної людини", true)!.trim().toLowerCase();
-      if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(targetEmail)) throw bad("Вкажіть коректний email людини");
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) throw bad("Вкажіть коректний email людини");
       const { data: profile, error: profileError } = await sb.from("partner_profiles")
         .select("id,display_name,status,owner_user_id").eq("id", profileId).maybeSingle();
       if (profileError) throw dbError(profileError);
