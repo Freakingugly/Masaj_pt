@@ -6,6 +6,9 @@
     const methods={telegram:'Telegram ID',email:'Email',phone:'Телефон',link:'Одноразове посилання'};
     const teams=new Map(),openTeams=new Set();
     let inviteToken=new URLSearchParams(window.location.hash.slice(1)).get('partner_invite')||'';
+    if(!/^[a-f0-9]{64}$/i.test(inviteToken)){try{inviteToken=localStorage.getItem('masaj_partner_invite_pending')||'';}catch(error){inviteToken='';}}
+    if(/^[a-f0-9]{64}$/i.test(inviteToken)){try{localStorage.setItem('masaj_partner_invite_pending',inviteToken);}catch(error){}}
+    else inviteToken='';
     async function load(){
       const [mine,profiles,invitations]=await Promise.all([api('/partner/application'),api('/partner/profiles'),api('/partner/invitations')]);
       S.partnerApplications=mine.applications||[];S.partnerProfiles=profiles.profiles||[];
@@ -42,7 +45,7 @@
       const apps=S.partnerApplications||[],profiles=S.partnerProfiles||[],inv=S.partnerInvitations||{sent:[],received:[]},pendingApp=apps.find(x=>['new','reviewing','needs_info'].includes(x.status));
       let html='<section class="partner-page"><header><small>MASAJ · ПАРТНЕРСТВО</small><h2>Партнерський кабінет</h2><p>Керуйте партнерськими профілями, командами та запрошеннями.</p></header>';
       if(['patient','specialist'].includes(S.me?.user?.role)&&!pendingApp)html+='<div class="partner-application-cta"><p>Хочете стати партнером Masaj.pt?</p><button class="btn primary" type="button" data-partner-action="open-application">Подати заявку на партнерство</button></div>';
-      if(inviteToken)html+='<div class="card col partner-incoming-invite"><h3>Вас запросили до партнерської команди</h3><p>Підтвердіть запрошення, щоб приєднатися до команди.</p><button class="btn primary" type="button" data-partner-action="accept-link">Прийняти запрошення</button></div>';
+      if(inviteToken)html+='<div class="card col partner-incoming-invite"><h3>Вас запросили до партнерства</h3><p>Підтвердіть запрошення, щоб приєднатися до профілю або стати його власником.</p><button class="btn primary" type="button" data-partner-action="accept-link">Прийняти запрошення</button></div>';
       if((inv.received||[]).length)html+='<div class="card col"><h3>Запрошення для вас</h3>'+(inv.received||[]).map(x=>'<div class="partner-invite-row"><span><b>'+esc(x.partner_profiles?.display_name||'Партнерська команда')+'</b><small>'+esc(methods[x.invite_method]||x.invite_method)+' · до '+fd(x.expires_at)+'</small></span><button class="btn" type="button" data-partner-action="accept" data-id="'+esc(x.id)+'">Прийняти</button></div>').join('')+'</div>';
       if(profiles.length)html+='<div class="card col"><h3>Мої партнерські профілі</h3>'+profiles.map(x=>'<div class="partner-profile-row"><div><b>'+esc(x.partner_profiles?.display_name||'Партнер')+'</b><small>'+(x.member_role==='owner'?'Власник':x.member_role==='manager'?'Менеджер':'Учасник')+' · '+esc(statuses[x.partner_profiles?.status]||x.partner_profiles?.status||'')+'</small></div></div>'+teamView(x)).join('')+'</div>';
       if(S.partnerInviteLink)html+='<div class="card col"><h3>Посилання створено</h3><p>Це посилання показується лише зараз. Скопіюйте його та передайте запрошеній людині.</p><input readonly value="'+esc(S.partnerInviteLink)+'" id="partner-invite-link"><button class="btn g" type="button" data-partner-action="copy-link">Скопіювати посилання</button></div>';
@@ -68,8 +71,8 @@
         try{
           if(action==='open-application'){const form=document.getElementById('partner-application-form');if(form){form.scrollIntoView({behavior:'smooth',block:'start'});form.querySelector('input,select,textarea')?.focus({preventScroll:true});}}
           else if(action==='toggle-team'){if(openTeams.has(profileId))openTeams.delete(profileId);else{openTeams.add(profileId);await loadTeam(profileId);}render();}
-          else if(action==='accept'){await api('/partner/invitations/accept',{id});await load();render();say('Ви приєдналися до партнерської команди.');}
-          else if(action==='accept-link'){await api('/partner/invitations/accept',{token:inviteToken});inviteToken='';history.replaceState(null,'',window.location.pathname+window.location.search);await load();render();say('Ви приєдналися до партнерської команди.');}
+          else if(action==='accept'){await api('/partner/invitations/accept',{id});await load();render();say(accepted.became_owner?'Ви стали власником партнерського профілю.':'Ви приєдналися до партнерської команди.');}
+          else if(action==='accept-link'){const accepted=await api('/partner/invitations/accept',{token:inviteToken});inviteToken='';try{localStorage.removeItem('masaj_partner_invite_pending');}catch(error){}history.replaceState(null,'',window.location.pathname+window.location.search);await load();render();say('Ви приєдналися до партнерської команди.');}
           else if(action==='revoke'){await api('/partner/invitations/revoke',{id});await loadTeam(profileId);render();say('Запрошення відкликано.');}
           else if(action==='member-role'){await api('/partner/team/role',{profile_id:profileId,user_id:userId,member_role:button.dataset.role});await loadTeam(profileId);render();say('Роль учасника змінено.');}
           else if(action==='remove-member'){await api('/partner/team/remove',{profile_id:profileId,user_id:userId});await loadTeam(profileId);render();say('Учасника видалено з команди.');}

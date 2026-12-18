@@ -54,6 +54,8 @@ function authScreen(){
   const recovery=window.location.hash.includes('type=recovery');
   const sessionMessage=S.authMessage?'<div class="auth-message">'+esc(S.authMessage)+'</div>':'';
   if(recovery)return '<section class="auth-page"><div class="auth-brand"><span class="eyebrow">MASAJ · REESTR</span><h1>Новий пароль</h1><p>Введіть новий пароль для свого акаунта.</p></div>'+sessionMessage+'<form id="browser-password-recovery" class="card col"><label for="recovery-password">Новий пароль</label><input id="recovery-password" type="password" autocomplete="new-password" minlength="8" required placeholder="Не менше 8 символів"><button class="btn" type="submit">Зберегти новий пароль</button></form></section>';
+  if(S.browserNeedsProfile)return '<section class="auth-page"><div class="auth-brand"><span class="eyebrow">MASAJ · РЕЄСТРАЦІЯ</span><h1>Завершіть створення профілю</h1><p>Ваш email підтверджено. Вкажіть ім’я та телефон, щоб створити особистий профіль Masaj.pt.</p></div>'+sessionMessage+'<form id="browser-profile-onboarding" class="card col"><label for="browser-profile-name">Ім’я та прізвище</label><input id="browser-profile-name" maxlength="100" required autocomplete="name" placeholder="Ваше ім’я"><label for="browser-profile-phone">Телефон</label><input id="browser-profile-phone" type="tel" maxlength="30" required autocomplete="tel" placeholder="+380 XX XXX-XX-XX"><p class="muted">Буде створено профіль пацієнта. Якщо ви вже маєте профіль через Telegram, не створюйте другий — прив’яжіть email у своєму Telegram-профілі.</p><button class="btn" type="submit">Створити профіль</button><button class="btn g" type="button" data-auth-action="logout">Вийти</button></form></section>';
+
   return '<section class="auth-page"><div class="auth-brand"><span class="eyebrow">MASAJ · REESTR</span><h1>Вхід до особистого кабінету</h1><p>Увійдіть за електронною поштою, щоб відкрити свій профіль, записи та налаштування.</p></div>'+sessionMessage+'<form id="browser-auth-form" class="card col"><label for="auth-email">Електронна пошта</label><input id="auth-email" type="email" autocomplete="email" required placeholder="name@example.com"><label for="auth-password">Пароль</label><input id="auth-password" type="password" autocomplete="current-password" minlength="8" required placeholder="Не менше 8 символів"><button class="btn" type="submit">Увійти</button><button class="btn g" type="button" data-auth-action="signup">Створити акаунт</button><a class="btn telegram-auth-entry" href="https://web.telegram.org/a/#@Massaj_reestr_bot">Увійти через Telegram</a><a class="telegram-auth-fallback" href="https://t.me/Massaj_reestr_bot" target="_blank" rel="noopener noreferrer">Якщо Telegram не відкрився — відкрити вебверсію</a><button class="btn g" type="button" data-auth-action="reset">Забули пароль?</button></form><p class="auth-note">Можете увійти через Telegram або створити акаунт за електронною поштою. Для входу через Telegram натисніть кнопку вище.</p></section>';
 }
 function authLinkPanel(){
@@ -74,10 +76,10 @@ async function handleAuthAction(action,form){
     if(action==='signup'){
       if(!email||password.length<8)throw new Error('Вкажіть пошту та пароль не коротше 8 символів.');
       const result=await window.MasajAuth.signUp(email,password);
-      S.authMessage=result.session?'Акаунт створено. Тепер натисніть «Прив’язати до Telegram».':'Ми надіслали лист для підтвердження пошти. Після підтвердження поверніться сюди, увійдіть і натисніть «Прив’язати до Telegram».';
+      S.authMessage=result.session?'Акаунт створено. Завершіть створення профілю або прив’яжіть його до Telegram.':'Ми надіслали лист для підтвердження пошти. Після підтвердження поверніться сюди та увійдіть, щоб завершити створення профілю.';
     }else if(action==='logout'){
       await window.MasajAuth.signOut();
-      S.me=null;S.cat=null;S.authMessage='Ви вийшли з акаунта.';
+      S.me=null;S.cat=null;S.browserNeedsProfile=false;S.authMessage='Ви вийшли з акаунта.';
       if(hasTelegram){S.authPanelOpen=false;const [me,cat]=await Promise.all([api('/me'),api('/catalog')]);S.me=me;S.cat=cat;}
     }else if(action==='reset'){
       if(!email)throw new Error('Спочатку вкажіть електронну пошту.');
@@ -138,6 +140,8 @@ function render(){
 function bindAuthUi(){
   const recoveryForm=$('#browser-password-recovery');
   if(recoveryForm&&!recoveryForm.dataset.bound){recoveryForm.dataset.bound='1';recoveryForm.addEventListener('submit',async e=>{e.preventDefault();try{const password=$('#recovery-password').value;if(password.length<8)throw new Error('Пароль має містити щонайменше 8 символів.');await window.MasajAuth.updatePassword(password);history.replaceState(null,'',window.location.pathname+window.location.search);S.authMessage='Пароль успішно змінено. Увійдіть у свій акаунт.';render()}catch(err){S.authMessage=err.message;render()}})}
+  const onboardingForm=$('#browser-profile-onboarding');
+  if(onboardingForm&&!onboardingForm.dataset.bound){onboardingForm.dataset.bound='1';onboardingForm.addEventListener('submit',async e=>{e.preventDefault();const button=onboardingForm.querySelector('button[type=submit]');button.disabled=true;try{await api('/auth/bootstrap',{full_name:$('#browser-profile-name').value.trim(),phone:$('#browser-profile-phone').value.trim()});S.browserNeedsProfile=false;S.authMessage='';await startAuthenticatedApp();}catch(error){S.authMessage=error.message||'Не вдалося створити профіль.';render();}finally{button.disabled=false;}});}
   const authForm=$('#browser-auth-form'),telegramForm=$('#telegram-auth-form');
   if(authForm&&!authForm.dataset.bound){authForm.dataset.bound='1';authForm.addEventListener('submit',async e=>{e.preventDefault();try{await window.MasajAuth.signIn($('#auth-email').value,$('#auth-password').value);S.authMessage='';await startAuthenticatedApp()}catch(err){S.authMessage=err.message;render()}})}
   if(telegramForm&&!telegramForm.dataset.bound){telegramForm.dataset.bound='1';telegramForm.addEventListener('submit',async e=>{e.preventDefault();try{await window.MasajAuth.signIn($('#tg-auth-email').value,$('#tg-auth-password').value);S.authMessage='Вхід виконано. Тепер натисніть «Прив’язати до Telegram».';render()}catch(err){S.authMessage=err.message;render()}})}
@@ -154,9 +158,13 @@ function renderBrowserAction(){
 async function startAuthenticatedApp(){
   try{
     const [me,cat]=await Promise.all([api('/me'),api('/catalog'),loadPublicReviews(1)]);
-    S.me=me;S.cat=cat;await notificationArea.load().catch(error=>console.warn('notifications unavailable',error));const hasPartnerInvite=new URLSearchParams(window.location.hash.slice(1)).has('partner_invite'),openParams=new URLSearchParams(window.location.search),openPartnerCabinet=openParams.get('open')==='partners'||openParams.has('invitation');if(hasPartnerInvite||openPartnerCabinet){S.tab='partners';await partnerArea.load();}else if(me.user.role==='moderator'){S.tab='moderation';await partnerArea.loadReview();}S.f.name=me.user.full_name||'';if(me.user.phone)S.f.phone=mask(me.user.phone);
+    S.me=me;S.cat=cat;await notificationArea.load().catch(error=>console.warn('notifications unavailable',error));let savedPartnerInvite=false;try{savedPartnerInvite=!!localStorage.getItem('masaj_partner_invite_pending')}catch(error){}const hasPartnerInvite=new URLSearchParams(window.location.hash.slice(1)).has('partner_invite')||savedPartnerInvite,openParams=new URLSearchParams(window.location.search),openPartnerCabinet=openParams.get('open')==='partners'||openParams.has('invitation');if(hasPartnerInvite||openPartnerCabinet){S.tab='partners';await partnerArea.load();}else if(me.user.role==='moderator'){S.tab='moderation';await partnerArea.loadReview();}S.f.name=me.user.full_name||'';if(me.user.phone)S.f.phone=mask(me.user.phone);
     S.authMessage='';render();
-  }catch(e){S.me=null;S.cat=null;S.authMessage=e.message;render()}
+  }catch(e){
+    S.me=null;S.cat=null;
+    if(!hasTelegram&&String(e.message||'').includes("Обліковий запис ще не повʼязаний із профілем Masaj.pt")){S.browserNeedsProfile=true;S.authMessage='';render();return;}
+    S.authMessage=e.message;render()
+  }
 }
 const act=window.MasajActions.createActionDispatcher({S,tg,hap,$,run,say,render,discoverNearbySettlements,stopChatPolling,loadMine,loadCab,loadAdmin,isAdmin,rejectModal,loadPublicReviews,openRescheduleRequestModal,openChat,fetchStaffAppointments,spId,api,loadDays,loadPatientProfile});
 window.MasajEvents.bindEvents({state:S,api,run,render,act,loadCab,loadAdmin,mask,$,say,documentRef:document});

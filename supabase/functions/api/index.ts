@@ -170,6 +170,7 @@ async function enforceApiRateLimits(user: Any, method: string, path: string) {
     "/staff/profile/upload/complete": { bucket: "profile-upload", limit: 10, seconds: 600 },
     "/staff/profile/media-delete": { bucket: "profile-media-delete", limit: 10, seconds: 600 },
     "/notifications/read": { bucket: "notification-read", limit: 60, seconds: 60 },
+    "/auth/bootstrap": { bucket: "auth-bootstrap", limit: 5, seconds: 3600 },
     "/partner/invitations": { bucket: "partner-invites", limit: 10, seconds: 3600 },
     "/partner/invitations/accept": { bucket: "partner-invite-accept", limit: 20, seconds: 3600 },
     "/partner/invitations/revoke": { bucket: "partner-invite-revoke", limit: 20, seconds: 3600 },
@@ -2399,6 +2400,36 @@ Deno.serve(async (req) => {
     const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
     // Linking requires proof of BOTH identities in the same request:
     // a verified Telegram initData session and a confirmed Supabase Auth session.
+    if (req.method === "POST" && path === "/auth/bootstrap") {
+      const authUser = await verifyConfirmedAuthUser(auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : "");
+      const email = String(authUser.email ?? "").trim().toLowerCase();
+      const fullName = str(body.full_name, 100, "Ім’я", true)!;
+      const phone = normalizePhone(str(body.phone, 30, "Телефон", true)!);
+      if (!phone) throw bad("Вкажіть коректний номер телефону");
+      const { data: linked, error: linkedError } = await sb.from("users").select("*").eq("auth_user_id", authUser.id).maybeSingle();
+      if (linkedError) throw dbError(linkedError);
+      if (linked) return json({ profile: linked, already_created: true });
+      const { data: emailOwner, error: emailError } = await sb.from("users").select("id").ilike("email", email).maybeSingle();
+      if (emailError) throw dbError(emailError);
+      if (emailOwner) throw new HttpError(409, "Профіль із цією поштою вже існує. Якщо ви раніше користувалися Masaj.pt через Telegram, відкрийте застосунок у Telegram та прив’яжіть підтверджену пошту в профілі — не створюйте другий профіль.");
+      const { data: phoneRows, error: phoneError } = await sb.from("users").select("id,phone").not("phone", "is", null).limit(5000);
+      if (phoneError) throw dbError(phoneError);
+      if ((phoneRows ?? []).some((row: Any) => row.id && row.phone && normalizePhone(String(row.phone)) === phone)) {
+        throw new HttpError(409, "Профіль із таким телефоном уже існує. Якщо це ваш Telegram-профіль, прив’яжіть до нього пошту в Telegram, щоб не створювати дублікат.");
+      }
+      const { data: profile, error: createError } = await sb.from("users").insert({
+        auth_user_id: authUser.id, email, email_verified_at: authUser.email_confirmed_at,
+        full_name: fullName, phone, role: "patient",
+      }).select("*").single();
+      if (createError || !profile) {
+        if (createError?.code === "23505") throw new HttpError(409, "Цей email або телефон уже використовується. Перевірте, чи не маєте ви профілю Masaj.pt.");
+        throw dbError(createError);
+      }
+      await applyReferralConversion(profile, req.headers.get("x-referral-click-id"));
+      await enforceApiRateLimits(profile, req.method, path);
+      await audit(null, "browser_patient_profile_created", String(profile.id), { email });
+      return json({ profile, already_created: false });
+    }
     if (req.method === "POST" && path === "/auth/link") {
       const rawTelegram = req.headers.get("x-telegram-init-data") ?? "";
       const initUser = await verifyInitData(rawTelegram);
