@@ -478,41 +478,20 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         await sb.from("partner_profiles").delete().eq("id", profile.id);
         throw dbError(referralError);
       }
-      let inviteUrl: string | null = null;
-      if (owner) {
-        const { error: notificationError } = await sb.from("user_notifications").insert({
-          recipient_user_id: owner.id, notification_type: "partner_profile_created",
-          title: "Вам створено партнерський профіль",
-          body: "Адміністратор створив партнерський профіль «" + displayName + "» і призначив вас власником. Відкрийте розділ «Партнерам», щоб керувати ним.",
-          data: { partner_profile_id: profile.id, referral_url: "https://masaj-pt.pages.dev/?ref=" + referral.code },
-          dedupe_key: "admin-partner-profile-created:" + profile.id,
-        });
-        if (notificationError && notificationError.code !== "23505") console.error("admin partner owner notification failed", notificationError);
-        if (owner.telegram_id) await tg("sendMessage", {
-          chat_id: owner.telegram_id,
-          text: "🎉 Вам створено партнерський профіль «" + esc(displayName) + "». Ви призначені власником. Відкрийте Masaj.pt → «Партнерам», щоб керувати профілем.",
-        });
-      }
-      if (!owner) {
-        const bytes = crypto.getRandomValues(new Uint8Array(32));
-        const token = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
-        const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
-        const tokenHash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
-        const { error: inviteError } = await sb.from("partner_invitations").insert({
-          partner_profile_id: profile.id, invited_by_user_id: user.id, invite_method: "link",
-          token_hash: tokenHash, admin_target_email: ownerEmail,
-          expires_at: new Date(Date.now() + 30 * 86400000).toISOString(),
-        });
-        if (inviteError) {
-          await sb.from("partner_referral_codes").delete().eq("partner_profile_id", profile.id);
-          await sb.from("partner_members").delete().eq("partner_profile_id", profile.id);
-          await sb.from("partner_profiles").delete().eq("id", profile.id);
-          throw dbError(inviteError);
-        }
-        inviteUrl = "https://masaj-pt.pages.dev/#partner_invite=" + token;
-      }
-      await audit(user.telegram_id ?? null, "admin_partner_profile_created", profile.id, { owner_user_id: owner?.id ?? null, owner_email: ownerEmail, partner_type: partnerType, awaiting_registration: !owner });
-      return { profile, referral_code: referral.code, referral_url: "https://masaj-pt.pages.dev/?ref=" + referral.code, invite_url: inviteUrl, owner_registered: !!owner };
+      const { error: notificationError } = await sb.from("user_notifications").insert({
+        recipient_user_id: owner.id, notification_type: "partner_profile_created",
+        title: "Вам створено партнерський профіль",
+        body: "Адміністратор створив партнерський профіль «" + displayName + "» і призначив вас власником. Відкрийте розділ «Партнерам», щоб керувати ним.",
+        data: { partner_profile_id: profile.id, referral_url: "https://masaj-pt.pages.dev/?ref=" + referral.code },
+        dedupe_key: "admin-partner-profile-created:" + profile.id,
+      });
+      if (notificationError && notificationError.code !== "23505") console.error("admin partner owner notification failed", notificationError);
+      await tg("sendMessage", {
+        chat_id: owner.telegram_id,
+        text: "🎉 Вам створено партнерський профіль «" + esc(displayName) + "». Ви призначені власником. Відкрийте Masaj.pt → «Партнерам», щоб керувати профілем.",
+      });
+      await audit(user.telegram_id ?? null, "admin_partner_profile_created", profile.id, { owner_user_id: owner.id, owner_phone: ownerPhone, partner_type: partnerType, awaiting_registration: false });
+      return { profile, referral_code: referral.code, referral_url: "https://masaj-pt.pages.dev/?ref=" + referral.code, owner_registered: true };
     }
 
     case "POST /admin/partner/referrals/create": {
