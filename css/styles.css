@@ -795,3 +795,14 @@ nav button.on{color:#1b281d}
 .notification-item.unread{border-left-color:var(--ac)}
 .notification-item-head small{color:var(--muted)}
 .notification-item p{margin:0;color:var(--text)}
+
+.partner-directory-card{display:flex;align-items:flex-start;gap:14px;padding:14px 0;border-top:1px solid var(--line,rgba(127,127,127,.2))}
+.partner-directory-card:first-of-type{border-top:0}
+.partner-directory-card>div{min-width:0;flex:1}
+.partner-directory-card small{display:block;opacity:.72;margin-top:3px}
+.partner-directory-card p{margin:8px 0}
+.partner-directory-card .row{gap:12px;flex-wrap:wrap}
+.partner-directory-card a{font-size:.9em;overflow-wrap:anywhere}
+.partner-directory-logo{width:68px;height:68px;flex:0 0 68px;object-fit:contain;border-radius:12px;background:var(--surface-2,rgba(127,127,127,.08));padding:5px}
+.partner-public-consent{display:flex;align-items:flex-start;gap:9px;line-height:1.4}
+.partner-public-consent input{margin-top:3px;flex:0 0 auto}
