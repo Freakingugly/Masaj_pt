@@ -21,7 +21,7 @@ const bad = (m: string) => new HttpError(400, m);
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "content-type, x-telegram-init-data, authorization, apikey, x-client-info",
+  "Access-Control-Allow-Headers": "content-type, x-telegram-init-data, authorization, apikey, x-client-info, x-referral-click-id",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Expose-Headers": "Retry-After",
 };
@@ -121,7 +121,7 @@ function newReferralCode(): string { const bytes = crypto.getRandomValues(new Ui
 async function applyReferralConversion(user: Any, clickIdRaw: string | null) {
   if (!clickIdRaw || !/^[0-9a-f-]{36}$/i.test(clickIdRaw)) return;
   const { data: click, error } = await sb.from("partner_referral_clicks")
-    .select("id,clicked_at,partner_referral_codes(profile_id,partner_profiles(owner_user_id))")
+    .select("id,clicked_at,partner_referral_codes(partner_profiles(owner_user_id))")
     .eq("id", clickIdRaw).maybeSingle();
   if (error) { console.error("referral lookup failed", error); return; }
   if (!click || new Date(click.clicked_at).getTime() > Date.now() || Date.now() - new Date(click.clicked_at).getTime() > 30 * 86400000) return;
