@@ -43,7 +43,7 @@ assert.deepEqual(missingActionHandlers, [], "Every rendered data-a button/contro
 const partnerRenderedActions = new Set([...partnerModule.matchAll(/data-partner-action=["']([^"']+)["']/g)].map(match => match[1]));
 const partnerHandledActions = new Set([...partnerModule.matchAll(/action\s*===?\s*["']([^"']+)["']/g)].map(match => match[1]));
 assert.deepEqual([...partnerRenderedActions].filter(action => !partnerHandledActions.has(action)), [], "Every rendered partner action has a click handler");
-assert.ok(notificationModule.includes("data-notification-action=\\"read-all\\"") && notificationModule.includes("data-notification-action=\\"read\\"") && notificationModule.includes("open-invite"), "Notification center renders mark-read and safe invitation-opening controls");
+assert.ok(notificationModule.includes('data-notification-action="read-all"') && notificationModule.includes('data-notification-action="read"') && notificationModule.includes("open-invite"), "Notification center renders mark-read and safe invitation-opening controls");
 assert.ok(apiSource.includes('case "GET /notifications"') && apiSource.includes('eq("recipient_user_id", user.id)') && apiSource.includes('case "POST /notifications/read"'), "Notification API lists and marks read only the authenticated user's notifications");
 assert.ok(js.includes("S.tab==='notifications'?notificationArea.view()") && js.includes("notificationArea.bind()") && js.includes("nav-badge"), "App renders notification center and unread count badge");
 assert.ok(navigationActionsModule.includes("notifications:['patient','specialist','admin','moderator']") && navigationActionsModule.includes("MasajNotificationAreaInstance.load()"), "All signed-in roles can open and load their notification center");
