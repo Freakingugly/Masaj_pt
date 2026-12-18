@@ -20,6 +20,7 @@ const patientModule = await readFile(new URL("../js/modules/patient-area.js", im
 const specialistModule = await readFile(new URL("../js/modules/specialist-area.js", import.meta.url), "utf8");
 const adminModule = await readFile(new URL("../js/modules/admin-area.js", import.meta.url), "utf8");
 const informationModule = await readFile(new URL("../js/modules/information-views.js", import.meta.url), "utf8");
+const partnerModule = await readFile(new URL("../js/modules/partner-area.js", import.meta.url), "utf8");
 const eventsModule = await readFile(new URL("../js/modules/events.js", import.meta.url), "utf8");
 const apiSource = await readFile(new URL("../supabase/functions/api/index.ts", import.meta.url), "utf8");
 const browserAuthSource = await readFile(new URL("../supabase/functions/api/browser-auth.ts", import.meta.url), "utf8");
@@ -539,3 +540,7 @@ assert.ok(html.includes('<nav id="nav" aria-label="Навігація"></nav>'),
 assert.ok(js.includes("navItems.map") && js.includes("nav-label-full") && js.includes("nav-label-compact") && js.includes('aria-current="\u0024{S.tab==k?\'page\':\'false\'}"'), "Role navigation renders accessible full and compact labels");
 assert.ok(css.includes("#nav .nav-item") && css.includes("@media(max-width:600px)") && css.includes("justify-content:space-between"), "Shared navigation has balanced desktop and compact mobile layouts");
 assert.ok(css.includes("@media(max-width:350px)") && css.includes("safe-area-inset-bottom"), "Navigation supports narrow phones and device safe areas");
+
+assert.ok(partnerModule.includes("Подати заявку на партнерство") && partnerModule.includes("data-partner-action=\"open-application\""), "Eligible users have a clear partner application CTA");
+assert.ok(partnerModule.includes("pendingApp=apps.find") && partnerModule.includes("Повторно подавати її не потрібно"), "Partner cabinet hides duplicate submission while an application is pending");
+assert.ok(apiSource.includes('.in("status", ["new", "reviewing", "needs_info"])') && apiSource.includes("У вас уже є партнерська заявка на розгляді"), "Partner application API rejects duplicate pending applications");
