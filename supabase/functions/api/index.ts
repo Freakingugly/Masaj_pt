@@ -532,19 +532,22 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       need(user, ["admin"]);
       const profileId = uuid(body.profile_id);
       const targetEmail = str(body.email, 254, "Email запрошеної людини", true)!.trim().toLowerCase();
+      const inviteRole = body.invite_role === "owner" ? "owner" : "member";
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) throw bad("Вкажіть коректний email людини");
       const { data: profile, error: profileError } = await sb.from("partner_profiles")
-        .select("id,display_name,status,owner_user_id").eq("id", profileId).maybeSingle();
+        .select("id,display_name,status,owner_user_id,partner_type").eq("id", profileId).maybeSingle();
       if (profileError) throw dbError(profileError);
       if (!profile || profile.status !== "approved") throw new HttpError(404, "Схвалений партнерський профіль не знайдено");
       if (profile.owner_user_id === user.id) throw bad("Ви не можете запросити себе");
+      if (inviteRole === "member" && profile.partner_type !== "salon_spa_studio") throw new HttpError(403, "Запрошувати учасників можна лише до команд салонів, SPA та студій");
       const bytes = crypto.getRandomValues(new Uint8Array(32));
       const token = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
       const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
       const tokenHash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
       const { data: invitation, error: inviteError } = await sb.from("partner_invitations").insert({
         partner_profile_id: profileId, invited_by_user_id: user.id, invite_method: "link",
-        token_hash: tokenHash, admin_target_email: targetEmail,
+        token_hash: tokenHash,
+        ...(inviteRole === "owner" ? { admin_target_email: targetEmail } : { target_email_normalized: targetEmail }),
         expires_at: new Date(Date.now() + 7 * 86400000).toISOString(),
       }).select("id,partner_profile_id,invite_method,status,expires_at,created_at").single();
       if (inviteError) throw dbError(inviteError);
@@ -556,8 +559,10 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (targetUser?.id) {
         const { error: notificationError } = await sb.from("user_notifications").insert({
           recipient_user_id: targetUser.id, notification_type: "partner_invitation",
-          title: "Запрошення до партнерської команди",
-          body: "Адміністратор запросив вас до партнерської команди «" + profile.display_name + "». Відкрийте персональне посилання, щоб прийняти запрошення.",
+          title: inviteRole === "owner" ? "Запрошення стати власником партнера" : "Запрошення до партнерської команди",
+          body: inviteRole === "owner"
+            ? "Адміністратор запросив вас стати власником партнерського профілю «" + profile.display_name + "». Після прийняття право власності перейде до вас."
+            : "Адміністратор запросив вас стати учасником команди «" + profile.display_name + "». Відкрийте персональне посилання, щоб прийняти запрошення.",
           data: { invitation_id: invitation.id, partner_profile_id: profileId, invite_url: inviteUrl },
           dedupe_key: "partner-invitation:" + invitation.id,
         });
@@ -566,14 +571,14 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         if (targetUser.telegram_id) {
           const sent = await tg("sendMessage", {
             chat_id: String(targetUser.telegram_id),
-            text: "Адміністратор запросив вас до партнерської команди «" + profile.display_name + "». Посилання для прийняття запрошення (діє 7 днів):\\n" + inviteUrl,
+            text: (inviteRole === "owner" ? "Адміністратор запросив вас стати власником партнерського профілю «" : "Адміністратор запросив вас до команди «") + profile.display_name + "». Посилання для прийняття запрошення (діє 7 днів):\\n" + inviteUrl,
             reply_markup: { inline_keyboard: [[{ text: "Прийняти запрошення", web_app: { url: inviteUrl } }]] },
           });
           telegramSent = sent?.ok === true;
         }
       }
-      await audit(user.telegram_id ?? null, "admin_partner_invitation_created", invitation.id, { partner_profile_id: profileId, target_email: targetEmail, target_account_found: !!targetUser?.id, telegram_sent: telegramSent });
-      return { invitation, invite_url: inviteUrl, target_account_found: !!targetUser?.id, notification_created: notificationCreated, telegram_sent: telegramSent };
+      await audit(user.telegram_id ?? null, "admin_partner_invitation_created", invitation.id, { partner_profile_id: profileId, target_email: targetEmail, invite_role: inviteRole, target_account_found: !!targetUser?.id, telegram_sent: telegramSent });
+      return { invitation, invite_role: inviteRole, invite_url: inviteUrl, target_account_found: !!targetUser?.id, notification_created: notificationCreated, telegram_sent: telegramSent };
     }
 
     case "POST /admin/partner-application/review": {
@@ -808,7 +813,8 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       }
       if (invitation.invited_by_user_id === user.id || invitation.partner_profiles?.owner_user_id === user.id) throw bad("Не можна прийняти власне запрошення");
       if (invitation.invite_method === "telegram" && String(user.telegram_id ?? "") !== String(invitation.target_telegram_id)) throw new HttpError(403, "Це запрошення адресоване іншому Telegram-акаунту");
-      if (invitation.admin_target_email && user.email && String(user.email).trim().toLowerCase() !== String(invitation.admin_target_email).trim().toLowerCase()) throw new HttpError(403, "Email вашого профілю не збігається з адресою запрошення. Відкрийте запрошення у правильному акаунті або зверніться до адміністратора.");
+      const invitationEmail = invitation.admin_target_email || invitation.target_email_normalized;
+      if (invitationEmail && user.email && String(user.email).trim().toLowerCase() !== String(invitationEmail).trim().toLowerCase()) throw new HttpError(403, "Email вашого профілю не збігається з адресою запрошення. Відкрийте запрошення у правильному акаунті або зверніться до адміністратора.");
       if (invitation.invite_method === "email" && (!user.email_verified_at || String(user.email ?? "").trim().toLowerCase() !== invitation.target_email_normalized)) throw new HttpError(403, "Увійдіть в акаунт із підтвердженою поштою, на яку надіслано запрошення");
       if (invitation.invite_method === "phone" && (!user.phone || normalizePhone(String(user.phone)) !== invitation.target_phone_normalized)) throw new HttpError(403, "Номер телефону профілю не збігається із запрошенням");
       const { data: existing, error: existingError } = await sb.from("partner_members")
