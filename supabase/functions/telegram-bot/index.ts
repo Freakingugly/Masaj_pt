@@ -193,8 +193,8 @@ async function onMessage(msg: Any) {
   const contact = msg.contact;
   if (contact) {
     const { data: state } = await sb.from("bot_states").select("*").eq("telegram_id", from.id).maybeSingle();
-    if (state?.state !== "awaiting_partner_owner_contact") {
-      await tg("sendMessage", { chat_id: from.id, text: "Цей контакт зараз не очікується. Якщо вам надіслали партнерське запрошення, відкрийте його ще раз." });
+    if (!["awaiting_phone_verification", "awaiting_partner_owner_contact"].includes(state?.state ?? "")) {
+      await tg("sendMessage", { chat_id: from.id, text: "Зараз немає активного запиту на підтвердження номера. Відкрийте в Masaj.pt пункт «Підтвердити номер телефону» та повторно натисніть кнопку в Telegram." });
       return;
     }
     if (Number(contact.user_id) !== Number(from.id)) {
