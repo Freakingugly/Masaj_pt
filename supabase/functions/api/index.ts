@@ -668,6 +668,43 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
 
+    case "POST /partner/profile/update": {
+      const profileId = uuid(body.profile_id);
+      const { data: membership, error: membershipError } = await sb.from("partner_members")
+        .select("member_role,status").eq("partner_profile_id", profileId).eq("user_id", user.id).eq("status", "active").maybeSingle();
+      if (membershipError) throw dbError(membershipError);
+      if (!membership || membership.member_role !== "owner") throw new HttpError(403, "Редагувати партнерський профіль може лише його власник");
+      const patch: Any = {};
+      if (body.display_name !== undefined) patch.display_name = str(body.display_name, 160, "Назва партнера", true);
+      if (body.description !== undefined) patch.description = str(body.description, 3000, "Опис");
+      if (body.phone !== undefined) {
+        const phone = normalizePhone(str(body.phone, 30, "Телефон", true)!);
+        if (!phone) throw bad("Вкажіть коректний телефон");
+        patch.phone = str(body.phone, 30, "Телефон", true);
+        patch.phone_normalized = phone;
+      }
+      if (body.email !== undefined) {
+        const email = str(body.email, 254, "Email");
+        if (email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) throw bad("Вкажіть коректний email");
+        patch.email = email ? email.toLowerCase() : null;
+        patch.email_normalized = email ? email.toLowerCase() : null;
+      }
+      if (body.website !== undefined) {
+        const website = str(body.website, 300, "Сайт");
+        if (website && !/^https?:\\/\\//i.test(website)) throw bad("Адреса сайту має починатися з https:// або http://");
+        patch.website = website;
+      }
+      if (body.location !== undefined) patch.location = str(body.location, 300, "Місто / адреса");
+      if (!Object.keys(patch).length) throw bad("Немає даних для збереження");
+      patch.updated_at = new Date().toISOString();
+      const { data, error } = await sb.from("partner_profiles").update(patch).eq("id", profileId)
+        .select("id,partner_type,display_name,description,phone,email,website,location,status,is_public,updated_at").maybeSingle();
+      if (error) throw dbError(error);
+      if (!data) throw new HttpError(404, "Партнерський профіль не знайдено");
+      await audit(user.telegram_id ?? null, "partner_profile_updated", profileId, Object.keys(patch));
+      return { ok: true, profile: data };
+    }
+
     case "GET /partner/invitations": {
       const now = new Date().toISOString();
       const sentResult = await sb.from("partner_invitations")
