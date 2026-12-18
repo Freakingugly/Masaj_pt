@@ -9,7 +9,7 @@ const patientActionsModule = await readFile(new URL("../js/modules/patient-actio
 const specialistActionsModule = await readFile(new URL("../js/modules/specialist-actions.js", import.meta.url), "utf8");
 const adminActionsModule = await readFile(new URL("../js/modules/admin-actions.js", import.meta.url), "utf8");
 const navigationActionsModule = await readFile(new URL("../js/modules/navigation-actions.js", import.meta.url), "utf8");
-const actionsModule = [actionDispatcherModule,patientActionsModule,specialistActionsModule,adminActionsModule,navigationActionsModule].join("\\n");
+const actionsModule = [actionDispatcherModule,patientActionsModule,specialistActionsModule,adminActionsModule,navigationActionsModule].join("\n");
 const locationModule = await readFile(new URL("../js/modules/location.js", import.meta.url), "utf8");
 const apiModule = await readFile(new URL("../js/modules/api-client.js", import.meta.url), "utf8");
 const referralModule = await readFile(new URL("../js/modules/referral.js", import.meta.url), "utf8");
@@ -30,17 +30,17 @@ assert.equal((apiSource.match(/await loadPair\(user,/g) || []).length, 3, "all a
 const apiShared = await readFile(new URL("../supabase/functions/api/shared.ts", import.meta.url), "utf8");
 const scheduleGuardsSource = await readFile(new URL("../supabase/functions/api/schedule-guards.mjs", import.meta.url), "utf8");
 const css = await readFile(new URL("../css/styles.css", import.meta.url), "utf8");
-const renderedActionSources = [js, bookingViewsModule, patientModule, specialistModule, adminModule, informationModule].join("\\n");
+const renderedActionSources = [js, bookingViewsModule, patientModule, specialistModule, adminModule, informationModule].join("\n");
 const renderedActions = new Set([...renderedActionSources.matchAll(/data-a=["']([^"']+)["']/g)].map(match => match[1]));
-const actionHandlerSources = [actionsModule, eventsModule].join("\\n");
+const actionHandlerSources = [actionsModule, eventsModule].join("\n");
 const handledActions = new Set([
-  ...[...actionHandlerSources.matchAll(/(?:a\\s*===?\\s*["']([^"']+)["']|case\\s+["']([^"']+)["'])/g)].map(match => match[1] || match[2]),
-  ...[...eventsModule.matchAll(/dataset\\.a\\s*===?\\s*["']([^"']+)["']/g)].map(match => match[1]),
+  ...[...actionHandlerSources.matchAll(/(?:a\s*===?\s*["']([^"']+)["']|case\s+["']([^"']+)["'])/g)].map(match => match[1] || match[2]),
+  ...[...eventsModule.matchAll(/dataset\.a\s*===?\s*["']([^"']+)["']/g)].map(match => match[1]),
 ]);
 const missingActionHandlers = [...renderedActions].filter(action => !handledActions.has(action));
 assert.deepEqual(missingActionHandlers, [], "Every rendered data-a button/control has a matching action or event handler");
 const partnerRenderedActions = new Set([...partnerModule.matchAll(/data-partner-action=["']([^"']+)["']/g)].map(match => match[1]));
-const partnerHandledActions = new Set([...partnerModule.matchAll(/action\\s*===?\\s*["']([^"']+)["']/g)].map(match => match[1]));
+const partnerHandledActions = new Set([...partnerModule.matchAll(/action\s*===?\s*["']([^"']+)["']/g)].map(match => match[1]));
 assert.deepEqual([...partnerRenderedActions].filter(action => !partnerHandledActions.has(action)), [], "Every rendered partner action has a click handler");
 
 
