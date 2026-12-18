@@ -754,7 +754,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       }
       if (invitation.invited_by_user_id === user.id || invitation.partner_profiles?.owner_user_id === user.id) throw bad("Не можна прийняти власне запрошення");
       if (invitation.invite_method === "telegram" && String(user.telegram_id ?? "") !== String(invitation.target_telegram_id)) throw new HttpError(403, "Це запрошення адресоване іншому Telegram-акаунту");
-      if (invitation.admin_target_email && String(user.email ?? "").trim().toLowerCase() !== String(invitation.admin_target_email).trim().toLowerCase()) throw new HttpError(403, "Увійдіть або зареєструйтеся з email, на який адміністратор надіслав запрошення. Підтвердження email не потрібне.");
+      if (invitation.admin_target_email && user.email && String(user.email).trim().toLowerCase() !== String(invitation.admin_target_email).trim().toLowerCase()) throw new HttpError(403, "Email вашого профілю не збігається з адресою запрошення. Відкрийте запрошення у правильному акаунті або зверніться до адміністратора.");
       if (invitation.invite_method === "email" && (!user.email_verified_at || String(user.email ?? "").trim().toLowerCase() !== invitation.target_email_normalized)) throw new HttpError(403, "Увійдіть в акаунт із підтвердженою поштою, на яку надіслано запрошення");
       if (invitation.invite_method === "phone" && (!user.phone || normalizePhone(String(user.phone)) !== invitation.target_phone_normalized)) throw new HttpError(403, "Номер телефону профілю не збігається із запрошенням");
       const { data: existing, error: existingError } = await sb.from("partner_members")
