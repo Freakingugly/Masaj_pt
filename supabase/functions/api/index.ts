@@ -411,6 +411,54 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       return { profiles: rows };
     }
 
+    case "POST /admin/partner/invitations": {
+      need(user, ["admin"]);
+      const profileId = uuid(body.profile_id);
+      const targetEmail = str(body.email, 254, "Email запрошеної людини", true)!.trim().toLowerCase();
+      if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(targetEmail)) throw bad("Вкажіть коректний email людини");
+      const { data: profile, error: profileError } = await sb.from("partner_profiles")
+        .select("id,display_name,status,owner_user_id").eq("id", profileId).maybeSingle();
+      if (profileError) throw dbError(profileError);
+      if (!profile || profile.status !== "approved") throw new HttpError(404, "Схвалений партнерський профіль не знайдено");
+      if (profile.owner_user_id === user.id) throw bad("Ви не можете запросити себе");
+      const bytes = crypto.getRandomValues(new Uint8Array(32));
+      const token = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+      const tokenHash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+      const { data: invitation, error: inviteError } = await sb.from("partner_invitations").insert({
+        partner_profile_id: profileId, invited_by_user_id: user.id, invite_method: "link",
+        token_hash: tokenHash, admin_target_email: targetEmail,
+        expires_at: new Date(Date.now() + 7 * 86400000).toISOString(),
+      }).select("id,partner_profile_id,invite_method,status,expires_at,created_at").single();
+      if (inviteError) throw dbError(inviteError);
+      const inviteUrl = "https://masaj-pt.pages.dev/#partner_invite=" + token;
+      const { data: targetUser, error: targetError } = await sb.from("users")
+        .select("id,telegram_id").eq("email", targetEmail).maybeSingle();
+      if (targetError) throw dbError(targetError);
+      let notificationCreated = false, telegramSent = false;
+      if (targetUser?.id) {
+        const { error: notificationError } = await sb.from("user_notifications").insert({
+          recipient_user_id: targetUser.id, notification_type: "partner_invitation",
+          title: "Запрошення до партнерської команди",
+          body: "Адміністратор запросив вас до партнерської команди «" + profile.display_name + "». Відкрийте персональне посилання, щоб прийняти запрошення.",
+          data: { invitation_id: invitation.id, partner_profile_id: profileId, invite_url: inviteUrl },
+          dedupe_key: "partner-invitation:" + invitation.id,
+        });
+        if (notificationError) console.error("admin partner invitation notification failed", notificationError);
+        else notificationCreated = true;
+        if (targetUser.telegram_id) {
+          const sent = await tg("sendMessage", {
+            chat_id: String(targetUser.telegram_id),
+            text: "Адміністратор запросив вас до партнерської команди «" + profile.display_name + "». Посилання для прийняття запрошення (діє 7 днів):\\n" + inviteUrl,
+            reply_markup: { inline_keyboard: [[{ text: "Прийняти запрошення", web_app: { url: inviteUrl } }]] },
+          });
+          telegramSent = sent?.ok === true;
+        }
+      }
+      await audit(user.telegram_id ?? null, "admin_partner_invitation_created", invitation.id, { partner_profile_id: profileId, target_email: targetEmail, target_account_found: !!targetUser?.id, telegram_sent: telegramSent });
+      return { invitation, invite_url: inviteUrl, target_account_found: !!targetUser?.id, notification_created: notificationCreated, telegram_sent: telegramSent };
+    }
+
     case "POST /admin/partner-application/review": {
       need(user, ["admin", "moderator"]);
       const id = uuid(body.id);
@@ -505,7 +553,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       let invitations: Any[] = [];
       if (["owner", "manager"].includes(access.member_role)) {
         const result = await sb.from("partner_invitations")
-          .select("id,invite_method,target_telegram_id,target_email_normalized,target_phone_normalized,status,expires_at,created_at")
+          .select("id,invite_method,target_telegram_id,target_email_normalized,target_phone_normalized,admin_target_email,status,expires_at,created_at")
           .eq("partner_profile_id", profileId).eq("status", "pending").gt("expires_at", new Date().toISOString())
           .order("created_at", { ascending: false }).limit(100);
         if (result.error) throw dbError(result.error);
