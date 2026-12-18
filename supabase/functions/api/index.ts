@@ -767,12 +767,6 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       }).eq("id", invitation.id).eq("status", "pending").select("id").maybeSingle();
       if (acceptError) throw dbError(acceptError);
       if (!accepted) throw new HttpError(409, "Запрошення вже прийнято або відкликано");
-      if (invitation.admin_target_email) {
-        const { error: transferError } = await sb.from("partner_profiles").update({ owner_user_id: user.id }).eq("id", invitation.partner_profile_id).eq("owner_user_id", invitation.partner_profiles?.owner_user_id);
-        if (transferError) throw dbError(transferError);
-        const { error: oldOwnerError } = await sb.from("partner_members").update({ status: "removed" }).eq("partner_profile_id", invitation.partner_profile_id).eq("user_id", invitation.partner_profiles?.owner_user_id).eq("member_role", "owner");
-        if (oldOwnerError) throw dbError(oldOwnerError);
-      }
       const { error: memberError } = await sb.from("partner_members").upsert({
         partner_profile_id: invitation.partner_profile_id, user_id: user.id, member_role: invitation.admin_target_email ? "owner" : "member",
         status: "active", invited_by_user_id: invitation.invited_by_user_id, accepted_at: acceptedAt,
@@ -783,6 +777,16 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         }).eq("id", invitation.id).eq("status", "accepted").eq("accepted_by_user_id", user.id);
         if (rollbackError) console.error("partner invitation rollback failed", rollbackError);
         throw dbError(memberError);
+      }
+      if (invitation.admin_target_email) {
+        const { error: transferError } = await sb.from("partner_profiles").update({ owner_user_id: user.id }).eq("id", invitation.partner_profile_id).eq("owner_user_id", invitation.partner_profiles?.owner_user_id);
+        if (transferError) {
+          await sb.from("partner_members").update({ status: "removed" }).eq("partner_profile_id", invitation.partner_profile_id).eq("user_id", user.id);
+          await sb.from("partner_invitations").update({ status: "pending", accepted_by_user_id: null, accepted_at: null }).eq("id", invitation.id).eq("status", "accepted");
+          throw dbError(transferError);
+        }
+        const { error: oldOwnerError } = await sb.from("partner_members").update({ status: "removed" }).eq("partner_profile_id", invitation.partner_profile_id).eq("user_id", invitation.partner_profiles?.owner_user_id).eq("member_role", "owner");
+        if (oldOwnerError) console.error("provisional admin owner membership cleanup failed", oldOwnerError);
       }
       await audit(user.telegram_id ?? null, "partner_invitation_accepted", invitation.id, { partner_profile_id: invitation.partner_profile_id });
       return { ok: true, profile: { ...invitation.partner_profiles, owner_user_id: invitation.admin_target_email ? user.id : invitation.partner_profiles?.owner_user_id }, became_owner: !!invitation.admin_target_email };
