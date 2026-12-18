@@ -1,13 +1,13 @@
 (function(global){
   function createSpecialistArea({state,api,run,escapeHtml,formatDate,statusLabels,money,rescheduleControls}){
     const S=state,esc=escapeHtml,fd=formatDate,ST=statusLabels,$=selector=>document.querySelector(selector);
-    const spId=()=>S.me.user.role==='specialist'?'':`${S.tsp}`;
+    const spId=()=>S.me.user.role==='specialist'&&!S.partnerTeamSpecialists?.length?'':(S.tsp?String(S.tsp):'');
     async function fetchStaffAppointments(){
       const [future,past]=await Promise.all([api('/staff/appointments'),api('/staff/appointments?when=past')]);
       return [...(future.appointments||[]),...(past.appointments||[])];
     }
     function loadCab(){return run(async()=>{
-      if(S.me.user.role!=='specialist')S.tsp=S.tsp||S.cat.specialists[0]?.id;
+      if(S.me.user.role==='partner')S.tsp=S.tsp||S.partnerTeamSpecialists?.[0]?.id;else if(S.me.user.role==='specialist'&&S.partnerTeamSpecialists?.length)S.tsp=S.tsp||S.partnerTeamSpecialists[0].id;else if(S.me.user.role!=='specialist')S.tsp=S.tsp||S.cat.specialists[0]?.id;
       if(S.ct==='req')S.reqs=await fetchStaffAppointments();
       else if(S.ct==='stats')S.staffStats=await api('/staff/stats');
       else if(S.ct==='profile')S.profile=(await api('/staff/profile')).profile;
@@ -19,7 +19,9 @@
     })}
     function viewCab(){
       const tabs=`<div class="seg staff-tabs"><button class="${S.ct=='req'?'on':''}" data-a="ct" data-v="req">Заявки</button><button class="${S.ct=='cal'?'on':''}" data-a="ct" data-v="cal">Календар</button><button class="${S.ct=='sch'?'on':''}" data-a="ct" data-v="sch">Графік</button><button class="${S.ct=='services'?'on':''}" data-a="ct" data-v="services">Мої послуги</button>${S.me.user.role==='specialist'?'<button class="'+(S.ct==='profile'?'on':'')+'" data-a="ct" data-v="profile">Мій профіль</button><button class="'+(S.ct==='stats'?'on':'')+'" data-a="ct" data-v="stats">Статистика</button>':''}</div>`;
-      const sel=S.me.user.role==='specialist'?'':`<label class="field-label">Спеціаліст</label><select data-a="tsp">${S.cat.specialists.map(p=>`<option value="${p.id}" ${p.id==S.tsp?'selected':''}>${esc(p.display_name)}</option>`).join('')}</select>`;
+      const role=S.me.user.role,team=S.partnerTeamSpecialists||[];
+      const selectorOptions=role==='partner'?team:role==='specialist'&&team.length?[...(S.me.specialist_id&&!team.some(x=>x.id===S.me.specialist_id)?[{id:S.me.specialist_id,display_name:'Мій профіль'}]:[]),...team]:S.cat.specialists;
+      const sel=(role==='specialist'&&!team.length)?'':`<label class="field-label">Спеціаліст команди</label><select data-a="tsp">${selectorOptions.map(p=>`<option value="${p.id}" ${p.id==S.tsp?'selected':''}>${esc(p.display_name)}${p.partner_name?' · '+esc(p.partner_name):''}</option>`).join('')}</select>`;
       if(S.ct==='profile'){
         if(!S.profile)return tabs+'<div class="empty">Завантаження профілю…</div>';
         const p=S.profile, media=p.credentials_media||[], loc=p.location_settings||{}, base=loc.base||{}, travel=loc.travel||{}, additional=Array.isArray(loc.additional)?loc.additional:[], excluded=Array.isArray(travel.exclude)?travel.exclude:[];
