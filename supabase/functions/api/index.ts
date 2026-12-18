@@ -465,6 +465,28 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       return { profiles: rows };
     }
 
+    case "POST /admin/partner/profile/type": {
+      need(user, ["admin"]);
+      const profileId = uuid(body.profile_id);
+      const partnerType = str(body.partner_type, 40, "Тип партнера", true)!;
+      if (!["specialist", "salon_spa_studio", "brand_supplier", "training_center"].includes(partnerType))
+        throw bad("Оберіть коректний тип партнера");
+      const { data: profile, error: profileError } = await sb.from("partner_profiles")
+        .select("id,partner_type,status,display_name").eq("id", profileId).maybeSingle();
+      if (profileError) throw dbError(profileError);
+      if (!profile) throw new HttpError(404, "Партнерський профіль не знайдено");
+      if (profile.partner_type !== partnerType) {
+        const { count, error: linksError } = await sb.from("partner_team_specialists")
+          .select("id", { count: "exact", head: true }).eq("partner_profile_id", profileId).in("status", ["pending", "active"]);
+        if (linksError) throw dbError(linksError);
+        if ((count ?? 0) > 0) throw new HttpError(409, "Спочатку обробіть або від’єднайте всі запрошення та спеціалістів команди");
+        const { error } = await sb.from("partner_profiles").update({ partner_type: partnerType, updated_at: new Date().toISOString() }).eq("id", profileId);
+        if (error) throw dbError(error);
+      }
+      await audit(user.telegram_id ?? null, "admin_partner_profile_type_changed", profileId, { from: profile.partner_type, to: partnerType });
+      return { ok: true, partner_type: partnerType };
+    }
+
     case "POST /admin/partner/owner-invitations": {
       need(user, ["admin"]);
       const profileId = uuid(body.profile_id);
