@@ -550,6 +550,7 @@ assert.ok(apiSource.includes('.in("status", ["new", "reviewing", "needs_info"])'
 const referralMigration = await readFile(new URL("../supabase/migrations/20261218100000_partner_referrals.sql", import.meta.url), "utf8");
 assert.ok(referralMigration.includes("partner_referral_codes") && referralMigration.includes("partner_referral_clicks") && referralMigration.includes("enable row level security"), "Referral codes and click attribution are stored in RLS-protected tables");
 assert.ok(apiSource.includes('path === "/referral/click"') && apiSource.includes("applyReferralConversion") && apiSource.includes('case "GET /admin/referrals"'), "Referral click tracking, registration attribution, and admin statistics are implemented");
+assert.ok(adminModule.includes("if(S.at==='referrals')S.adminReferrals=(await api('/admin/referrals')).referrals"), "Admin referrals tab loads statistics from the admin referrals API");
 assert.ok(apiSource.includes('case "POST /partner/referrals/rotate"') && apiSource.includes('access.member_role !== "owner"'), "Only partner owners can rotate referral links");
 assert.ok(partnerModule.includes("partner-referral-card") && partnerModule.includes("copy-referral") && partnerModule.includes("rotate-referral"), "Partner owner and manager have referral controls and statistics");
 assert.ok(partnerModule.includes("team.my_role==='owner'?'<button") && partnerModule.includes("team.my_role==='owner'?'Власник"), "Manager cannot see the owner-only referral rotation button");

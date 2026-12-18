@@ -6,6 +6,7 @@
       S.admin=await api('/admin/overview');S.admin=S.admin&&typeof S.admin==='object'?S.admin:{};S.admin.specialists=Array.isArray(S.admin.specialists)?S.admin.specialists:[];S.admin.services=Array.isArray(S.admin.services)?S.admin.services:[];S.admin.users=Array.isArray(S.admin.users)?S.admin.users:[];
       if(S.at==='audit')S.audit=(await api('/admin/audit?limit=100')).logs;
       if(S.at==='reviews')S.adminReviews=(await api('/admin/reviews')).reviews;
+      if(S.at==='referrals')S.adminReferrals=(await api('/admin/referrals')).referrals;
       if(S.at==='partners'){
         const [applications,profiles]=await Promise.all([api('/admin/partner-applications'),api('/admin/partner-profiles')]);
         S.adminPartnerApplications=Array.isArray(applications.applications)?applications.applications:[];
