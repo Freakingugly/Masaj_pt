@@ -1093,7 +1093,10 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
             partner_profile_id: link.partner_profile_id, user_id: user.id, member_role: "member",
             status: "active", invited_by_user_id: null, accepted_at: new Date().toISOString(), membership_source: "specialist_team",
           });
-          if (error) throw dbError(error);
+          if (error) {
+            await sb.from("partner_team_specialists").update({ status: "pending", responded_at: null }).eq("id", linkId).eq("status", "active");
+            throw dbError(error);
+          }
         } else {
           const { error } = await sb.from("partner_members").update({
             status: "active", accepted_at: new Date().toISOString(),
@@ -1118,10 +1121,17 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (!link) throw new HttpError(404, "Спеціаліста не знайдено у цій команді");
       const { error } = await sb.from("partner_team_specialists").update({ status: "removed", responded_at: new Date().toISOString() }).eq("id", link.id);
       if (error) throw dbError(error);
-      const { data: member } = await sb.from("partner_members").select("id,membership_source,member_role")
-        .eq("partner_profile_id", profileId).eq("user_id", (await sb.from("specialists").select("user_id").eq("id", specialistId).single()).data?.user_id ?? "").maybeSingle();
-      if (member?.membership_source === "specialist_team" && member.member_role === "member") {
-        await sb.from("partner_members").update({ status: "removed" }).eq("id", member.id);
+      const { data: specialistOwner, error: specialistOwnerError } = await sb.from("specialists")
+        .select("user_id").eq("id", specialistId).maybeSingle();
+      if (specialistOwnerError) throw dbError(specialistOwnerError);
+      if (specialistOwner?.user_id) {
+        const { data: member, error: memberError } = await sb.from("partner_members").select("id,membership_source,member_role")
+          .eq("partner_profile_id", profileId).eq("user_id", specialistOwner.user_id).maybeSingle();
+        if (memberError) throw dbError(memberError);
+        if (member?.membership_source === "specialist_team" && member.member_role === "member") {
+          const { error: removeMembershipError } = await sb.from("partner_members").update({ status: "removed" }).eq("id", member.id);
+          if (removeMembershipError) throw dbError(removeMembershipError);
+        }
       }
       await audit(user.telegram_id ?? null, "partner_team_specialist_removed", link.id, { partner_profile_id: profileId, specialist_id: specialistId });
       return { ok: true };
