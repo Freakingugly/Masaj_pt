@@ -560,6 +560,6 @@ const adminInviteMigration = await readFile(new URL("../supabase/migrations/2026
 assert.ok(adminInviteMigration.includes("admin_target_email"), "Admin partner invitations can retain an email target without requiring email verification");
 assert.ok(apiSource.includes('case "POST /admin/partner/invitations"') && apiSource.includes('need(user, ["admin"])') && apiSource.includes("admin_target_email: targetEmail"), "Only administrators can create email-targeted partner invitation links");
 assert.ok(apiSource.includes("target_account_found: !!targetUser?.id") && apiSource.includes("partner_invitation"), "Admin invitations notify a matching existing app account when available");
-assert.ok(adminArea.includes('data-a="admin-partner-invite"') && adminActions.includes("admin-partner-invite"), "Admin partner profile view has a working invite action");
+assert.ok(adminModule.includes('data-a="admin-partner-invite"') && adminActionsModule.includes("admin-partner-invite"), "Admin partner profile view has a working invite action");
 assert.ok(apiSource.includes('invite_method: "link"') && apiSource.includes("partner_invite="), "Admin invite links can be accepted after registration without requiring a verified email");
 console.log("Partner referral and owner/manager permission regression checks passed.");
