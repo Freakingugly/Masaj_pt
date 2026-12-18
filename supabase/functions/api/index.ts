@@ -346,12 +346,15 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "GET /notifications": {
-      const { data, error } = await sb.from("user_notifications")
-        .select("id,notification_type,title,body,data,read_at,created_at")
-        .eq("recipient_user_id", user.id).order("created_at", { ascending: false }).limit(50);
+      const [{ data, error }, { count, error: countError }] = await Promise.all([
+        sb.from("user_notifications").select("id,notification_type,title,body,data,read_at,created_at")
+          .eq("recipient_user_id", user.id).order("created_at", { ascending: false }).limit(50),
+        sb.from("user_notifications").select("id", { count: "exact", head: true })
+          .eq("recipient_user_id", user.id).is("read_at", null),
+      ]);
       if (error) throw dbError(error);
-      const notifications = data ?? [];
-      return { notifications, unread_count: notifications.filter((item: Any) => !item.read_at).length };
+      if (countError) throw dbError(countError);
+      return { notifications: data ?? [], unread_count: count ?? 0 };
     }
 
     case "POST /notifications/read": {
