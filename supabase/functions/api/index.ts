@@ -117,6 +117,20 @@ function dbError(e: Any): HttpError {
   console.error("db error", e);
   return new HttpError(500, "Помилка бази даних");
 }
+function newReferralCode(): string { const bytes = crypto.getRandomValues(new Uint8Array(8)); return [...bytes].map(b => b.toString(16).padStart(2, "0")).join(""); }
+async function applyReferralConversion(user: Any, clickIdRaw: string | null) {
+  if (!clickIdRaw || !/^[0-9a-f-]{36}$/i.test(clickIdRaw)) return;
+  const { data: click, error } = await sb.from("partner_referral_clicks")
+    .select("id,clicked_at,partner_referral_codes(profile_id,partner_profiles(owner_user_id))")
+    .eq("id", clickIdRaw).maybeSingle();
+  if (error) { console.error("referral lookup failed", error); return; }
+  if (!click || new Date(click.clicked_at).getTime() > Date.now() || Date.now() - new Date(click.clicked_at).getTime() > 30 * 86400000) return;
+  const ownerId = click.partner_referral_codes?.partner_profiles?.owner_user_id;
+  if (!ownerId || ownerId === user.id || !user.created_at || new Date(user.created_at).getTime() < new Date(click.clicked_at).getTime()) return;
+  const { error: updateError } = await sb.from("partner_referral_clicks").update({ converted_user_id: user.id, converted_at: new Date().toISOString() })
+    .eq("id", click.id).is("converted_user_id", null);
+  if (updateError && updateError.code !== "23505") console.error("referral conversion failed", updateError);
+}
 function need(user: Any, roles: string[]) {
   if (!roles.includes(user.role)) throw new HttpError(403, "Недостатньо прав");
 }
@@ -420,6 +434,8 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         }).select("id").single();
         if (profileError) throw dbError(profileError);
         profileId = profile.id;
+        const { error: referralCodeError } = await sb.from("partner_referral_codes").insert({ partner_profile_id: profileId, code: newReferralCode(), created_by_user_id: user.id });
+        if (referralCodeError) throw dbError(referralCodeError);
         const { error: memberError } = await sb.from("partner_members").insert({
           partner_profile_id: profileId, user_id: application.applicant_user_id,
           member_role: "owner", status: "active", invited_by_user_id: user.id, accepted_at: new Date().toISOString(),
@@ -495,7 +511,21 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         if (result.error) throw dbError(result.error);
         invitations = result.data ?? [];
       }
-      return { members: members ?? [], invitations, my_role: access.member_role };
+      let referral: Any = null;
+      if (["owner", "manager"].includes(access.member_role)) {
+        const { data: codeRow, error: codeError } = await sb.from("partner_referral_codes").select("id,code,is_active").eq("partner_profile_id", profileId).eq("is_active", true).maybeSingle();
+        if (codeError) throw dbError(codeError);
+        if (codeRow) {
+          const [{ count: clicks, error: clickError }, { count: registrations, error: conversionError }] = await Promise.all([
+            sb.from("partner_referral_clicks").select("id", { count: "exact", head: true }).eq("referral_code_id", codeRow.id),
+            sb.from("partner_referral_clicks").select("id", { count: "exact", head: true }).eq("referral_code_id", codeRow.id).not("converted_user_id", "is", null),
+          ]);
+          if (clickError) throw dbError(clickError);
+          if (conversionError) throw dbError(conversionError);
+          referral = { code: codeRow.code, url: "https://masaj-pt.pages.dev/?ref=" + codeRow.code, clicks: clicks ?? 0, registrations: registrations ?? 0 };
+        }
+      }
+      return { members: members ?? [], invitations, my_role: access.member_role, referral };
     }
 
     case "POST /partner/invitations": {
@@ -685,6 +715,36 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (error) throw dbError(error);
       await audit(user.telegram_id ?? null, "partner_member_removed", target.id, { partner_profile_id: profileId });
       return { ok: true };
+    }
+
+    case "POST /partner/referrals/rotate": {
+      const profileId = uuid(body.profile_id);
+      const { data: access, error: accessError } = await sb.from("partner_members").select("member_role,status")
+        .eq("partner_profile_id", profileId).eq("user_id", user.id).eq("status", "active").maybeSingle();
+      if (accessError) throw dbError(accessError);
+      if (!access || access.member_role !== "owner") throw new HttpError(403, "Змінювати реферальне посилання може лише власник");
+      const { error: deactivateError } = await sb.from("partner_referral_codes").update({ is_active: false }).eq("partner_profile_id", profileId).eq("is_active", true);
+      if (deactivateError) throw dbError(deactivateError);
+      const { data: code, error } = await sb.from("partner_referral_codes").insert({ partner_profile_id: profileId, code: newReferralCode(), created_by_user_id: user.id }).select("code").single();
+      if (error) throw dbError(error);
+      await audit(user.telegram_id ?? null, "partner_referral_code_rotated", profileId, {});
+      return { code: code.code, url: "https://masaj-pt.pages.dev/?ref=" + code.code };
+    }
+
+    case "GET /admin/referrals": {
+      need(user, ["admin"]);
+      const [{ data: profiles, error: profileError }, { data: codes, error: codeError }, { data: clicks, error: clickError }] = await Promise.all([
+        sb.from("partner_profiles").select("id,display_name,partner_type,owner_user_id,status").order("created_at", { ascending: false }).limit(500),
+        sb.from("partner_referral_codes").select("id,partner_profile_id,code,is_active,created_at").limit(1000),
+        sb.from("partner_referral_clicks").select("referral_code_id,converted_user_id").limit(10000),
+      ]);
+      if (profileError) throw dbError(profileError); if (codeError) throw dbError(codeError); if (clickError) throw dbError(clickError);
+      const rows = (profiles ?? []).map((profile: Any) => {
+        const code = (codes ?? []).find((item: Any) => item.partner_profile_id === profile.id && item.is_active);
+        const codeClicks = code ? (clicks ?? []).filter((item: Any) => item.referral_code_id === code.id) : [];
+        return { ...profile, code: code?.code ?? null, clicks: codeClicks.length, registrations: codeClicks.filter((item: Any) => item.converted_user_id).length };
+      });
+      return { referrals: rows };
     }
 
     case "GET /me": {
@@ -2125,6 +2185,20 @@ Deno.serve(async (req) => {
   try {
     const url = new URL(req.url);
     const path = url.pathname.replace(/^\/(?:functions\/v1\/)?api/, "").replace(/\/+$/, "") || "/";
+    if (req.method === "POST" && path === "/referral/click") {
+      const code = String(body.code ?? "").trim().toLowerCase();
+      const visitor = String(body.visitor_id ?? "");
+      if (!/^[a-f0-9]{12,24}$/.test(code) || !/^[0-9a-f-]{36}$/i.test(visitor)) throw new HttpError(400, "Некоректне реферальне посилання");
+      const { data: codeRow, error: codeError } = await sb.from("partner_referral_codes")
+        .select("id,partner_profile_id,partner_profiles(owner_user_id,status)").eq("code", code).eq("is_active", true).maybeSingle();
+      if (codeError) throw dbError(codeError);
+      if (!codeRow || codeRow.partner_profiles?.status !== "approved") throw new HttpError(404, "Реферальне посилання не знайдено або неактивне");
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(visitor));
+      const visitorHash = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("");
+      const { data: click, error } = await sb.from("partner_referral_clicks").upsert({ referral_code_id: codeRow.id, visitor_hash: visitorHash }, { onConflict: "referral_code_id,visitor_hash" }).select("id").single();
+      if (error) throw dbError(error);
+      return json({ click_id: click.id });
+    }
     if (req.method === "POST" && path === "/internal/reminders") {
       if (!(await authorizeReminderCron(req))) throw new HttpError(401, "Не авторизовано");
       return json(await runScheduledReminders());
@@ -2138,6 +2212,7 @@ Deno.serve(async (req) => {
       const initUser = await verifyInitData(rawTelegram);
       const authUser = await verifyConfirmedAuthUser(auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : "");
       const telegramProfile = await ensureUser(initUser);
+      await applyReferralConversion(telegramProfile, req.headers.get("x-referral-click-id"));
       await enforceApiRateLimits(telegramProfile, req.method, path);
       const { profile: linked, email } = await linkTelegramProfile(sb, telegramProfile, authUser, (status, message) => { throw new HttpError(status, message); });
       await audit(telegramProfile.telegram_id ?? null, "browser_account_linked", String(linked.id), { email });
@@ -2164,6 +2239,7 @@ Deno.serve(async (req) => {
       const initUser = await verifyInitData(raw);
       user = await ensureUser(initUser);
     }
+    await applyReferralConversion(user, req.headers.get("x-referral-click-id"));
     await enforceApiRateLimits(user, req.method, path);
     return json(await route(req.method, path, { user, body, q: url.searchParams }));
   } catch (e) {
