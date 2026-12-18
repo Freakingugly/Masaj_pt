@@ -169,7 +169,7 @@
       }
       if (a==='admin-partner-owner-invite') {
         if(S.me?.user?.role!=='admin'){say('Ця дія доступна лише адміністратору.');return true;}
-        if(!confirm('Після прийняття запрошення поточний власник втратить право власності, а запрошена людина стане новим власником профілю. Продовжити?'))return true;
+        if(typeof root.confirm==='function'&&!root.confirm('Після прийняття запрошення поточний власник втратить право власності, а запрошена людина стане новим власником профілю. Продовжити?'))return true;
         const email=typeof root.prompt==='function'?root.prompt('Введіть email майбутнього власника:'):'';
         if(!email)return true;
         run(async()=>{
