@@ -2215,11 +2215,12 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (!["patient", "specialist", "moderator", "admin", "partner"].includes(body.role)) throw bad("Некоректна роль");
       if (ADMIN_ID && tgid === ADMIN_ID && body.role !== "admin") throw bad("Не можна змінити роль головного адміністратора");
       if (body.role === "partner") {
-        const { data: partnerUser, error: partnerUserError } = await sb.from("users").select("id").eq("telegram_id", tgid).maybeSingle();
+        const { data: partnerUser, error: partnerUserError } = await sb.from("users").select("id,role").eq("telegram_id", tgid).maybeSingle();
         if (partnerUserError) throw dbError(partnerUserError);
         const { count, error: membershipError } = await sb.from("partner_members").select("id", { count: "exact", head: true }).eq("user_id", partnerUser?.id ?? "00000000-0000-0000-0000-000000000000").eq("status", "active");
         if (membershipError) throw dbError(membershipError);
         if (!count) throw new HttpError(409, "Роль «Партнер» можна призначити лише користувачу з активним партнерським профілем.");
+        if (partnerUser && !["patient", "partner"].includes(partnerUser.role)) throw new HttpError(409, "Не змінюйте основну роль спеціаліста, модератора або адміністратора на роль партнера. Партнерський кабінет доступний їм через членство.");
       }
       const { data: u } = await sb.from("users").select("id,role").eq("telegram_id", tgid).maybeSingle();
       if (!u) {
