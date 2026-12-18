@@ -13,7 +13,7 @@
         return true;
       }
       if (a=='tab') {
-        const allowed={notifications:['patient','specialist','admin','moderator','partner'],book:['patient','partner','specialist','admin'],mine:['patient','partner','specialist','admin'],profile:['patient','partner'],partners:['patient','specialist','admin','moderator','partner'],moderation:['admin','moderator'],cab:['specialist','admin'],support:['patient','specialist','admin','moderator','partner'],admin:['admin']};if(!allowed[d.v]||!allowed[d.v].includes(S.me?.user?.role)){say('Ця вкладка недоступна для вашої ролі.');return true;}
+        const allowed={notifications:['patient','specialist','admin','moderator','partner'],book:['patient','partner','specialist','admin'],mine:['patient','partner','specialist','admin'],profile:['patient','partner'],partners:['patient','specialist','admin','moderator','partner'],moderation:['admin','moderator'],cab:['specialist','admin','partner'],support:['patient','specialist','admin','moderator','partner'],admin:['admin']};if(!allowed[d.v]||!allowed[d.v].includes(S.me?.user?.role)||(d.v==='cab'&&S.me?.user?.role==='partner'&&!(S.partnerTeamSpecialists||[]).length)){say('Ця вкладка недоступна для вашої ролі або у вас ще немає приєднаних спеціалістів.');return true;}
         {if(S.chatId){S.chatId=null;S.chatData=null;stopChatPolling()}S.tab=d.v;if(S.tab==='notifications')run(async()=>{await root.MasajNotificationAreaInstance.load();render()});else if(S.tab=='mine')loadMine();else if(S.tab==='profile')run(async()=>{S.patientProfile=null;await loadPatientProfile()});else if(S.tab==='partners')run(async()=>{await root.MasajPartnerAreaInstance.load();render()});else if(S.tab==='moderation')run(async()=>{await root.MasajPartnerAreaInstance.loadReview();render()});else if(S.tab=='cab')loadCab();else if(S.tab=='support'){if(S.me.user.role==='moderator'){run(async()=>{S.adminSupport=(await api('/admin/support'+(S.supportFilter!=='all'?'?status='+S.supportFilter:''))).tickets;render()})}else{S.supportTickets=null;run(async()=>{S.supportTickets=(await api('/support/tickets')).tickets})}}else if(S.tab=='admin'){S.at='overview';S.editSpec=undefined;S.editSvc=undefined;loadAdmin()}else render()}
         return true;
       }
@@ -36,7 +36,7 @@
         run(async()=>{const next=Math.max(1,Math.min(S.reviewPages,S.reviewPage+Number(d.v)));if(next!==S.reviewPage){await loadPublicReviews(next);render();$('#app').scrollIntoView({behavior:'smooth',block:'end'})}})
         return true;
       }
-      if (a==='ct') {const role=S.me?.user?.role,allowed=role==='specialist'?['req','cal','sch','services','profile','stats']:role==='admin'?['req','cal','sch','services']:[];if(!allowed.length){say('Кабінет спеціаліста недоступний для вашої ролі.');return true;}if(!allowed.includes(d.v)){say('Цей розділ кабінету недоступний для вашої ролі.');return true;}}
+      if (a==='ct') {const role=S.me?.user?.role,allowed=role==='specialist'?['req','cal','sch','services','profile','stats']:role==='admin'?['req','cal','sch','services']:role==='partner'&&(S.partnerTeamSpecialists||[]).length?['req','cal','sch','services']:[];if(!allowed.length){say('Кабінет спеціаліста недоступний для вашої ролі.');return true;}if(!allowed.includes(d.v)){say('Цей розділ кабінету недоступний для вашої ролі.');return true;}}
       if (a=='mode') {
         {S.mode=d.v;render()}
         return true;
