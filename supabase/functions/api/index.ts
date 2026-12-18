@@ -471,6 +471,20 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       }).select("code").single();
       if (referralError) throw dbError(referralError);
       let inviteUrl: string | null = null;
+      if (owner) {
+        const { error: notificationError } = await sb.from("user_notifications").insert({
+          recipient_user_id: owner.id, notification_type: "partner_profile_created",
+          title: "Вам створено партнерський профіль",
+          body: "Адміністратор створив партнерський профіль «" + displayName + "» і призначив вас власником. Відкрийте розділ «Партнерам», щоб керувати ним.",
+          data: { partner_profile_id: profile.id, referral_url: "https://masaj-pt.pages.dev/?ref=" + referral.code },
+          dedupe_key: "admin-partner-profile-created:" + profile.id,
+        });
+        if (notificationError && notificationError.code !== "23505") throw dbError(notificationError);
+        if (owner.telegram_id) await tg("sendMessage", {
+          chat_id: owner.telegram_id,
+          text: "🎉 Вам створено партнерський профіль «" + esc(displayName) + "». Ви призначені власником. Відкрийте Masaj.pt → «Партнерам», щоб керувати профілем.",
+        });
+      }
       if (!owner) {
         const bytes = crypto.getRandomValues(new Uint8Array(32));
         const token = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
