@@ -526,7 +526,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const phone = body.phone == null || body.phone === "" ? ownerPhone : normalizePhone(String(body.phone));
       if (!phone) throw bad("Перевірте контактний телефон партнера");
       const contactEmail = body.contact_email == null || body.contact_email === "" ? null : str(body.contact_email, 254, "Контактний email")!.trim().toLowerCase();
-      if (contactEmail && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(contactEmail)) throw bad("Вкажіть коректний контактний email");
+      if (contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) throw bad("Вкажіть коректний контактний email");
       const bytes = crypto.getRandomValues(new Uint8Array(24));
       const claimToken = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
       const claimHash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(claimToken));
@@ -629,7 +629,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         if (targetUser.telegram_id) {
           const sent = await tg("sendMessage", {
             chat_id: String(targetUser.telegram_id),
-            text: (inviteRole === "owner" ? "Адміністратор запросив вас стати власником партнерського профілю «" : "Адміністратор запросив вас до команди «") + profile.display_name + "». Посилання для прийняття запрошення (діє 7 днів):\\n" + inviteUrl,
+            text: (inviteRole === "owner" ? "Адміністратор запросив вас стати власником партнерського профілю «" : "Адміністратор запросив вас до команди «") + profile.display_name + "». Посилання для прийняття запрошення (діє 7 днів):\n" + inviteUrl,
             reply_markup: { inline_keyboard: [[{ text: "Прийняти запрошення", web_app: { url: inviteUrl } }]] },
           });
           telegramSent = sent?.ok === true;
@@ -713,13 +713,13 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       }
       if (body.email !== undefined) {
         const email = str(body.email, 254, "Email");
-        if (email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) throw bad("Вкажіть коректний email");
+        if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw bad("Вкажіть коректний email");
         patch.email = email ? email.toLowerCase() : null;
         patch.email_normalized = email ? email.toLowerCase() : null;
       }
       if (body.website !== undefined) {
         const website = str(body.website, 300, "Сайт");
-        if (website && !/^https?:\\/\\//i.test(website)) throw bad("Адреса сайту має починатися з https:// або http://");
+        if (website && !/^https?:\/\//i.test(website)) throw bad("Адреса сайту має починатися з https:// або http://");
         patch.website = website;
       }
       if (body.location !== undefined) patch.location = str(body.location, 300, "Місто / адреса");
@@ -1737,8 +1737,8 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         if (patientTelegram) {
           const when = `${fmtDate(data.appointment_date)} о ${hhmm(data.start_time)}`;
           await tg("sendMessage", { chat_id: patientTelegram, parse_mode: "HTML",
-            text: decision === "confirm" ? `✅ <b>Ваш запис підтверджено!</b>\\nЧекаємо на вас ${when}.\\n💆 ${esc(loaded.service?.title)} · ${esc(loaded.specialist?.display_name)}`
-              : `❌ На жаль, ваш запис на ${when} відхилено.` + (reason ? `\\nПричина: ${esc(reason)}` : "") });
+            text: decision === "confirm" ? `✅ <b>Ваш запис підтверджено!</b>\nЧекаємо на вас ${when}.\n💆 ${esc(loaded.service?.title)} · ${esc(loaded.specialist?.display_name)}`
+              : `❌ На жаль, ваш запис на ${when} відхилено.` + (reason ? `\nПричина: ${esc(reason)}` : "") });
         }
         return { ok: true };
       }
