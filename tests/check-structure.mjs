@@ -649,3 +649,5 @@ assert.ok(telegramBotSource.includes('Number(contact.user_id) !== Number(from.id
 assert.ok(partnerModule.includes('id="partner-manual-invite-form"') && partnerModule.includes('id="partner-manual-invite-url"') && partnerModule.includes('partnerclaim_') && partnerModule.includes('partner_invite='), "Partner tab exposes a manual invitation-link field for owner claims and team invitations");
 assert.ok(partnerModule.includes('звичайне реферальне посилання') || partnerModule.includes('звичайне рекламне посилання') || partnerModule.includes('Звичайне посилання з ?ref='), "Partner tab explains that public referral tracking links do not grant partner ownership");
 assert.ok(partnerModule.includes("const accepted=await api('/partner/invitations/accept'") && partnerModule.includes("accepted.became_owner?"), "Accept invitation action correctly reports owner transfer versus team membership");
+
+assert.ok(js.includes('Підтвердити номер телефону') && js.includes('start=verifyphone') && js.includes('account-security-actions'), "Phone confirmation is shown beside the Telegram-linked account/security controls");
