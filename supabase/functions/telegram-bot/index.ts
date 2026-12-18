@@ -183,13 +183,95 @@ async function onMessage(msg: Any) {
   const user = await ensureUser(from);
   const text: string | undefined = typeof msg.text === "string" ? msg.text : undefined;
 
+  const normalizePhone = (raw: string): string | null => {
+    const digits = raw.replace(/\\D/g, "");
+    if (/^0\\d{9}$/.test(digits)) return "+38" + digits;
+    if (/^380\\d{9}$/.test(digits)) return "+" + digits;
+    if (/^\\d{10,15}$/.test(digits)) return "+" + digits;
+    return null;
+  };
+  const contact = msg.contact;
+  if (contact) {
+    const { data: state } = await sb.from("bot_states").select("*").eq("telegram_id", from.id).maybeSingle();
+    if (state?.state !== "awaiting_partner_owner_contact") {
+      await tg("sendMessage", { chat_id: from.id, text: "Цей контакт зараз не очікується. Якщо вам надіслали партнерське запрошення, відкрийте його ще раз." });
+      return;
+    }
+    if (Number(contact.user_id) !== Number(from.id)) {
+      await tg("sendMessage", { chat_id: from.id, text: "Потрібно поділитися саме власним контактом через кнопку Telegram, а не пересланою карткою контакту." });
+      return;
+    }
+    const phone = normalizePhone(String(contact.phone_number ?? ""));
+    if (!phone) {
+      await tg("sendMessage", { chat_id: from.id, text: "Не вдалося розпізнати номер. Перевірте контакт Telegram і спробуйте ще раз." });
+      return;
+    }
+    const claimId = String(state.payload?.claim_id ?? "");
+    const { data: claim, error: claimError } = await sb.from("partner_owner_claims")
+      .select("id,phone_normalized,status,expires_at,partner_profiles(display_name)")
+      .eq("id", claimId).eq("status", "pending").maybeSingle();
+    if (claimError || !claim || new Date(claim.expires_at).getTime() <= Date.now()) {
+      await clearState(from.id);
+      await tg("sendMessage", { chat_id: from.id, text: "Запрошення недійсне або термін його дії завершився. Попросіть адміністратора створити нове." });
+      return;
+    }
+    if (phone !== claim.phone_normalized) {
+      await tg("sendMessage", { chat_id: from.id, text: "Цей номер не збігається з номером, на який створено партнерське запрошення. Надішліть правильний контакт або попросіть адміністратора перевірити номер." });
+      return;
+    }
+    const { error: phoneError } = await sb.from("users").update({ phone }).eq("id", user.id);
+    if (phoneError && phoneError.code !== "23505") console.error("partner claim phone update failed", phoneError);
+    const { data: claimed, error: rpcError } = await sb.rpc("claim_partner_owner", {
+      p_claim_id: claimId, p_user_id: user.id, p_phone_normalized: phone,
+    });
+    if (rpcError || !Array.isArray(claimed) || !claimed[0]) {
+      console.error("partner owner claim failed", rpcError);
+      await tg("sendMessage", { chat_id: from.id, text: "Не вдалося завершити передачу партнерського профілю. Спробуйте ще раз або зверніться до адміністратора." });
+      return;
+    }
+    await clearState(from.id);
+    const profile = claimed[0];
+    await sb.from("user_notifications").insert({
+      recipient_user_id: user.id, notification_type: "partner_owner_claimed",
+      title: "Ви стали власником партнера",
+      body: "Вам передано партнерський профіль «" + profile.display_name + "». Ваше реферальне посилання вже активне.",
+      data: { partner_profile_id: profile.partner_profile_id, referral_url: profile.referral_code ? "https://masaj-pt.pages.dev/?ref=" + profile.referral_code : null },
+      dedupe_key: "partner-owner-claimed:" + profile.partner_profile_id,
+    });
+    await tg("sendMessage", {
+      chat_id: from.id,
+      text: "🎉 Готово! Ви стали власником партнера «" + esc(profile.display_name) + "». Реферальне посилання вже створене, а доступ до керування партнером з’явиться в Masaj.pt.",
+      reply_markup: { remove_keyboard: true },
+    });
+    return;
+  }
+
   const { data: st } = await sb.from("bot_states").select("*").eq("telegram_id", from.id).maybeSingle();
   const fresh = !!st && Date.now() - Date.parse(st.updated_at) < STATE_TTL_MS;
   if (st && !fresh) await clearState(from.id);
 
   if (text?.startsWith("/start")) {
     if (st) await clearState(from.id);
-    const staff = ["specialist", "admin"].includes(user.role) ? "\n\nВи маєте роль «" + user.role + "». Заявки приходять сюди, управління — у розділі «Кабінет» застосунку." : "";
+    const claimToken = text.split(/\\s+/)[1]?.startsWith("partnerclaim_") ? text.split(/\\s+/)[1].slice("partnerclaim_".length) : "";
+    if (/^[0-9a-f]{48}$/i.test(claimToken)) {
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(claimToken));
+      const tokenHash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+      const { data: claim } = await sb.from("partner_owner_claims")
+        .select("id,phone_normalized,expires_at,partner_profiles(display_name)")
+        .eq("token_hash", tokenHash).eq("status", "pending").maybeSingle();
+      if (claim && new Date(claim.expires_at).getTime() > Date.now()) {
+        await setState(from.id, "awaiting_partner_owner_contact", { claim_id: claim.id });
+        await tg("sendMessage", {
+          chat_id: from.id,
+          text: "Вас запросили стати власником партнера «" + esc(claim.partner_profiles?.display_name) + "» у Masaj.pt. Щоб підтвердити, поділіться власним номером телефону через кнопку нижче. Ми звіримо його із запрошенням.",
+          reply_markup: { keyboard: [[{ text: "📱 Підтвердити мій номер телефону", request_contact: true }]], resize_keyboard: true, one_time_keyboard: true },
+        });
+        return;
+      }
+      await tg("sendMessage", { chat_id: from.id, text: "Партнерське запрошення не знайдено або воно прострочене. Попросіть адміністратора надіслати нове.", reply_markup: webAppKeyboard });
+      return;
+    }
+    const staff = ["specialist", "admin"].includes(user.role) ? "\\n\\nВи маєте роль «" + user.role + "». Заявки приходять сюди, управління — у розділі «Кабінет» застосунку." : "";
     await tg("sendMessage", {
       chat_id: from.id,
       text: "Вітаю! 🌿 Це бот запису на масаж. Натисніть кнопку нижче, щоб обрати майстра, послугу та зручний час." + staff,
