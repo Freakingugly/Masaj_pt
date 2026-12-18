@@ -381,7 +381,7 @@ assert.ok(adminModule.includes("viewAdminSpecialistServices") && actionsModule.i
 
 assert.ok(adminModule.includes("viewAdminSchedule") && actionsModule.includes("admin-sched-save"), "Admin can edit specialist-specific schedules");
 assert.ok(adminModule.includes("admin-schedule-specialist") && adminModule.includes("admin-sched-off"), "Admin can select a specialist and manage special dates");
-assert.ok(apiSource.includes('case "GET /staff/schedule"') && apiSource.includes('need(user, STAFF)') && apiSource.includes('const STAFF = ["specialist", "admin"]'), "Admin schedule API access is role-checked");
+assert.ok(apiSource.includes('case "GET /staff/schedule"') && apiSource.includes('need(user, [...STAFF, "partner"])') && apiSource.includes('const STAFF = ["specialist", "admin"]') && apiSource.includes("canManagePartnerSpecialist"), "Specialist and approved salon manager schedule API access is scoped to owned or consent-linked specialists");
 
 assert.ok(bookingViewsModule.includes("function viewStep1()") && bookingViewsModule.includes("specialist-carousel"), "Booking starts with a swipeable specialist carousel");
 assert.ok(bookingViewsModule.includes("function viewStep2()") && bookingViewsModule.includes("service-choice"), "Massage selection follows specialist selection");
