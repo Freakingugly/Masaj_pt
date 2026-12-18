@@ -13,6 +13,14 @@
       const [mine,profiles,invitations,specialistInvitations]=await Promise.all([api('/partner/application'),api('/partner/profiles'),api('/partner/invitations'),api('/partner/team/specialist-invitations')]);
       S.partnerApplications=mine.applications||[];S.partnerProfiles=profiles.profiles||[];
       S.partnerInvitations=invitations||{sent:[],received:[]};S.partnerSpecialistInvitations=specialistInvitations.invitations||[];
+      const managedProfiles=S.partnerProfiles.filter(x=>['owner','manager'].includes(x.member_role)&&x.partner_profiles?.partner_type==='salon_spa_studio');
+      const managedTeams=await Promise.all(managedProfiles.map(x=>loadTeam(x.partner_profile_id)));
+      S.partnerTeamSpecialists=managedTeams.flatMap((team,index)=>(team.specialists||[]).filter(link=>link.status==='active'&&link.specialist).map(link=>({
+        id:link.specialist_id,specialist_id:link.specialist_id,partner_profile_id:managedProfiles[index].partner_profile_id,
+        partner_name:managedProfiles[index].partner_profiles?.display_name||'Салон',
+        display_name:link.specialist.display_name||link.specialist.user?.full_name||'Спеціаліст',
+        is_active:link.specialist.is_active
+      })));
     }
     async function loadTeam(profileId){const data=await api('/partner/team?profile_id='+encodeURIComponent(profileId));teams.set(profileId,data);return data;}
     async function loadReview(){const result=await api('/admin/partner-applications');S.partnerReviewApplications=result.applications||[];}
