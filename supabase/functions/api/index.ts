@@ -640,12 +640,15 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         .select("member_role,status").eq("partner_profile_id", profileId).eq("user_id", user.id).eq("status", "active").maybeSingle();
       if (accessError) throw dbError(accessError);
       if (!access) throw new HttpError(403, "Немає доступу до цієї партнерської команди");
-      const { data: members, error: membersError } = await sb.from("partner_members")
+      const { data: partnerProfile, error: partnerProfileError } = await sb.from("partner_profiles").select("partner_type").eq("id", profileId).maybeSingle();
+      if (partnerProfileError) throw dbError(partnerProfileError);
+      const teamEnabled = partnerProfile?.partner_type === "salon_spa_studio";
+      const { data: members, error: membersError } = teamEnabled ? await sb.from("partner_members")
         .select("user_id,member_role,status,accepted_at,created_at,users!partner_members_user_id_fkey(full_name,username)")
-        .eq("partner_profile_id", profileId).eq("status", "active").order("created_at", { ascending: true });
+        .eq("partner_profile_id", profileId).eq("status", "active").order("created_at", { ascending: true }) : { data: [], error: null };
       if (membersError) throw dbError(membersError);
       let invitations: Any[] = [];
-      if (["owner", "manager"].includes(access.member_role)) {
+      if (teamEnabled && ["owner", "manager"].includes(access.member_role)) {
         const result = await sb.from("partner_invitations")
           .select("id,invite_method,target_telegram_id,target_email_normalized,target_phone_normalized,admin_target_email,status,expires_at,created_at")
           .eq("partner_profile_id", profileId).eq("status", "pending").gt("expires_at", new Date().toISOString())
