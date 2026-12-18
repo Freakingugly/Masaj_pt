@@ -47,6 +47,9 @@ assert.ok(notificationModule.includes("data-notification-action=\\"read-all\\"")
 assert.ok(apiSource.includes('case "GET /notifications"') && apiSource.includes('eq("recipient_user_id", user.id)') && apiSource.includes('case "POST /notifications/read"'), "Notification API lists and marks read only the authenticated user's notifications");
 assert.ok(js.includes("S.tab==='notifications'?notificationArea.view()") && js.includes("notificationArea.bind()") && js.includes("nav-badge"), "App renders notification center and unread count badge");
 assert.ok(navigationActionsModule.includes("notifications:['patient','specialist','admin','moderator']") && navigationActionsModule.includes("MasajNotificationAreaInstance.load()"), "All signed-in roles can open and load their notification center");
+assert.ok(navigationActionsModule.includes("profile:['patient']") && navigationActionsModule.includes("moderation:['admin','moderator']") && navigationActionsModule.includes("admin:['admin']") && navigationActionsModule.includes("cab:['specialist','admin']"), "Navigation access matrix keeps patient profile, moderation, admin panel and specialist cabinet role-restricted");
+assert.ok(navigationActionsModule.includes("S.me?.user?.role!=='admin'") && navigationActionsModule.includes("role==='specialist'?['req','cal','sch','services','profile','stats']:role==='admin'?['req','cal','sch','services']:[]"), "Admin sub-tabs and specialist cabinet sub-tabs are separately role-checked");
+assert.ok(js.includes("role==='patient'?") && js.includes("isStaff()?") && js.includes("isAdmin()?"), "Visible main navigation is generated from the signed-in user's role");
 
 
 
