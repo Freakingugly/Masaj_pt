@@ -72,9 +72,9 @@ assert.ok(js.includes("refreshVisibleNotifications") && js.includes("setInterval
 assert.ok(navigationActionsModule.includes("notifications:['patient','specialist','admin','moderator','partner']") && navigationActionsModule.includes("MasajNotificationAreaInstance.load()"), "All signed-in roles can open and load their notification center");
 assert.ok(apiSource.includes('role: "partner"') && apiSource.includes('has_partner_access') && apiSource.includes('body.role === "partner"'), "Partner role is granted after active membership and can only be manually assigned to active partner members");
 assert.ok(adminModule.includes("u.role==='partner'||(u.role==='patient'&&u.has_partner_access)") && js.includes("'partner'].includes(role)") && navigationActionsModule.includes("partners:['patient','specialist','admin','moderator','partner']"), "Partner role receives the partner cabinet and admin role selector only exposes it to active members");
-assert.ok(navigationActionsModule.includes("profile:['patient']") && navigationActionsModule.includes("moderation:['admin','moderator']") && navigationActionsModule.includes("admin:['admin']") && navigationActionsModule.includes("cab:['specialist','admin']"), "Navigation access matrix keeps patient profile, moderation, admin panel and specialist cabinet role-restricted");
+assert.ok(navigationActionsModule.includes("profile:['patient','partner']") && navigationActionsModule.includes("moderation:['admin','moderator']") && navigationActionsModule.includes("admin:['admin']") && navigationActionsModule.includes("cab:['specialist','admin']"), "Navigation access matrix keeps patient profile, moderation, admin panel and specialist cabinet role-restricted");
 assert.ok(navigationActionsModule.includes("S.me?.user?.role!=='admin'") && navigationActionsModule.includes("role==='specialist'?['req','cal','sch','services','profile','stats']:role==='admin'?['req','cal','sch','services']:[]"), "Admin sub-tabs and specialist cabinet sub-tabs are separately role-checked");
-assert.ok(js.includes("role==='patient'?") && js.includes("isStaff()?") && js.includes("isAdmin()?"), "Visible main navigation is generated from the signed-in user's role");
+assert.ok(js.includes("const role=S.me.user.role;const navItems=") && js.includes("['patient','partner','specialist','admin'].includes(role)") && js.includes("['admin','moderator'].includes(role)") && js.includes("isStaff()?") && js.includes("isAdmin()?"), "Visible main navigation is generated from the signed-in user's role and each role receives only its permitted tabs");
 
 
 
@@ -462,6 +462,7 @@ assert.ok(apiSource.includes('const STAFF = ["specialist", "admin"]') && !apiSou
 assert.ok(apiSource.includes('case "GET /admin/support": {\n      need(user, ["admin", "moderator"]);') && apiSource.includes('case "POST /admin/support/reply": {\n      need(user, ["admin", "moderator"]);'), "Moderator retains only support queue and reply permissions");
 assert.ok(apiShared.includes('if (actor.role === "admin") return true;') && !apiShared.includes('actor.role === "moderator"'), "Moderator cannot manage appointments through shared API helper");
 
+assert.ok(js.includes("partner'].includes(role)?") && navigationActionsModule.includes("book:['patient','partner','specialist','admin']") && navigationActionsModule.includes("mine:['patient','partner','specialist','admin']") && navigationActionsModule.includes("profile:['patient','partner']"), "Partners retain booking and appointment history navigation");
 assert.ok(js.includes("const isStaff=()=>S.me&&['specialist','admin'].includes(S.me.user.role)") && informationModule.includes("S.me?.user?.role==='moderator'"), "Moderator UI hides specialist cabinet and exposes support queue");
 
 console.log("Patient, specialist, admin, rescheduling, and resumable-upload regression checks passed.");
