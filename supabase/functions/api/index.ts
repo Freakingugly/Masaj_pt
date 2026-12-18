@@ -808,9 +808,11 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       }
       let specialists: Any[] = [];
       if (teamEnabled) {
+        const canManageTeam = ["owner", "manager"].includes(access.member_role);
+        const visibleStatuses = canManageTeam ? ["pending", "active", "declined"] : ["active"];
         const { data: links, error: linksError } = await sb.from("partner_team_specialists")
           .select("id,specialist_id,status,created_at,responded_at")
-          .eq("partner_profile_id", profileId).in("status", ["pending", "active", "declined"]).order("created_at", { ascending: true });
+          .eq("partner_profile_id", profileId).in("status", visibleStatuses).order("created_at", { ascending: true });
         if (linksError) throw dbError(linksError);
         const specialistIds = (links ?? []).map((x: Any) => x.specialist_id);
         const { data: specialistRows, error: specialistError } = specialistIds.length
@@ -818,8 +820,9 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
           : { data: [], error: null };
         if (specialistError) throw dbError(specialistError);
         const userIds = [...new Set((specialistRows ?? []).map((x: Any) => x.user_id))];
+        const userFields = canManageTeam ? "id,full_name,username,phone,email" : "id,full_name,username";
         const { data: userRows, error: usersError } = userIds.length
-          ? await sb.from("users").select("id,full_name,username,phone,email").in("id", userIds)
+          ? await sb.from("users").select(userFields).in("id", userIds)
           : { data: [], error: null };
         if (usersError) throw dbError(usersError);
         const usersById = new Map((userRows ?? []).map((x: Any) => [x.id, x]));
