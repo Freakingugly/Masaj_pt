@@ -62,8 +62,8 @@ function authLinkPanel(){
   if(!hasTelegram)return '<button class="legal-footer-link" data-auth-action="logout"><span><b>Вийти з акаунта</b><small>Завершити вхід через email на цьому пристрої</small></span><span>→</span></button>';
   const linkedEmail=S.me?.user?.email;
   const linkedPhone=S.me?.user?.phone;
-  const phoneConfirmAction=linkedPhone?'':'${phoneConfirmAction}';
-  const phoneConfirmButton=linkedPhone?'':'${phoneConfirmButton}';
+  const phoneConfirmAction=linkedPhone?'':'<a class="legal-footer-link" href="https://t.me/Massaj_reestr_bot?start=verifyphone" target="_blank" rel="noopener noreferrer"><span><b>Підтвердити номер телефону</b><small>Надіслати власний контакт через Telegram</small></span><span>→</span></a>';
+  const phoneConfirmButton=linkedPhone?'':'<a class="btn g" href="https://t.me/Massaj_reestr_bot?start=verifyphone" target="_blank" rel="noopener noreferrer">Підтвердити номер телефону</a>';
   if(linkedEmail&&!S.authPanelOpen)return '<div class="account-security-actions"><button class="legal-footer-link" data-auth-action="open-account"><span><b>Безпека та акаунт</b><small>Email підключено: '+esc(linkedEmail)+'</small></span><span>→</span></button>${phoneConfirmAction}</div>';
   if(linkedEmail&&S.authPanelOpen)return '<section class="card col auth-link-panel"><div><b>Безпека та акаунт</b><small>До профілю підключено підтверджену пошту '+esc(linkedEmail)+'.</small></div><button class="btn r" type="button" data-auth-action="unlink">Відв’язати email від профілю</button>${phoneConfirmButton}<button class="chip" type="button" data-auth-action="close">Закрити</button></section>';
   if(!S.authPanelOpen)return '<div class="account-security-actions"><button class="legal-footer-link" data-auth-action="open"><span><b>Вхід через email</b><small>Підключити пошту та пароль до цього профілю</small></span><span>→</span></button>${phoneConfirmAction}</div>';
