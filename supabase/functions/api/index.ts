@@ -648,6 +648,9 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
 
     case "POST /partner/invitations": {
       const profileId = uuid(body.profile_id);
+      const { data: partnerProfile, error: partnerProfileError } = await sb.from("partner_profiles").select("partner_type").eq("id", profileId).maybeSingle();
+      if (partnerProfileError) throw dbError(partnerProfileError);
+      if (!partnerProfile || partnerProfile.partner_type !== "salon_spa_studio") throw new HttpError(403, "Керування командою та запрошення учасників доступні лише салонам, SPA та студіям");
       const { data: access, error: accessError } = await sb.from("partner_members")
         .select("member_role,status").eq("partner_profile_id", profileId).eq("user_id", user.id).eq("status", "active").maybeSingle();
       if (accessError) throw dbError(accessError);
@@ -748,6 +751,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (error) throw dbError(error);
       if (!invitation) throw new HttpError(404, "Запрошення не знайдено або посилання недійсне");
       if (invitation.status !== "pending") throw new HttpError(409, "Це запрошення вже використано або відкликано");
+      if (!invitation.admin_target_email && invitation.partner_profiles?.partner_type !== "salon_spa_studio") throw new HttpError(403, "Запрошення до команди доступне лише для салонів, SPA та студій");
       if (new Date(invitation.expires_at).getTime() <= Date.now()) {
         await sb.from("partner_invitations").update({ status: "expired" }).eq("id", invitation.id).eq("status", "pending");
         throw new HttpError(410, "Термін дії запрошення минув");
@@ -798,6 +802,9 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         .select("id,partner_profile_id,status").eq("id", invitationId).maybeSingle();
       if (loadError) throw dbError(loadError);
       if (!invitation) throw new HttpError(404, "Запрошення не знайдено");
+      const { data: inviteProfile, error: inviteProfileError } = await sb.from("partner_profiles").select("partner_type").eq("id", invitation.partner_profile_id).maybeSingle();
+      if (inviteProfileError) throw dbError(inviteProfileError);
+      if (inviteProfile?.partner_type !== "salon_spa_studio") throw new HttpError(403, "Керування запрошеннями команди доступне лише салонам, SPA та студіям");
       const { data: access, error: accessError } = await sb.from("partner_members")
         .select("member_role,status").eq("partner_profile_id", invitation.partner_profile_id).eq("user_id", user.id).eq("status", "active").maybeSingle();
       if (accessError) throw dbError(accessError);
@@ -813,6 +820,9 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
 
     case "POST /partner/team/role": {
       const profileId = uuid(body.profile_id), memberId = uuid(body.user_id);
+      const { data: roleProfile, error: roleProfileError } = await sb.from("partner_profiles").select("partner_type").eq("id", profileId).maybeSingle();
+      if (roleProfileError) throw dbError(roleProfileError);
+      if (roleProfile?.partner_type !== "salon_spa_studio") throw new HttpError(403, "Керування ролями команди доступне лише салонам, SPA та студіям");
       const role = str(body.member_role, 20, "Роль", true)!;
       if (!["manager", "member"].includes(role)) throw bad("Некоректна роль учасника");
       const { data: owner, error: ownerError } = await sb.from("partner_members")
@@ -831,6 +841,9 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
 
     case "POST /partner/team/remove": {
       const profileId = uuid(body.profile_id), memberId = uuid(body.user_id);
+      const { data: removeProfile, error: removeProfileError } = await sb.from("partner_profiles").select("partner_type").eq("id", profileId).maybeSingle();
+      if (removeProfileError) throw dbError(removeProfileError);
+      if (removeProfile?.partner_type !== "salon_spa_studio") throw new HttpError(403, "Керування командою доступне лише салонам, SPA та студіям");
       const { data: access, error: accessError } = await sb.from("partner_members")
         .select("member_role,status").eq("partner_profile_id", profileId).eq("user_id", user.id).eq("status", "active").maybeSingle();
       if (accessError) throw dbError(accessError);
