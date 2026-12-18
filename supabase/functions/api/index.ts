@@ -274,8 +274,9 @@ async function chatAppointment(user: Any, id: string): Promise<Any> {
   if (!L) throw new HttpError(404, "Запис не знайдено");
   const patientAccess = user.role === "patient" && L.a.patient_user_id === user.id;
   const specialistAccess = user.role === "specialist" && L.specialist?.user_id === user.id;
+  const partnerManagerAccess = await canManagePartnerSpecialist(user, L.a.specialist_id);
   const adminAccess = user.role === "admin";
-  if (!patientAccess && !specialistAccess && !adminAccess) throw new HttpError(403, "Немає доступу до цього чату");
+  if (!patientAccess && !specialistAccess && !partnerManagerAccess && !adminAccess) throw new HttpError(403, "Немає доступу до цього чату");
   return L;
 }
 
@@ -289,14 +290,40 @@ async function mySpecialist(user: Any) {
   const { data } = await sb.from("specialists").select("*").eq("user_id", user.id).maybeSingle();
   return data;
 }
+async function partnerManagedSpecialistIds(user: Any): Promise<string[]> {
+  const { data: memberships, error: membershipError } = await sb.from("partner_members")
+    .select("partner_profile_id").eq("user_id", user.id).eq("status", "active").in("member_role", ["owner", "manager"]);
+  if (membershipError) throw dbError(membershipError);
+  const profileIds = [...new Set((memberships ?? []).map((x: Any) => x.partner_profile_id))];
+  if (!profileIds.length) return [];
+  const { data: profiles, error: profileError } = await sb.from("partner_profiles")
+    .select("id").in("id", profileIds).eq("partner_type", "salon_spa_studio").eq("status", "approved");
+  if (profileError) throw dbError(profileError);
+  const allowedProfiles = (profiles ?? []).map((x: Any) => x.id);
+  if (!allowedProfiles.length) return [];
+  const { data: links, error: linkError } = await sb.from("partner_team_specialists")
+    .select("specialist_id").in("partner_profile_id", allowedProfiles).eq("status", "active");
+  if (linkError) throw dbError(linkError);
+  return [...new Set((links ?? []).map((x: Any) => x.specialist_id))];
+}
+async function canManagePartnerSpecialist(user: Any, specialistId: string): Promise<boolean> {
+  const ids = await partnerManagedSpecialistIds(user);
+  return ids.includes(specialistId);
+}
 async function targetSpecialistId(user: Any, requested: unknown): Promise<string> {
   if (user.role === "specialist") {
     const sp = await mySpecialist(user);
     if (!sp) throw new HttpError(404, "Профіль спеціаліста не знайдено");
-    return sp.id;
+    if (requested == null || requested === "") return sp.id;
+    const requestedId = uuid(requested);
+    if (sp.id === requestedId) return sp.id;
+    if (await canManagePartnerSpecialist(user, requestedId)) return requestedId;
+    throw new HttpError(403, "Ви можете керувати лише власним профілем або спеціалістами своєї партнерської команди");
   }
+  const requestedId = uuid(requested);
+  if (user.role === "partner" && await canManagePartnerSpecialist(user, requestedId)) return requestedId;
   need(user, ["admin"]);
-  return uuid(requested);
+  return requestedId;
 }
 
 // ---------- router ----------
@@ -320,7 +347,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "GET /staff/patient-profile": {
-      need(user, STAFF);
+      need(user, [...STAFF, "partner"]);
       const appointmentId = uuid(q.get("appointment_id"));
       const { data: appointment, error: appointmentError } = await sb.from("appointments")
         .select("id,patient_user_id,patient_full_name,specialist_id").eq("id", appointmentId).maybeSingle();
@@ -328,7 +355,10 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (!appointment) throw new HttpError(404, "Запис не знайдено");
       if (user.role === "specialist") {
         const specialist = await mySpecialist(user);
-        if (!specialist || specialist.id !== appointment.specialist_id) throw new HttpError(403, "Немає доступу до профілю цього пацієнта");
+        if ((!specialist || specialist.id !== appointment.specialist_id) && !(await canManagePartnerSpecialist(user, appointment.specialist_id)))
+          throw new HttpError(403, "Немає доступу до профілю цього пацієнта");
+      } else if (user.role === "partner" && !(await canManagePartnerSpecialist(user, appointment.specialist_id))) {
+        throw new HttpError(403, "Цей пацієнт не належить до записів вашої партнерської команди");
       }
       if (!appointment.patient_user_id) throw new HttpError(404, "Для цього запису немає прив’язаного профілю пацієнта");
       const [account, appointmentsResult, reviewsResult] = await Promise.all([
@@ -433,6 +463,28 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         return { ...profile, team_count: team.filter(member => member.status === "active").length, owner_membership: team.find(member => member.user_id === profile.owner_user_id && member.member_role === "owner") ?? null };
       });
       return { profiles: rows };
+    }
+
+    case "POST /admin/partner/profile/type": {
+      need(user, ["admin"]);
+      const profileId = uuid(body.profile_id);
+      const partnerType = str(body.partner_type, 40, "Тип партнера", true)!;
+      if (!["specialist", "salon_spa_studio", "brand_supplier", "training_center"].includes(partnerType))
+        throw bad("Оберіть коректний тип партнера");
+      const { data: profile, error: profileError } = await sb.from("partner_profiles")
+        .select("id,partner_type,status,display_name").eq("id", profileId).maybeSingle();
+      if (profileError) throw dbError(profileError);
+      if (!profile) throw new HttpError(404, "Партнерський профіль не знайдено");
+      if (profile.partner_type !== partnerType) {
+        const { count, error: linksError } = await sb.from("partner_team_specialists")
+          .select("id", { count: "exact", head: true }).eq("partner_profile_id", profileId).in("status", ["pending", "active"]);
+        if (linksError) throw dbError(linksError);
+        if ((count ?? 0) > 0) throw new HttpError(409, "Спочатку обробіть або від’єднайте всі запрошення та спеціалістів команди");
+        const { error } = await sb.from("partner_profiles").update({ partner_type: partnerType, updated_at: new Date().toISOString() }).eq("id", profileId);
+        if (error) throw dbError(error);
+      }
+      await audit(user.telegram_id ?? null, "admin_partner_profile_type_changed", profileId, { from: profile.partner_type, to: partnerType });
+      return { ok: true, partner_type: partnerType };
     }
 
     case "POST /admin/partner/owner-invitations": {
@@ -644,6 +696,43 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
 
+    case "POST /partner/profile/update": {
+      const profileId = uuid(body.profile_id);
+      const { data: membership, error: membershipError } = await sb.from("partner_members")
+        .select("member_role,status").eq("partner_profile_id", profileId).eq("user_id", user.id).eq("status", "active").maybeSingle();
+      if (membershipError) throw dbError(membershipError);
+      if (!membership || membership.member_role !== "owner") throw new HttpError(403, "Редагувати партнерський профіль може лише його власник");
+      const patch: Any = {};
+      if (body.display_name !== undefined) patch.display_name = str(body.display_name, 160, "Назва партнера", true);
+      if (body.description !== undefined) patch.description = str(body.description, 3000, "Опис");
+      if (body.phone !== undefined) {
+        const phone = normalizePhone(str(body.phone, 30, "Телефон", true)!);
+        if (!phone) throw bad("Вкажіть коректний телефон");
+        patch.phone = str(body.phone, 30, "Телефон", true);
+        patch.phone_normalized = phone;
+      }
+      if (body.email !== undefined) {
+        const email = str(body.email, 254, "Email");
+        if (email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) throw bad("Вкажіть коректний email");
+        patch.email = email ? email.toLowerCase() : null;
+        patch.email_normalized = email ? email.toLowerCase() : null;
+      }
+      if (body.website !== undefined) {
+        const website = str(body.website, 300, "Сайт");
+        if (website && !/^https?:\\/\\//i.test(website)) throw bad("Адреса сайту має починатися з https:// або http://");
+        patch.website = website;
+      }
+      if (body.location !== undefined) patch.location = str(body.location, 300, "Місто / адреса");
+      if (!Object.keys(patch).length) throw bad("Немає даних для збереження");
+      patch.updated_at = new Date().toISOString();
+      const { data, error } = await sb.from("partner_profiles").update(patch).eq("id", profileId)
+        .select("id,partner_type,display_name,description,phone,email,website,location,status,is_public,updated_at").maybeSingle();
+      if (error) throw dbError(error);
+      if (!data) throw new HttpError(404, "Партнерський профіль не знайдено");
+      await audit(user.telegram_id ?? null, "partner_profile_updated", profileId, Object.keys(patch));
+      return { ok: true, profile: data };
+    }
+
     case "GET /partner/invitations": {
       const now = new Date().toISOString();
       const sentResult = await sb.from("partner_invitations")
@@ -668,6 +757,17 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const received = receivedResults.flatMap((result: Any) => result.data ?? []);
       const sentIds = new Set((sentResult.data ?? []).map((x: Any) => x.id));
       return { sent: sentResult.data ?? [], received: received.filter((x: Any) => !sentIds.has(x.id)) };
+    }
+
+    case "GET /partner/team/specialist-invitations": {
+      if (user.role !== "specialist") return { invitations: [] };
+      const specialist = await mySpecialist(user);
+      if (!specialist) return { invitations: [] };
+      const { data, error } = await sb.from("partner_team_specialists")
+        .select("id,partner_profile_id,created_at,partner_profiles(display_name,location,phone,email)")
+        .eq("specialist_id", specialist.id).eq("status", "pending").order("created_at", { ascending: false });
+      if (error) throw dbError(error);
+      return { invitations: data ?? [] };
     }
 
     case "GET /partner/team": {
@@ -706,7 +806,30 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
           referral = { code: codeRow.code, url: "https://masaj-pt.pages.dev/?ref=" + codeRow.code, clicks: clicks ?? 0, registrations: registrations ?? 0 };
         }
       }
-      return { members: members ?? [], invitations, my_role: access.member_role, referral };
+      let specialists: Any[] = [];
+      if (teamEnabled) {
+        const { data: links, error: linksError } = await sb.from("partner_team_specialists")
+          .select("id,specialist_id,status,created_at,responded_at")
+          .eq("partner_profile_id", profileId).in("status", ["pending", "active", "declined"]).order("created_at", { ascending: true });
+        if (linksError) throw dbError(linksError);
+        const specialistIds = (links ?? []).map((x: Any) => x.specialist_id);
+        const { data: specialistRows, error: specialistError } = specialistIds.length
+          ? await sb.from("specialists").select("id,user_id,display_name,bio,experience_years,photo_url,is_active,is_archived").in("id", specialistIds)
+          : { data: [], error: null };
+        if (specialistError) throw dbError(specialistError);
+        const userIds = [...new Set((specialistRows ?? []).map((x: Any) => x.user_id))];
+        const { data: userRows, error: usersError } = userIds.length
+          ? await sb.from("users").select("id,full_name,username,phone,email").in("id", userIds)
+          : { data: [], error: null };
+        if (usersError) throw dbError(usersError);
+        const usersById = new Map((userRows ?? []).map((x: Any) => [x.id, x]));
+        const specialistsById = new Map((specialistRows ?? []).map((x: Any) => [x.id, x]));
+        specialists = (links ?? []).map((link: Any) => {
+          const specialist = specialistsById.get(link.specialist_id) as Any;
+          return { ...link, specialist: specialist ? { ...specialist, user: usersById.get(specialist.user_id) ?? null } : null };
+        });
+      }
+      return { members: members ?? [], invitations, my_role: access.member_role, referral, specialists };
     }
 
     case "POST /partner/invitations": {
@@ -881,6 +1004,158 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (error) throw dbError(error);
       if (!revoked) throw new HttpError(409, "Запрошення вже використано або відкликано");
       await audit(user.telegram_id ?? null, "partner_invitation_revoked", invitationId, { partner_profile_id: invitation.partner_profile_id });
+      return { ok: true };
+    }
+
+    case "POST /partner/team/specialists/invite": {
+      const profileId = uuid(body.profile_id);
+      const { data: profile, error: profileError } = await sb.from("partner_profiles")
+        .select("id,display_name,partner_type,status").eq("id", profileId).maybeSingle();
+      if (profileError) throw dbError(profileError);
+      if (!profile || profile.partner_type !== "salon_spa_studio" || profile.status !== "approved")
+        throw new HttpError(403, "Запрошувати спеціалістів можуть лише схвалені салони, SPA та студії");
+      const { data: access, error: accessError } = await sb.from("partner_members")
+        .select("member_role,status").eq("partner_profile_id", profileId).eq("user_id", user.id).eq("status", "active").maybeSingle();
+      if (accessError) throw dbError(accessError);
+      if (!access || !["owner", "manager"].includes(access.member_role))
+        throw new HttpError(403, "Запрошувати спеціалістів може лише власник або менеджер");
+      const method = str(body.method, 20, "Спосіб пошуку", true)!;
+      if (!["telegram", "email", "phone"].includes(method)) throw bad("Оберіть Telegram ID, email або телефон");
+      const target = str(body.target, 254, "Контакт спеціаліста", true)!;
+      let userQuery: Any;
+      if (method === "telegram") {
+        if (!/^\d{1,20}$/.test(target) || /^0+$/.test(target)) throw bad("Вкажіть коректний Telegram ID");
+        userQuery = sb.from("users").select("id,telegram_id,full_name,email,phone").eq("telegram_id", target).maybeSingle();
+      } else if (method === "email") {
+        const email = target.toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw bad("Вкажіть коректний email");
+        userQuery = sb.from("users").select("id,telegram_id,full_name,email,phone").eq("email", email).not("email_verified_at", "is", null).maybeSingle();
+      } else {
+        const phone = normalizePhone(target);
+        if (!phone) throw bad("Вкажіть коректний номер телефону");
+        const { data: rows, error } = await sb.from("users").select("id,telegram_id,full_name,email,phone").not("phone", "is", null).limit(2000);
+        if (error) throw dbError(error);
+        const found = (rows ?? []).find((x: Any) => normalizePhone(String(x.phone)) === phone);
+        userQuery = Promise.resolve({ data: found ?? null, error: null });
+      }
+      const found = await userQuery;
+      if (found.error) throw dbError(found.error);
+      if (!found.data) throw new HttpError(404, "Акаунт не знайдено. Спеціаліст має спочатку зареєструватися на Masaj.pt");
+      if (found.data.id === user.id) throw bad("Не можна запросити себе");
+      const { data: specialist, error: specialistError } = await sb.from("specialists")
+        .select("id,user_id,display_name,is_archived").eq("user_id", found.data.id).eq("is_archived", false).maybeSingle();
+      if (specialistError) throw dbError(specialistError);
+      if (!specialist) throw new HttpError(409, "Для цього акаунта ще немає профілю спеціаліста. Запросіть людину спочатку завершити реєстрацію спеціаліста — новий дубль профілю не створюється.");
+      const { data: activeElsewhere, error: activeError } = await sb.from("partner_team_specialists")
+        .select("partner_profile_id").eq("specialist_id", specialist.id).eq("status", "active").maybeSingle();
+      if (activeError) throw dbError(activeError);
+      if (activeElsewhere && activeElsewhere.partner_profile_id !== profileId)
+        throw new HttpError(409, "Цей спеціаліст уже приєднаний до іншої команди");
+      const { data: existing, error: existingError } = await sb.from("partner_team_specialists")
+        .select("id,status").eq("partner_profile_id", profileId).eq("specialist_id", specialist.id).maybeSingle();
+      if (existingError) throw dbError(existingError);
+      if (existing?.status === "active") throw new HttpError(409, "Цей спеціаліст уже у вашій команді");
+      const { data: link, error: linkError } = await sb.from("partner_team_specialists").upsert({
+        partner_profile_id: profileId, specialist_id: specialist.id, invited_by_user_id: user.id,
+        status: "pending", responded_at: null,
+      }, { onConflict: "partner_profile_id,specialist_id" }).select("id,status").single();
+      if (linkError) throw dbError(linkError);
+      const { error: notificationError } = await sb.from("user_notifications").insert({
+        recipient_user_id: found.data.id, notification_type: "partner_team_specialist_invite",
+        title: "Запрошення до команди салону",
+        body: "«" + profile.display_name + "» запрошує вас приєднатися як спеціаліста. Профіль буде прив’язаний лише після вашої згоди.",
+        data: { team_link_id: link.id, partner_profile_id: profileId },
+        dedupe_key: "partner-team-specialist:" + link.id,
+      });
+      if (notificationError) console.error("partner team specialist notification failed", notificationError);
+      let telegramSent = false;
+      if (found.data.telegram_id) {
+        const sent = await tg("sendMessage", {
+          chat_id: String(found.data.telegram_id),
+          text: "Вас запросили до команди «" + profile.display_name + "» на Masaj.pt. Відкрийте партнерський кабінет, щоб підтвердити або відхилити приєднання. Профіль не буде прив’язано без вашої згоди.",
+          reply_markup: { inline_keyboard: [[{ text: "Переглянути запрошення", web_app: { url: "https://masaj-pt.pages.dev/?open=partners" } }]] },
+        });
+        telegramSent = sent?.ok === true;
+      }
+      await audit(user.telegram_id ?? null, "partner_team_specialist_invited", link.id, { partner_profile_id: profileId, specialist_id: specialist.id });
+      return { ok: true, invitation: link, specialist_name: specialist.display_name, telegram_sent: telegramSent };
+    }
+
+    case "POST /partner/team/specialists/respond": {
+      need(user, ["specialist"]);
+      const linkId = uuid(body.id);
+      const decision = body.decision === "accept" ? "active" : body.decision === "decline" ? "declined" : null;
+      if (!decision) throw bad("Оберіть прийняти або відхилити запрошення");
+      const specialist = await mySpecialist(user);
+      if (!specialist) throw new HttpError(404, "Профіль спеціаліста не знайдено");
+      const { data: link, error: linkError } = await sb.from("partner_team_specialists")
+        .select("id,partner_profile_id,status,partner_profiles(display_name,partner_type,status)")
+        .eq("id", linkId).eq("specialist_id", specialist.id).maybeSingle();
+      if (linkError) throw dbError(linkError);
+      if (!link || link.status !== "pending") throw new HttpError(404, "Запрошення вже неактивне");
+      if (link.partner_profiles?.partner_type !== "salon_spa_studio" || link.partner_profiles?.status !== "approved")
+        throw new HttpError(409, "Партнерський профіль більше не може приймати спеціалістів");
+      if (decision === "active") {
+        const { data: existingActive, error: activeError } = await sb.from("partner_team_specialists")
+          .select("id,partner_profile_id").eq("specialist_id", specialist.id).eq("status", "active").maybeSingle();
+        if (activeError) throw dbError(activeError);
+        if (existingActive) throw new HttpError(409, "Ви вже приєднані до іншої команди. Спочатку попросіть її власника від’єднати ваш профіль.");
+      }
+      const { data: updated, error: updateError } = await sb.from("partner_team_specialists")
+        .update({ status: decision, responded_at: new Date().toISOString() }).eq("id", linkId).eq("status", "pending")
+        .select("id,status,partner_profile_id").maybeSingle();
+      if (updateError) throw dbError(updateError);
+      if (!updated) throw new HttpError(409, "Запрошення вже оброблено");
+      if (decision === "active") {
+        const { data: membership, error: membershipError } = await sb.from("partner_members")
+          .select("id,member_role,status,membership_source").eq("partner_profile_id", link.partner_profile_id).eq("user_id", user.id).maybeSingle();
+        if (membershipError) throw dbError(membershipError);
+        if (!membership) {
+          const { error } = await sb.from("partner_members").insert({
+            partner_profile_id: link.partner_profile_id, user_id: user.id, member_role: "member",
+            status: "active", invited_by_user_id: null, accepted_at: new Date().toISOString(), membership_source: "specialist_team",
+          });
+          if (error) {
+            await sb.from("partner_team_specialists").update({ status: "pending", responded_at: null }).eq("id", linkId).eq("status", "active");
+            throw dbError(error);
+          }
+        } else {
+          const { error } = await sb.from("partner_members").update({
+            status: "active", accepted_at: new Date().toISOString(),
+            membership_source: membership.membership_source || "invitation",
+          }).eq("id", membership.id);
+          if (error) throw dbError(error);
+        }
+      }
+      await audit(user.telegram_id ?? null, decision === "active" ? "partner_team_specialist_joined" : "partner_team_specialist_declined", linkId, { partner_profile_id: link.partner_profile_id, specialist_id: specialist.id });
+      return { ok: true, status: decision };
+    }
+
+    case "POST /partner/team/specialists/remove": {
+      const profileId = uuid(body.profile_id), specialistId = uuid(body.specialist_id);
+      const { data: access, error: accessError } = await sb.from("partner_members")
+        .select("member_role,status").eq("partner_profile_id", profileId).eq("user_id", user.id).eq("status", "active").maybeSingle();
+      if (accessError) throw dbError(accessError);
+      if (!access || !["owner", "manager"].includes(access.member_role)) throw new HttpError(403, "Від’єднати спеціаліста може лише власник або менеджер");
+      const { data: link, error: linkError } = await sb.from("partner_team_specialists")
+        .select("id").eq("partner_profile_id", profileId).eq("specialist_id", specialistId).eq("status", "active").maybeSingle();
+      if (linkError) throw dbError(linkError);
+      if (!link) throw new HttpError(404, "Спеціаліста не знайдено у цій команді");
+      const { error } = await sb.from("partner_team_specialists").update({ status: "removed", responded_at: new Date().toISOString() }).eq("id", link.id);
+      if (error) throw dbError(error);
+      const { data: specialistOwner, error: specialistOwnerError } = await sb.from("specialists")
+        .select("user_id").eq("id", specialistId).maybeSingle();
+      if (specialistOwnerError) throw dbError(specialistOwnerError);
+      if (specialistOwner?.user_id) {
+        const { data: member, error: memberError } = await sb.from("partner_members").select("id,membership_source,member_role")
+          .eq("partner_profile_id", profileId).eq("user_id", specialistOwner.user_id).maybeSingle();
+        if (memberError) throw dbError(memberError);
+        if (member?.membership_source === "specialist_team" && member.member_role === "member") {
+          const { error: removeMembershipError } = await sb.from("partner_members").update({ status: "removed" }).eq("id", member.id);
+          if (removeMembershipError) throw dbError(removeMembershipError);
+        }
+      }
+      await audit(user.telegram_id ?? null, "partner_team_specialist_removed", link.id, { partner_profile_id: profileId, specialist_id: specialistId });
       return { ok: true };
     }
 
@@ -1380,14 +1655,22 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
 
     // ----- staff -----
     case "GET /staff/appointments": {
-      need(user, STAFF);
+      need(user, [...STAFF, "partner"]);
       const today = kyivNow().date;
       const past = q.get("when") === "past";
       let qb = sb.from("appointments").select("*");
-      if (user.role === "specialist") {
-        const sp = await mySpecialist(user);
-        if (!sp) throw new HttpError(404, "Профіль спеціаліста не знайдено");
-        qb = qb.eq("specialist_id", sp.id);
+      if (user.role === "specialist" || user.role === "partner") {
+        const own = user.role === "specialist" ? await mySpecialist(user) : null;
+        if (user.role === "specialist" && !own) throw new HttpError(404, "Профіль спеціаліста не знайдено");
+        const managedIds = await partnerManagedSpecialistIds(user);
+        const allowedIds = [...new Set([...(own ? [own.id] : []), ...managedIds])];
+        if (!allowedIds.length) return { appointments: [] };
+        qb = qb.in("specialist_id", allowedIds);
+        if (q.get("specialist_id")) {
+          const requested = await targetSpecialistId(user, q.get("specialist_id"));
+          if (!allowedIds.includes(requested)) throw new HttpError(403, "Немає доступу до цього спеціаліста");
+          qb = qb.eq("specialist_id", requested);
+        }
       } else if (user.role === "admin" && q.get("specialist_id")) {
         const sid = await targetSpecialistId(user, q.get("specialist_id"));
         qb = qb.eq("specialist_id", sid);
@@ -1434,16 +1717,38 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "POST /staff/decide": {
-      need(user, STAFF);
+      need(user, [...STAFF, "partner"]);
       const decision = body.decision === "confirm" ? "confirm" : body.decision === "reject" ? "reject" : null;
       if (!decision) throw bad("Некоректна дія");
-      const res = await decideAppointment(user, uuid(body.id), decision, str(body.reason, 300, "Причина"));
+      const appointmentId = uuid(body.id);
+      const loaded = await loadAppointment(appointmentId);
+      if (!loaded) throw new HttpError(404, "Заявку не знайдено");
+      if (await canManagePartnerSpecialist(user, loaded.a.specialist_id)) {
+        if (loaded.a.status !== "pending") throw new HttpError(409, "Заявку вже оброблено");
+        const status = decision === "confirm" ? "confirmed" : "rejected";
+        const reason = str(body.reason, 300, "Причина");
+        const { data, error } = await sb.from("appointments").update({
+          status, rejection_reason: decision === "reject" ? reason : null, decided_by: user.id,
+        }).eq("id", appointmentId).eq("status", "pending").select("*").maybeSingle();
+        if (error) throw dbError(error);
+        if (!data) throw new HttpError(409, "Заявку вже оброблено");
+        await audit(user.telegram_id ?? null, decision === "confirm" ? "partner_team_appointment_confirmed" : "partner_team_appointment_rejected", appointmentId, { specialist_id: loaded.a.specialist_id, reason });
+        const patientTelegram = loaded.patient?.telegram_id;
+        if (patientTelegram) {
+          const when = `${fmtDate(data.appointment_date)} о ${hhmm(data.start_time)}`;
+          await tg("sendMessage", { chat_id: patientTelegram, parse_mode: "HTML",
+            text: decision === "confirm" ? `✅ <b>Ваш запис підтверджено!</b>\\nЧекаємо на вас ${when}.\\n💆 ${esc(loaded.service?.title)} · ${esc(loaded.specialist?.display_name)}`
+              : `❌ На жаль, ваш запис на ${when} відхилено.` + (reason ? `\\nПричина: ${esc(reason)}` : "") });
+        }
+        return { ok: true };
+      }
+      const res = await decideAppointment(user, appointmentId, decision, str(body.reason, 300, "Причина"));
       if (!res.ok) throw new HttpError(409, res.error);
       return { ok: true };
     }
 
     case "GET /staff/services": {
-      need(user, STAFF);
+      need(user, [...STAFF, "partner"]);
       const sid = await targetSpecialistId(user, q.get("specialist_id"));
       const { data, error } = await sb.from("specialist_services").select("service_id,is_active,custom_price,custom_duration_minutes,custom_title,custom_description,equipment_fee,equipment_fee_title,services(id,title,description,duration_minutes,price,is_active)")
         .eq("specialist_id",sid).order("created_at");
@@ -1455,7 +1760,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         equipment_fee:Number(x.equipment_fee || 0), equipment_fee_title:x.equipment_fee_title || "Індивідуальний інвентар"})) };
     }
     case "POST /staff/service": {
-      need(user, STAFF);
+      need(user, [...STAFF, "partner"]);
       const sid = await targetSpecialistId(user, body.specialist_id);
       const title = str(body.title,120,"Назва",true)!;
       const description = str(body.description,1000,"Опис");
@@ -1479,7 +1784,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       return {ok:true,id:service.id,duplicate_warning:duplicateWarning};
     }
     case "POST /staff/service/update": {
-      need(user, STAFF);
+      need(user, [...STAFF, "partner"]);
       const sid=await targetSpecialistId(user,body.specialist_id), serviceId=uuid(body.service_id);
       const patch:Any={};
       if(body.is_active!==undefined) patch.is_active=body.is_active===true;
@@ -1495,7 +1800,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       return {ok:true};
     }
     case "POST /staff/service/delete": {
-      need(user, STAFF);
+      need(user, [...STAFF, "partner"]);
       const sid=await targetSpecialistId(user,body.specialist_id), serviceId=uuid(body.service_id);
       const {data,error}=await sb.rpc("remove_specialist_service",{p_specialist_id:sid,p_service_id:serviceId});
       if(error) {
@@ -1507,7 +1812,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "GET /staff/schedule": {
-      need(user, STAFF);
+      need(user, [...STAFF, "partner"]);
       const sid = await targetSpecialistId(user, q.get("specialist_id"));
       const [w, o, ob] = await Promise.all([
         sb.from("work_schedule_intervals").select("id,day_of_week,start_time,end_time,is_active").eq("specialist_id", sid).order("day_of_week").order("start_time"),
@@ -1522,7 +1827,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "POST /staff/schedule": {
-      need(user, STAFF);
+      need(user, [...STAFF, "partner"]);
       const sid = await targetSpecialistId(user, body.specialist_id);
       if (!Array.isArray(body.weekly) || body.weekly.length > 7) throw bad("Некоректний графік");
       const rows: Any[] = [];
@@ -1557,7 +1862,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "POST /staff/override": {
-      need(user, STAFF);
+      need(user, [...STAFF, "partner"]);
       const sid = await targetSpecialistId(user, body.specialist_id);
       if (!isDate(body.date)) throw bad("Некоректна дата");
       const dayOff = body.is_day_off !== false;
@@ -1606,7 +1911,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "POST /staff/override/delete": {
-      need(user, STAFF);
+      need(user, [...STAFF, "partner"]);
       const sid = await targetSpecialistId(user, body.specialist_id);
       if (!isDate(body.date)) throw bad("Некоректна дата");
       await sb.from("schedule_overrides").delete().eq("specialist_id", sid).eq("override_date", body.date);
@@ -1754,11 +2059,16 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "GET /staff/stats": {
-      need(user, STAFF);
+      need(user, [...STAFF, "partner"]);
       const sp = user.role === "specialist" ? await mySpecialist(user) : null;
       if (user.role === "specialist" && !sp) throw new HttpError(404, "Профіль спеціаліста не знайдено");
       let qb = sb.from("appointments").select("status,created_at,appointment_date,specialist_id,service_price_snapshot").limit(5000);
-      if (sp) qb = qb.eq("specialist_id", sp.id);
+      if (user.role === "partner" || user.role === "specialist") {
+        const managedIds = await partnerManagedSpecialistIds(user);
+        const allowedIds = [...new Set([...(sp ? [sp.id] : []), ...managedIds])];
+        if (!allowedIds.length) return { by_status: {}, overdue_pending: 0, total: 0, earnings: 0, share_earnings: false, colleagues: [] };
+        qb = qb.in("specialist_id", allowedIds);
+      }
       const { data, error } = await qb;
       if (error) throw dbError(error);
       const today = kyivNow().date;
@@ -1783,7 +2093,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "POST /staff/appointment-status": {
-      need(user, STAFF);
+      need(user, [...STAFF, "partner"]);
       const id = uuid(body.id);
       const status = body.status === "completed" ? "completed" : body.status === "no_show" ? "no_show" : null;
       if (!status) throw bad("Некоректний статус");
@@ -1791,7 +2101,10 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (!L) throw new HttpError(404, "Запис не знайдено");
       if (user.role === "specialist") {
         const sp = await mySpecialist(user);
-        if (!sp || L.a.specialist_id !== sp.id) throw new HttpError(403, "Це не ваш запис");
+        if ((!sp || L.a.specialist_id !== sp.id) && !(await canManagePartnerSpecialist(user, L.a.specialist_id)))
+          throw new HttpError(403, "Це не ваш запис і не спеціаліст вашої партнерської команди");
+      } else if (user.role === "partner") {
+        if (!(await canManagePartnerSpecialist(user, L.a.specialist_id))) throw new HttpError(403, "Цей спеціаліст не належить до вашої команди");
       } else if (user.role !== "admin") {
         throw new HttpError(403, "Недостатньо прав для зміни статусу");
       }
@@ -1826,7 +2139,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "POST /patient-reviews": {
-      need(user, STAFF);
+      need(user, [...STAFF, "partner"]);
       const appointmentId = uuid(body.appointment_id);
       const rating = intIn(body.rating, 1, 5, "Оцінка");
       const comment = str(body.comment, 1000, "Коментар");
@@ -1834,7 +2147,13 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (appointmentError) throw dbError(appointmentError);
       if (!appointment) throw new HttpError(404, "Запис не знайдено");
       if (appointment.status !== "completed") throw bad("Оцінити пацієнта можна лише після завершеної послуги");
-      if (user.role === "specialist") { const specialist = await mySpecialist(user); if (!specialist || specialist.id !== appointment.specialist_id) throw new HttpError(403, "Немає доступу до цього запису"); }
+      if (user.role === "specialist") {
+        const specialist = await mySpecialist(user);
+        if ((!specialist || specialist.id !== appointment.specialist_id) && !(await canManagePartnerSpecialist(user, appointment.specialist_id)))
+          throw new HttpError(403, "Немає доступу до цього запису");
+      } else if (user.role === "partner" && !(await canManagePartnerSpecialist(user, appointment.specialist_id))) {
+        throw new HttpError(403, "Цей запис не належить до спеціалістів вашої партнерської команди");
+      }
       const { data, error } = await sb.from("patient_reviews").insert({appointment_id:appointment.id,patient_user_id:appointment.patient_user_id,specialist_id:appointment.specialist_id,rating,comment}).select("id,rating,comment,created_at").single();
       if (error) throw dbError(error);
       await audit(user.telegram_id, "patient_review_created", data.id, { patient_user_id: appointment.patient_user_id, rating });
