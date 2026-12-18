@@ -411,6 +411,62 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       return { profiles: rows };
     }
 
+    case "POST /admin/partner/profiles": {
+      need(user, ["admin"]);
+      const partnerType = str(body.partner_type, 30, "Тип партнера", true)!;
+      if (!["specialist", "salon", "brand", "training"].includes(partnerType)) throw bad("Оберіть коректний тип партнера");
+      const displayName = str(body.display_name, 160, "Назва партнера", true)!;
+      const ownerEmail = str(body.owner_email, 254, "Email власника акаунта", true)!.trim().toLowerCase();
+      if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(ownerEmail)) throw bad("Вкажіть коректний email власника");
+      const { data: owner, error: ownerError } = await sb.from("users").select("id,email,telegram_id").eq("email", ownerEmail).maybeSingle();
+      if (ownerError) throw dbError(ownerError);
+      if (!owner) throw new HttpError(404, "Користувача з таким email ще немає. Спочатку нехай зареєструється. Підтвердження email для цього не потрібне.");
+      const phone = body.phone == null || body.phone === "" ? null : normalizePhone(String(body.phone));
+      if (body.phone && !phone) throw bad("Перевірте номер телефону");
+      const contactEmail = body.contact_email == null || body.contact_email === "" ? ownerEmail : str(body.contact_email, 254, "Контактний email")!.trim().toLowerCase();
+      if (contactEmail && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(contactEmail)) throw bad("Вкажіть коректний контактний email");
+      const { data: profile, error: profileError } = await sb.from("partner_profiles").insert({
+        partner_type: partnerType, owner_user_id: owner.id, display_name: displayName,
+        phone, phone_normalized: phone, email: contactEmail, email_normalized: contactEmail,
+        description: body.description == null || body.description === "" ? null : str(body.description, 2000, "Опис"),
+        website: body.website == null || body.website === "" ? null : str(body.website, 500, "Сайт"),
+        location: body.location == null || body.location === "" ? null : str(body.location, 300, "Місце розташування"),
+        status: "approved", is_public: false, approved_at: new Date().toISOString(), approved_by_user_id: user.id,
+      }).select("id,display_name,partner_type,status").single();
+      if (profileError) throw dbError(profileError);
+      const { error: memberError } = await sb.from("partner_members").insert({
+        partner_profile_id: profile.id, user_id: owner.id, member_role: "owner", status: "active",
+        invited_by_user_id: user.id, accepted_at: new Date().toISOString(),
+      });
+      if (memberError) {
+        await sb.from("partner_profiles").delete().eq("id", profile.id);
+        throw dbError(memberError);
+      }
+      const { data: referral, error: referralError } = await sb.from("partner_referral_codes").insert({
+        partner_profile_id: profile.id, code: newReferralCode(), created_by_user_id: user.id,
+      }).select("code").single();
+      if (referralError) throw dbError(referralError);
+      await audit(user.telegram_id ?? null, "admin_partner_profile_created", profile.id, { owner_user_id: owner.id, owner_email: ownerEmail, partner_type: partnerType });
+      return { profile, referral_code: referral.code, referral_url: "https://masaj-pt.pages.dev/?ref=" + referral.code };
+    }
+
+    case "POST /admin/partner/referrals/create": {
+      need(user, ["admin"]);
+      const profileId = uuid(body.profile_id);
+      const { data: profile, error: profileError } = await sb.from("partner_profiles").select("id,status").eq("id", profileId).maybeSingle();
+      if (profileError) throw dbError(profileError);
+      if (!profile || profile.status !== "approved") throw new HttpError(404, "Схвалений партнерський профіль не знайдено");
+      const { data: existing, error: existingError } = await sb.from("partner_referral_codes").select("code").eq("partner_profile_id", profileId).eq("is_active", true).maybeSingle();
+      if (existingError) throw dbError(existingError);
+      if (existing?.code) return { code: existing.code, url: "https://masaj-pt.pages.dev/?ref=" + existing.code, already_exists: true };
+      const { data: referral, error } = await sb.from("partner_referral_codes").insert({
+        partner_profile_id: profileId, code: newReferralCode(), created_by_user_id: user.id,
+      }).select("code").single();
+      if (error) throw dbError(error);
+      await audit(user.telegram_id ?? null, "admin_partner_referral_created", profileId, {});
+      return { code: referral.code, url: "https://masaj-pt.pages.dev/?ref=" + referral.code, already_exists: false };
+    }
+
     case "POST /admin/partner/invitations": {
       need(user, ["admin"]);
       const profileId = uuid(body.profile_id);
