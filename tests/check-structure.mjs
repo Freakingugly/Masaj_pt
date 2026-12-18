@@ -561,5 +561,6 @@ assert.ok(adminInviteMigration.includes("admin_target_email"), "Admin partner in
 assert.ok(apiSource.includes('case "POST /admin/partner/invitations"') && apiSource.includes('need(user, ["admin"])') && apiSource.includes("admin_target_email: targetEmail"), "Only administrators can create email-targeted partner invitation links");
 assert.ok(apiSource.includes("target_account_found: !!targetUser?.id") && apiSource.includes("partner_invitation"), "Admin invitations notify a matching existing app account when available");
 assert.ok(adminModule.includes('data-a="admin-partner-invite"') && adminActionsModule.includes("admin-partner-invite"), "Admin partner profile view has a working invite action");
-assert.ok(apiSource.includes('invite_method: "link"') && apiSource.includes("partner_invite="), "Admin invite links can be accepted after registration without requiring a verified email");
+assert.ok(apiSource.includes('invite_method: "link"') && apiSource.includes("partner_invite=") && apiSource.includes("admin_target_email: targetEmail"), "Admin invite links can be accepted after registration without requiring a verified email");
+assert.ok(partnerModule.includes("inv.admin_target_email"), "Partner team invitation list shows the email targeted by an administrator");
 console.log("Partner referral and owner/manager permission regression checks passed.");
