@@ -2,7 +2,7 @@
   function createAdminActions(deps){
     const {S,tg,$,run,say,render,discoverNearbySettlements,stopChatPolling,loadMine,loadCab,loadAdmin,isAdmin,rejectModal,loadPublicReviews,openRescheduleRequestModal,openChat,fetchStaffAppointments,spId,api,loadDays}=deps;
     const confirmAction=(message,callback)=>{if(tg&&typeof tg.showConfirm==="function"){tg["showConfirm"](message,callback);return;}const accepted=typeof root.confirm==="function"?root.confirm(message):false;callback(accepted);};
-    const handled=new Set(["support-filter","support-reply","admin-when","analytics-apply","analytics-csv","review-visibility","review-delete","archive-spec","restore-spec","toggle-spec-archive","admin-sched-add","admin-sched-del","admin-sched-save","admin-sched-off","admin-sched-hours","admin-sched-deloff","catalog-manage-assignments","admin-service-add","admin-service-save","admin-service-toggle","admin-service-remove","admin-ok","admin-no","new-spec","delete-spec","edit-spec","new-service","edit-service","cancel-edit","admin-specialist-media-delete","save-spec","admin-service-delete","save-service","save-role","admin-partner-invite","admin-partner-owner-invite","admin-partner-create-open","admin-partner-create-cancel","admin-partner-create","admin-referral-create","admin-referral-copy"]);
+    const handled=new Set(["support-filter","support-reply","admin-when","analytics-apply","analytics-csv","review-visibility","review-delete","archive-spec","restore-spec","toggle-spec-archive","admin-sched-add","admin-sched-del","admin-sched-save","admin-sched-off","admin-sched-hours","admin-sched-deloff","catalog-manage-assignments","admin-service-add","admin-service-save","admin-service-toggle","admin-service-remove","admin-ok","admin-no","new-spec","delete-spec","edit-spec","new-service","edit-service","cancel-edit","admin-specialist-media-delete","save-spec","admin-service-delete","save-service","save-role","admin-partner-invite","admin-partner-owner-invite","admin-partner-type-save","admin-partner-create-open","admin-partner-create-cancel","admin-partner-create","admin-referral-create","admin-referral-copy"]);
     function handle(a,d,el){
       if(!handled.has(a))return false;
       if (a==='support-filter') {
@@ -152,6 +152,10 @@
       if (a==='admin-referral-copy') {
         const url='https://masaj-pt.pages.dev/?ref='+encodeURIComponent(d.code||'');
         run(async()=>{if(root.navigator?.clipboard?.writeText)await root.navigator.clipboard.writeText(url);else if(typeof root.prompt==='function')root.prompt('Скопіюйте реферальне посилання:',url);say('Реферальне посилання готове до передачі.');});
+        return true;
+      }
+      if (a==='admin-partner-type-save') {
+        run(async()=>{const partner_type=$('#admin-partner-type-'+d.id).value;await api('/admin/partner/profile/type',{profile_id:d.id,partner_type});S.adminPartnerProfiles=(await api('/admin/partner-profiles')).profiles;render();say('Категорію партнерського профілю оновлено.');});
         return true;
       }
       if (a==='admin-partner-invite') {
