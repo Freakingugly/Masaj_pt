@@ -469,7 +469,11 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const { data: referral, error: referralError } = await sb.from("partner_referral_codes").insert({
         partner_profile_id: profile.id, code: newReferralCode(), created_by_user_id: user.id,
       }).select("code").single();
-      if (referralError) throw dbError(referralError);
+      if (referralError) {
+        await sb.from("partner_members").delete().eq("partner_profile_id", profile.id);
+        await sb.from("partner_profiles").delete().eq("id", profile.id);
+        throw dbError(referralError);
+      }
       let inviteUrl: string | null = null;
       if (owner) {
         const { error: notificationError } = await sb.from("user_notifications").insert({
@@ -479,7 +483,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
           data: { partner_profile_id: profile.id, referral_url: "https://masaj-pt.pages.dev/?ref=" + referral.code },
           dedupe_key: "admin-partner-profile-created:" + profile.id,
         });
-        if (notificationError && notificationError.code !== "23505") throw dbError(notificationError);
+        if (notificationError && notificationError.code !== "23505") console.error("admin partner owner notification failed", notificationError);
         if (owner.telegram_id) await tg("sendMessage", {
           chat_id: owner.telegram_id,
           text: "🎉 Вам створено партнерський профіль «" + esc(displayName) + "». Ви призначені власником. Відкрийте Masaj.pt → «Партнерам», щоб керувати профілем.",
@@ -495,7 +499,12 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
           token_hash: tokenHash, admin_target_email: ownerEmail,
           expires_at: new Date(Date.now() + 30 * 86400000).toISOString(),
         });
-        if (inviteError) throw dbError(inviteError);
+        if (inviteError) {
+          await sb.from("partner_referral_codes").delete().eq("partner_profile_id", profile.id);
+          await sb.from("partner_members").delete().eq("partner_profile_id", profile.id);
+          await sb.from("partner_profiles").delete().eq("id", profile.id);
+          throw dbError(inviteError);
+        }
         inviteUrl = "https://masaj-pt.pages.dev/#partner_invite=" + token;
       }
       await audit(user.telegram_id ?? null, "admin_partner_profile_created", profile.id, { owner_user_id: owner?.id ?? null, owner_email: ownerEmail, partner_type: partnerType, awaiting_registration: !owner });
