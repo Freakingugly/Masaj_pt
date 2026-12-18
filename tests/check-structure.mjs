@@ -614,6 +614,10 @@ assert.ok(apiSource.includes('case "POST /partner/team/specialists/invite"') && 
 assert.ok(partnerModule.includes("data-specialist-form") && partnerModule.includes("accept-specialist-invite") && partnerModule.includes("decline-specialist-invite") && partnerModule.includes("remove-specialist"), "Partner UI exposes specialist invitations, consent decisions and removal actions");
 assert.ok(apiSource.includes('case "POST /partner/profile/update"') && partnerModule.includes("data-partner-profile-form"), "Partner owners can edit their own standardized profile without admin intervention");
 assert.ok(apiSource.includes('case "POST /admin/partner/profile/type"') && adminModule.includes("admin-partner-type-save") && adminActionsModule.includes("admin-partner-type-save"), "Only admins can change partner category, including enabling salon team features when appropriate");
+const teamDeleteMigration = await readFile(new URL("../supabase/migrations/20261218130000_partner_team_specialist_delete_cascade.sql", import.meta.url), "utf8");
+assert.ok(teamDeleteMigration.includes("partner_team_specialists_specialist_id_fkey") && teamDeleteMigration.includes("on delete cascade"), "Deleting a specialist profile also cleans up its partner team link");
+assert.ok(apiSource.includes('const canManageTeam = ["owner", "manager"].includes(access.member_role)') && apiSource.includes('const userFields = canManageTeam ? "id,full_name,username,phone,email" : "id,full_name,username"'), "Only partner owners and managers can see specialist contact details and pending team invitations");
+
 
 
 assert.ok(apiSource.includes('inviteProfile?.partner_type !== "salon_spa_studio"') && apiSource.includes('!invitation.admin_target_email && invitation.partner_profiles?.partner_type !== "salon_spa_studio"'), "Only salon team invitations can add members; administrator-created future-owner invitations remain valid for every partner category");
