@@ -463,7 +463,7 @@ assert.ok(apiSource.includes('case "GET /admin/support": {\n      need(user, ["a
 assert.ok(apiShared.includes('if (actor.role === "admin") return true;') && !apiShared.includes('actor.role === "moderator"'), "Moderator cannot manage appointments through shared API helper");
 
 assert.ok(js.includes("partner'].includes(role)?") && navigationActionsModule.includes("book:['patient','partner','specialist','admin']") && navigationActionsModule.includes("mine:['patient','partner','specialist','admin']") && navigationActionsModule.includes("profile:['patient','partner']"), "Partners retain booking and appointment history navigation");
-assert.ok(js.includes("const isStaff=()=>S.me&&['specialist','admin'].includes(S.me.user.role)") && informationModule.includes("S.me?.user?.role==='moderator'"), "Moderator UI hides specialist cabinet and exposes support queue");
+assert.ok(js.includes("const isStaff=()=>S.me&&(['specialist','admin'].includes(S.me.user.role)||(S.me.user.role==='partner'&&(S.partnerTeamSpecialists||[]).length>0))") && informationModule.includes("S.me?.user?.role==='moderator'"), "Moderator UI hides specialist cabinet; partner cabinet appears only after a managed team is loaded");
 
 console.log("Patient, specialist, admin, rescheduling, and resumable-upload regression checks passed.");
 
