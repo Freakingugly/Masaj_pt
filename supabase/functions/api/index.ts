@@ -378,6 +378,21 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       return { applications: data ?? [] };
     }
 
+    case "GET /admin/partner-profiles": {
+      need(user, ["admin"]);
+      const [{ data: profiles, error: profileError }, { data: members, error: memberError }] = await Promise.all([
+        sb.from("partner_profiles").select("id,partner_type,owner_user_id,display_name,description,phone,email,website,location,status,is_public,created_at,approved_at").order("created_at", { ascending: false }).limit(300),
+        sb.from("partner_members").select("partner_profile_id,user_id,member_role,status,created_at").limit(2000),
+      ]);
+      if (profileError) throw dbError(profileError);
+      if (memberError) throw dbError(memberError);
+      const rows = (profiles ?? []).map(profile => {
+        const team = (members ?? []).filter(member => member.partner_profile_id === profile.id);
+        return { ...profile, team_count: team.filter(member => member.status === "active").length, owner_membership: team.find(member => member.user_id === profile.owner_user_id && member.member_role === "owner") ?? null };
+      });
+      return { profiles: rows };
+    }
+
     case "POST /admin/partner-application/review": {
       need(user, ["admin", "moderator"]);
       const id = uuid(body.id);
