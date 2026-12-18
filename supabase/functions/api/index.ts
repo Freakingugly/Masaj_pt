@@ -274,8 +274,9 @@ async function chatAppointment(user: Any, id: string): Promise<Any> {
   if (!L) throw new HttpError(404, "Запис не знайдено");
   const patientAccess = user.role === "patient" && L.a.patient_user_id === user.id;
   const specialistAccess = user.role === "specialist" && L.specialist?.user_id === user.id;
+  const partnerManagerAccess = await canManagePartnerSpecialist(user, L.a.specialist_id);
   const adminAccess = user.role === "admin";
-  if (!patientAccess && !specialistAccess && !adminAccess) throw new HttpError(403, "Немає доступу до цього чату");
+  if (!patientAccess && !specialistAccess && !partnerManagerAccess && !adminAccess) throw new HttpError(403, "Немає доступу до цього чату");
   return L;
 }
 
@@ -346,7 +347,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "GET /staff/patient-profile": {
-      need(user, STAFF);
+      need(user, [...STAFF, "partner"]);
       const appointmentId = uuid(q.get("appointment_id"));
       const { data: appointment, error: appointmentError } = await sb.from("appointments")
         .select("id,patient_user_id,patient_full_name,specialist_id").eq("id", appointmentId).maybeSingle();
@@ -354,7 +355,10 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (!appointment) throw new HttpError(404, "Запис не знайдено");
       if (user.role === "specialist") {
         const specialist = await mySpecialist(user);
-        if (!specialist || specialist.id !== appointment.specialist_id) throw new HttpError(403, "Немає доступу до профілю цього пацієнта");
+        if ((!specialist || specialist.id !== appointment.specialist_id) && !(await canManagePartnerSpecialist(user, appointment.specialist_id)))
+          throw new HttpError(403, "Немає доступу до профілю цього пацієнта");
+      } else if (user.role === "partner" && !(await canManagePartnerSpecialist(user, appointment.specialist_id))) {
+        throw new HttpError(403, "Цей пацієнт не належить до записів вашої партнерської команди");
       }
       if (!appointment.patient_user_id) throw new HttpError(404, "Для цього запису немає прив’язаного профілю пацієнта");
       const [account, appointmentsResult, reviewsResult] = await Promise.all([
