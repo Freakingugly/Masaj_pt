@@ -79,7 +79,7 @@ async function handleAuthAction(action,form){
       S.authMessage=result.session?'Акаунт створено. Завершіть створення профілю або прив’яжіть його до Telegram.':'Ми надіслали лист для підтвердження пошти. Після підтвердження поверніться сюди та увійдіть, щоб завершити створення профілю.';
     }else if(action==='logout'){
       await window.MasajAuth.signOut();
-      S.me=null;S.cat=null;S.authMessage='Ви вийшли з акаунта.';
+      S.me=null;S.cat=null;S.browserNeedsProfile=false;S.authMessage='Ви вийшли з акаунта.';
       if(hasTelegram){S.authPanelOpen=false;const [me,cat]=await Promise.all([api('/me'),api('/catalog')]);S.me=me;S.cat=cat;}
     }else if(action==='reset'){
       if(!email)throw new Error('Спочатку вкажіть електронну пошту.');
