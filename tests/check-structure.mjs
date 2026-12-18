@@ -22,6 +22,7 @@ const specialistModule = await readFile(new URL("../js/modules/specialist-area.j
 const adminModule = await readFile(new URL("../js/modules/admin-area.js", import.meta.url), "utf8");
 const informationModule = await readFile(new URL("../js/modules/information-views.js", import.meta.url), "utf8");
 const partnerModule = await readFile(new URL("../js/modules/partner-area.js", import.meta.url), "utf8");
+const notificationModule = await readFile(new URL("../js/modules/notification-area.js", import.meta.url), "utf8");
 const eventsModule = await readFile(new URL("../js/modules/events.js", import.meta.url), "utf8");
 const apiSource = await readFile(new URL("../supabase/functions/api/index.ts", import.meta.url), "utf8");
 const browserAuthSource = await readFile(new URL("../supabase/functions/api/browser-auth.ts", import.meta.url), "utf8");
@@ -42,6 +43,11 @@ assert.deepEqual(missingActionHandlers, [], "Every rendered data-a button/contro
 const partnerRenderedActions = new Set([...partnerModule.matchAll(/data-partner-action=["']([^"']+)["']/g)].map(match => match[1]));
 const partnerHandledActions = new Set([...partnerModule.matchAll(/action\s*===?\s*["']([^"']+)["']/g)].map(match => match[1]));
 assert.deepEqual([...partnerRenderedActions].filter(action => !partnerHandledActions.has(action)), [], "Every rendered partner action has a click handler");
+assert.ok(notificationModule.includes("data-notification-action=\\"read-all\\"") && notificationModule.includes("data-notification-action=\\"read\\"") && notificationModule.includes("open-invite"), "Notification center renders mark-read and safe invitation-opening controls");
+assert.ok(apiSource.includes('case "GET /notifications"') && apiSource.includes('eq("recipient_user_id", user.id)') && apiSource.includes('case "POST /notifications/read"'), "Notification API lists and marks read only the authenticated user's notifications");
+assert.ok(js.includes("S.tab==='notifications'?notificationArea.view()") && js.includes("notificationArea.bind()") && js.includes("nav-badge"), "App renders notification center and unread count badge");
+assert.ok(navigationActionsModule.includes("notifications:['patient','specialist','admin','moderator']") && navigationActionsModule.includes("MasajNotificationAreaInstance.load()"), "All signed-in roles can open and load their notification center");
+
 
 
 assert.match(html, /<html lang="uk">/);
@@ -56,6 +62,7 @@ assert.match(html, /\.\/js\/modules\/booking-views\.js/);
 assert.match(html, /\.\/js\/modules\/patient-area\.js/);
 assert.match(html, /\.\/js\/modules\/specialist-area\.js/);
 assert.match(html, /\.\/js\/modules\/information-views\.js/);
+assert.match(html, /\.\/js\/modules\/notification-area\.js/);
 assert.match(html, /\.\/js\/modules\/patient-actions\.js/);
 assert.match(html, /\.\/js\/modules\/specialist-actions\.js/);
 assert.match(html, /\.\/js\/modules\/admin-actions\.js/);
