@@ -635,3 +635,10 @@ assert.ok(adminModule.includes('data-a="admin-partner-invite"') && adminActionsM
 assert.ok(apiSource.includes('invite_method: "link"') && apiSource.includes("partner_invite=") && apiSource.includes("admin_target_email: targetEmail"), "Admin invite links can be accepted after registration without requiring a verified email");
 assert.ok(partnerModule.includes("inv.admin_target_email"), "Partner team invitation list shows the email targeted by an administrator");
 console.log("Partner referral and owner/manager permission regression checks passed.");
+
+// Deferred admin-created partner ownership: referral exists before registration and Telegram contact is required to claim.
+const ownerClaimMigration = await readFile(new URL("../supabase/migrations/20261218150000_partner_owner_phone_claims.sql", import.meta.url), "utf8");
+assert.ok(ownerClaimMigration.includes("partner_owner_claims") && ownerClaimMigration.includes("claim_partner_owner") && ownerClaimMigration.includes("phone_normalized=p_phone_normalized") && ownerClaimMigration.includes("member_role='owner'"), "Pending partner owner claims are bound to a verified phone and atomically assign owner membership");
+assert.ok(apiSource.includes("partner_owner_claims").toString() && apiSource.includes("owner_registered: false") && apiSource.includes("partnerclaim_"), "Admin can create partner profile and referral before the future owner registers, returning a Telegram claim link");
+const telegramBotSource = await readFile(new URL("../supabase/functions/telegram-bot/index.ts", import.meta.url), "utf8");
+assert.ok(telegramBotSource.includes("awaiting_partner_owner_contact") && telegramBotSource.includes("request_contact: true") && telegramBotSource.includes("Number(contact.user_id) !== Number(from.id)") && telegramBotSource.includes("claim_partner_owner"), "Telegram bot verifies that the invitee shares their own matching contact before assigning partner ownership");
