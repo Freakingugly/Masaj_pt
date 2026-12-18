@@ -12,6 +12,7 @@ const navigationActionsModule = await readFile(new URL("../js/modules/navigation
 const actionsModule = [actionDispatcherModule,patientActionsModule,specialistActionsModule,adminActionsModule,navigationActionsModule].join("\\n");
 const locationModule = await readFile(new URL("../js/modules/location.js", import.meta.url), "utf8");
 const apiModule = await readFile(new URL("../js/modules/api-client.js", import.meta.url), "utf8");
+const referralModule = await readFile(new URL("../js/modules/referral.js", import.meta.url), "utf8");
 const authModule = await readFile(new URL("../js/modules/auth.js", import.meta.url), "utf8");
 const reviewsModule = await readFile(new URL("../js/modules/reviews.js", import.meta.url), "utf8");
 const utilsModule = await readFile(new URL("../js/modules/utils.js", import.meta.url), "utf8");
@@ -552,5 +553,7 @@ assert.ok(apiSource.includes('path === "/referral/click"') && apiSource.includes
 assert.ok(apiSource.includes('case "POST /partner/referrals/rotate"') && apiSource.includes('access.member_role !== "owner"'), "Only partner owners can rotate referral links");
 assert.ok(partnerModule.includes("partner-referral-card") && partnerModule.includes("copy-referral") && partnerModule.includes("rotate-referral"), "Partner owner and manager have referral controls and statistics");
 assert.ok(partnerModule.includes("team.my_role==='owner'?'<button") && partnerModule.includes("team.my_role==='owner'?'Власник"), "Manager cannot see the owner-only referral rotation button");
-assert.ok(clientSource.includes("X-Referral-Click-Id") && html.includes("modules/referral.js"), "Referral click attribution is preserved from landing page through authenticated API calls");
+assert.ok(apiModule.includes("X-Referral-Click-Id") && referralModule.includes("/referral/click") && html.includes("modules/referral.js"), "Referral click attribution is preserved from landing page through authenticated API calls");
+assert.ok(apiSource.includes('access.member_role !== "owner"') && apiSource.includes("Менеджер може видаляти лише звичайних учасників") && apiSource.includes("Запрошувати учасників можуть лише власник або менеджер"), "Server enforces owner-only role changes and manager limits for team actions");
+assert.ok(partnerModule.includes("team.my_role==='owner'?'<button") && partnerModule.includes("team.my_role==='owner'?'Власник може оновити") && partnerModule.includes("Менеджер може копіювати"), "Owner and manager referral buttons are shown according to their permissions");
 console.log("Partner referral and owner/manager permission regression checks passed.");
