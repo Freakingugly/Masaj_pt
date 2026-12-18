@@ -2139,7 +2139,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "POST /patient-reviews": {
-      need(user, STAFF);
+      need(user, [...STAFF, "partner"]);
       const appointmentId = uuid(body.appointment_id);
       const rating = intIn(body.rating, 1, 5, "Оцінка");
       const comment = str(body.comment, 1000, "Коментар");
@@ -2147,7 +2147,13 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (appointmentError) throw dbError(appointmentError);
       if (!appointment) throw new HttpError(404, "Запис не знайдено");
       if (appointment.status !== "completed") throw bad("Оцінити пацієнта можна лише після завершеної послуги");
-      if (user.role === "specialist") { const specialist = await mySpecialist(user); if (!specialist || specialist.id !== appointment.specialist_id) throw new HttpError(403, "Немає доступу до цього запису"); }
+      if (user.role === "specialist") {
+        const specialist = await mySpecialist(user);
+        if ((!specialist || specialist.id !== appointment.specialist_id) && !(await canManagePartnerSpecialist(user, appointment.specialist_id)))
+          throw new HttpError(403, "Немає доступу до цього запису");
+      } else if (user.role === "partner" && !(await canManagePartnerSpecialist(user, appointment.specialist_id))) {
+        throw new HttpError(403, "Цей запис не належить до спеціалістів вашої партнерської команди");
+      }
       const { data, error } = await sb.from("patient_reviews").insert({appointment_id:appointment.id,patient_user_id:appointment.patient_user_id,specialist_id:appointment.specialist_id,rating,comment}).select("id,rating,comment,created_at").single();
       if (error) throw dbError(error);
       await audit(user.telegram_id, "patient_review_created", data.id, { patient_user_id: appointment.patient_user_id, rating });
