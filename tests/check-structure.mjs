@@ -556,4 +556,11 @@ assert.ok(partnerModule.includes("team.my_role==='owner'?'<button") && partnerMo
 assert.ok(apiModule.includes("X-Referral-Click-Id") && referralModule.includes("/referral/click") && html.includes("modules/referral.js"), "Referral click attribution is preserved from landing page through authenticated API calls");
 assert.ok(apiSource.includes('access.member_role !== "owner"') && apiSource.includes("Менеджер може видаляти лише звичайних учасників") && apiSource.includes("Запрошувати учасників можуть лише власник або менеджер"), "Server enforces owner-only role changes and manager limits for team actions");
 assert.ok(partnerModule.includes("team.my_role==='owner'?'<button") && partnerModule.includes("team.my_role==='owner'?'Власник може оновити") && partnerModule.includes("Менеджер може копіювати"), "Owner and manager referral buttons are shown according to their permissions");
+const adminInviteMigration = await readFile(new URL("../supabase/migrations/20261218120000_admin_partner_invitations.sql", import.meta.url), "utf8");
+assert.ok(adminInviteMigration.includes("admin_target_email"), "Admin partner invitations can retain an email target without requiring email verification");
+assert.ok(apiSource.includes('case "POST /admin/partner/invitations"') && apiSource.includes('need(user, ["admin"])') && apiSource.includes("admin_target_email: targetEmail"), "Only administrators can create email-targeted partner invitation links");
+assert.ok(apiSource.includes("target_account_found: !!targetUser?.id") && apiSource.includes("partner_invitation"), "Admin invitations notify a matching existing app account when available");
+assert.ok(adminModule.includes('data-a="admin-partner-invite"') && adminActionsModule.includes("admin-partner-invite"), "Admin partner profile view has a working invite action");
+assert.ok(apiSource.includes('invite_method: "link"') && apiSource.includes("partner_invite=") && apiSource.includes("admin_target_email: targetEmail"), "Admin invite links can be accepted after registration without requiring a verified email");
+assert.ok(partnerModule.includes("inv.admin_target_email"), "Partner team invitation list shows the email targeted by an administrator");
 console.log("Partner referral and owner/manager permission regression checks passed.");

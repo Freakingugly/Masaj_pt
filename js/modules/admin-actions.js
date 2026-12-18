@@ -2,7 +2,7 @@
   function createAdminActions(deps){
     const {S,tg,$,run,say,render,discoverNearbySettlements,stopChatPolling,loadMine,loadCab,loadAdmin,isAdmin,rejectModal,loadPublicReviews,openRescheduleRequestModal,openChat,fetchStaffAppointments,spId,api,loadDays}=deps;
     const confirmAction=(message,callback)=>{if(tg&&typeof tg.showConfirm==="function"){tg["showConfirm"](message,callback);return;}const accepted=typeof root.confirm==="function"?root.confirm(message):false;callback(accepted);};
-    const handled=new Set(["support-filter","support-reply","admin-when","analytics-apply","analytics-csv","review-visibility","review-delete","archive-spec","restore-spec","toggle-spec-archive","admin-sched-add","admin-sched-del","admin-sched-save","admin-sched-off","admin-sched-hours","admin-sched-deloff","catalog-manage-assignments","admin-service-add","admin-service-save","admin-service-toggle","admin-service-remove","admin-ok","admin-no","new-spec","delete-spec","edit-spec","new-service","edit-service","cancel-edit","admin-specialist-media-delete","save-spec","admin-service-delete","save-service","save-role"]);
+    const handled=new Set(["support-filter","support-reply","admin-when","analytics-apply","analytics-csv","review-visibility","review-delete","archive-spec","restore-spec","toggle-spec-archive","admin-sched-add","admin-sched-del","admin-sched-save","admin-sched-off","admin-sched-hours","admin-sched-deloff","catalog-manage-assignments","admin-service-add","admin-service-save","admin-service-toggle","admin-service-remove","admin-ok","admin-no","new-spec","delete-spec","edit-spec","new-service","edit-service","cancel-edit","admin-specialist-media-delete","save-spec","admin-service-delete","save-service","save-role","admin-partner-invite"]);
     function handle(a,d,el){
       if(!handled.has(a))return false;
       if (a==='support-filter') {
@@ -133,6 +133,19 @@
       }
       if (a=='save-service') {
         run(async()=>{await api('/admin/service',{id:d.id||undefined,title:$('#av-title').value,description:$('#av-desc').value,duration_minutes:$('#av-duration').value,price:$('#av-price').value,is_active:$('#av-active').checked});S.editSvc=undefined;S.admin=await api('/admin/overview');say('Послугу збережено')})
+        return true;
+      }
+      if (a==='admin-partner-invite') {
+        if(S.me?.user?.role!=='admin'){say('Ця дія доступна лише адміністратору.');return true;}
+        const email=typeof root.prompt==='function'?root.prompt('Введіть email людини, яку потрібно запросити до партнерства:'):'';
+        if(!email)return true;
+        run(async()=>{
+          const result=await api('/admin/partner/invitations',{profile_id:d.id,email:email.trim()});
+          let copied=false;
+          try{if(root.navigator?.clipboard?.writeText){await root.navigator.clipboard.writeText(result.invite_url);copied=true;}}catch(e){}
+          if(!copied&&typeof root.prompt==='function')root.prompt('Скопіюйте персональне посилання та передайте його людині. Воно діє 7 днів:',result.invite_url);
+          say(result.telegram_sent?'Запрошення створено. Посилання також надіслано в Telegram.':copied?'Запрошення створено, посилання скопійовано. Передайте його людині.':'Запрошення створено. Передайте людині посилання вручну.');
+        });
         return true;
       }
       if (a=='save-role') {
