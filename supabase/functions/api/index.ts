@@ -345,6 +345,10 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (!phone) throw bad("Вкажіть коректний номер телефону");
       const email = String(user.email ?? "").trim().toLowerCase();
       if (!email || !user.email_verified_at) throw new HttpError(409, "Для партнерської заявки спочатку підтвердіть email у своєму профілі");
+      const { data: pendingApplication, error: pendingError } = await sb.from("partner_applications")
+        .select("id,status").eq("applicant_user_id", user.id).in("status", ["new", "reviewing", "needs_info"]).limit(1).maybeSingle();
+      if (pendingError) throw dbError(pendingError);
+      if (pendingApplication) throw new HttpError(409, "У вас уже є партнерська заявка на розгляді. Перевірте її статус у партнерському кабінеті.");
       const submitted = body.details && typeof body.details === "object" && !Array.isArray(body.details) ? body.details : {};
       const details = {
         display_name: str(submitted.display_name, 160, "Назва партнера", true),
