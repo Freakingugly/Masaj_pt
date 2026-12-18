@@ -689,6 +689,14 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       return { application: updated };
     }
 
+    case "GET /partner/directory": {
+      const { data, error } = await sb.from("partner_profiles")
+        .select("id,partner_type,display_name,description,phone,email,website,location,logo_url,public_slug")
+        .eq("status", "approved").eq("is_public", true).order("display_name", { ascending: true }).limit(200);
+      if (error) throw dbError(error);
+      return { profiles: data ?? [] };
+    }
+
     case "GET /partner/profiles": {
       const { data, error } = await sb.from("partner_members").select("partner_profile_id,member_role,status,partner_profiles(id,partner_type,display_name,description,phone,email,website,location,status,is_public,created_at)").eq("user_id", user.id).eq("status", "active");
       if (error) throw dbError(error);
@@ -723,10 +731,22 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         patch.website = website;
       }
       if (body.location !== undefined) patch.location = str(body.location, 300, "Місто / адреса");
+      if (body.logo_url !== undefined) {
+        const logoUrl = str(body.logo_url, 500, "Логотип");
+        if (logoUrl && !/^https?:\/\//i.test(logoUrl)) throw bad("Посилання на логотип має починатися з https:// або http://");
+        patch.logo_url = logoUrl;
+      }
+      if (body.is_public !== undefined) {
+        const makePublic = body.is_public === true || body.is_public === "true";
+        if (makePublic && body.public_consent !== true && body.public_consent !== "true")
+          throw bad("Для публікації потрібно підтвердити згоду на показ даних профілю");
+        patch.is_public = makePublic;
+        patch.public_consent_at = makePublic ? new Date().toISOString() : null;
+      }
       if (!Object.keys(patch).length) throw bad("Немає даних для збереження");
       patch.updated_at = new Date().toISOString();
       const { data, error } = await sb.from("partner_profiles").update(patch).eq("id", profileId)
-        .select("id,partner_type,display_name,description,phone,email,website,location,status,is_public,updated_at").maybeSingle();
+        .select("id,partner_type,display_name,description,phone,email,website,location,logo_url,status,is_public,public_consent_at,updated_at").maybeSingle();
       if (error) throw dbError(error);
       if (!data) throw new HttpError(404, "Партнерський профіль не знайдено");
       await audit(user.telegram_id ?? null, "partner_profile_updated", profileId, Object.keys(patch));
