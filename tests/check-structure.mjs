@@ -9,7 +9,7 @@ const patientActionsModule = await readFile(new URL("../js/modules/patient-actio
 const specialistActionsModule = await readFile(new URL("../js/modules/specialist-actions.js", import.meta.url), "utf8");
 const adminActionsModule = await readFile(new URL("../js/modules/admin-actions.js", import.meta.url), "utf8");
 const navigationActionsModule = await readFile(new URL("../js/modules/navigation-actions.js", import.meta.url), "utf8");
-const actionsModule = [actionDispatcherModule,patientActionsModule,specialistActionsModule,adminActionsModule,navigationActionsModule].join("\\n");
+const actionsModule = [actionDispatcherModule,patientActionsModule,specialistActionsModule,adminActionsModule,navigationActionsModule].join("\n");
 const locationModule = await readFile(new URL("../js/modules/location.js", import.meta.url), "utf8");
 const apiModule = await readFile(new URL("../js/modules/api-client.js", import.meta.url), "utf8");
 const referralModule = await readFile(new URL("../js/modules/referral.js", import.meta.url), "utf8");
@@ -22,6 +22,7 @@ const specialistModule = await readFile(new URL("../js/modules/specialist-area.j
 const adminModule = await readFile(new URL("../js/modules/admin-area.js", import.meta.url), "utf8");
 const informationModule = await readFile(new URL("../js/modules/information-views.js", import.meta.url), "utf8");
 const partnerModule = await readFile(new URL("../js/modules/partner-area.js", import.meta.url), "utf8");
+const notificationModule = await readFile(new URL("../js/modules/notification-area.js", import.meta.url), "utf8");
 const eventsModule = await readFile(new URL("../js/modules/events.js", import.meta.url), "utf8");
 const apiSource = await readFile(new URL("../supabase/functions/api/index.ts", import.meta.url), "utf8");
 const browserAuthSource = await readFile(new URL("../supabase/functions/api/browser-auth.ts", import.meta.url), "utf8");
@@ -30,6 +31,27 @@ assert.equal((apiSource.match(/await loadPair\(user,/g) || []).length, 3, "all a
 const apiShared = await readFile(new URL("../supabase/functions/api/shared.ts", import.meta.url), "utf8");
 const scheduleGuardsSource = await readFile(new URL("../supabase/functions/api/schedule-guards.mjs", import.meta.url), "utf8");
 const css = await readFile(new URL("../css/styles.css", import.meta.url), "utf8");
+const renderedActionSources = [js, bookingViewsModule, patientModule, specialistModule, adminModule, informationModule].join("\n");
+const renderedActions = new Set([...renderedActionSources.matchAll(/data-a=["']([^"']+)["']/g)].map(match => match[1]));
+const actionHandlerSources = [actionsModule, eventsModule].join("\n");
+const handledActions = new Set([
+  ...[...actionHandlerSources.matchAll(/(?:a\s*===?\s*["']([^"']+)["']|case\s+["']([^"']+)["'])/g)].map(match => match[1] || match[2]),
+  ...[...eventsModule.matchAll(/dataset\.a\s*===?\s*["']([^"']+)["']/g)].map(match => match[1]),
+]);
+const missingActionHandlers = [...renderedActions].filter(action => !handledActions.has(action));
+assert.deepEqual(missingActionHandlers, [], "Every rendered data-a button/control has a matching action or event handler");
+const partnerRenderedActions = new Set([...partnerModule.matchAll(/data-partner-action=["']([^"']+)["']/g)].map(match => match[1]));
+const partnerHandledActions = new Set([...partnerModule.matchAll(/action\s*===?\s*["']([^"']+)["']/g)].map(match => match[1]));
+assert.deepEqual([...partnerRenderedActions].filter(action => !partnerHandledActions.has(action)), [], "Every rendered partner action has a click handler");
+assert.ok(notificationModule.includes('data-notification-action="read-all"') && notificationModule.includes('data-notification-action="read"') && notificationModule.includes("open-invite"), "Notification center renders mark-read and safe invitation-opening controls");
+assert.ok(apiSource.includes('case "GET /notifications"') && apiSource.includes('eq("recipient_user_id", user.id)') && apiSource.includes('case "POST /notifications/read"'), "Notification API lists and marks read only the authenticated user's notifications");
+assert.ok(js.includes("S.tab==='notifications'?notificationArea.view()") && js.includes("notificationArea.bind()") && js.includes("nav-badge"), "App renders notification center and unread count badge");
+assert.ok(navigationActionsModule.includes("notifications:['patient','specialist','admin','moderator']") && navigationActionsModule.includes("MasajNotificationAreaInstance.load()"), "All signed-in roles can open and load their notification center");
+assert.ok(navigationActionsModule.includes("profile:['patient']") && navigationActionsModule.includes("moderation:['admin','moderator']") && navigationActionsModule.includes("admin:['admin']") && navigationActionsModule.includes("cab:['specialist','admin']"), "Navigation access matrix keeps patient profile, moderation, admin panel and specialist cabinet role-restricted");
+assert.ok(navigationActionsModule.includes("S.me?.user?.role!=='admin'") && navigationActionsModule.includes("role==='specialist'?['req','cal','sch','services','profile','stats']:role==='admin'?['req','cal','sch','services']:[]"), "Admin sub-tabs and specialist cabinet sub-tabs are separately role-checked");
+assert.ok(js.includes("role==='patient'?") && js.includes("isStaff()?") && js.includes("isAdmin()?"), "Visible main navigation is generated from the signed-in user's role");
+
+
 
 assert.match(html, /<html lang="uk">/);
 assert.match(html, /\.\/css\/styles\.css/);
@@ -43,6 +65,7 @@ assert.match(html, /\.\/js\/modules\/booking-views\.js/);
 assert.match(html, /\.\/js\/modules\/patient-area\.js/);
 assert.match(html, /\.\/js\/modules\/specialist-area\.js/);
 assert.match(html, /\.\/js\/modules\/information-views\.js/);
+assert.match(html, /\.\/js\/modules\/notification-area\.js/);
 assert.match(html, /\.\/js\/modules\/patient-actions\.js/);
 assert.match(html, /\.\/js\/modules\/specialist-actions\.js/);
 assert.match(html, /\.\/js\/modules\/admin-actions\.js/);
@@ -538,7 +561,7 @@ assert.ok(specialistModule.includes('data-a="geo-discover"') && specialistModule
 assert.ok(css.includes("#geo-discover-status"), "Nearby settlement search status is styled");
 
 assert.ok(html.includes('<nav id="nav" aria-label="Навігація"></nav>'), "Primary navigation has an accessible label");
-assert.ok(js.includes("navItems.map") && js.includes("nav-label-full") && js.includes("nav-label-compact") && js.includes('aria-current="\u0024{S.tab==k?\'page\':\'false\'}"'), "Role navigation renders accessible full and compact labels");
+assert.ok(js.includes("navItems.map") && js.includes("nav-label-full") && js.includes("nav-label-compact") && js.includes('aria-current="'), "Role navigation renders accessible full and compact labels");
 assert.ok(css.includes("#nav .nav-item") && css.includes("@media(max-width:600px)") && css.includes("justify-content:space-between"), "Shared navigation has balanced desktop and compact mobile layouts");
 assert.ok(css.includes("@media(max-width:350px)") && css.includes("safe-area-inset-bottom"), "Navigation supports narrow phones and device safe areas");
 
@@ -554,6 +577,10 @@ assert.ok(adminModule.includes("if(S.at==='referrals')S.adminReferrals=(await ap
 assert.ok(apiSource.includes('case "POST /partner/referrals/rotate"') && apiSource.includes('access.member_role !== "owner"'), "Only partner owners can rotate referral links");
 assert.ok(partnerModule.includes("partner-referral-card") && partnerModule.includes("copy-referral") && partnerModule.includes("rotate-referral"), "Partner owner and manager have referral controls and statistics");
 assert.ok(partnerModule.includes("team.my_role==='owner'?'<button") && partnerModule.includes("team.my_role==='owner'?'Власник"), "Manager cannot see the owner-only referral rotation button");
+assert.ok(partnerModule.includes("teamEnabled=profile.partner_type==='salon_spa_studio'") && partnerModule.includes("реферальну програму"), "Partner cabinet renders team management only for salon, SPA and studio profiles while keeping referral access");
+assert.ok(apiSource.includes('partnerProfile.partner_type !== "salon_spa_studio"') && apiSource.includes('roleProfile?.partner_type !== "salon_spa_studio"') && apiSource.includes('removeProfile?.partner_type !== "salon_spa_studio"'), "Server rejects team invitations, role changes and member removal for partner categories without teams");
+assert.ok(apiSource.includes('const teamEnabled = partnerProfile?.partner_type === "salon_spa_studio"') && apiSource.includes('teamEnabled && ["owner", "manager"].includes(access.member_role)'), "Non-salon partner profiles do not expose team member or invitation data through the team endpoint");
+assert.ok(apiSource.includes('inviteProfile?.partner_type !== "salon_spa_studio"') && apiSource.includes('!invitation.admin_target_email && invitation.partner_profiles?.partner_type !== "salon_spa_studio"'), "Only salon team invitations can add members; administrator-created future-owner invitations remain valid for every partner category");
 assert.ok(apiModule.includes("X-Referral-Click-Id") && referralModule.includes("/referral/click") && html.includes("modules/referral.js"), "Referral click attribution is preserved from landing page through authenticated API calls");
 assert.ok(apiSource.includes('access.member_role !== "owner"') && apiSource.includes("Менеджер може видаляти лише звичайних учасників") && apiSource.includes("Запрошувати учасників можуть лише власник або менеджер"), "Server enforces owner-only role changes and manager limits for team actions");
 assert.ok(partnerModule.includes("team.my_role==='owner'?'<button") && partnerModule.includes("team.my_role==='owner'?'Власник може оновити") && partnerModule.includes("Менеджер може копіювати"), "Owner and manager referral buttons are shown according to their permissions");

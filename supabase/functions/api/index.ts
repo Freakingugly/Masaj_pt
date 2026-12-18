@@ -169,6 +169,7 @@ async function enforceApiRateLimits(user: Any, method: string, path: string) {
     "/staff/profile/upload/sign": { bucket: "profile-upload", limit: 10, seconds: 600 },
     "/staff/profile/upload/complete": { bucket: "profile-upload", limit: 10, seconds: 600 },
     "/staff/profile/media-delete": { bucket: "profile-media-delete", limit: 10, seconds: 600 },
+    "/notifications/read": { bucket: "notification-read", limit: 60, seconds: 60 },
     "/partner/invitations": { bucket: "partner-invites", limit: 10, seconds: 3600 },
     "/partner/invitations/accept": { bucket: "partner-invite-accept", limit: 20, seconds: 3600 },
     "/partner/invitations/revoke": { bucket: "partner-invite-revoke", limit: 20, seconds: 3600 },
@@ -342,6 +343,29 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const completed = (appointmentsResult.data ?? []).filter((a: Any) => a.status === "completed").length;
       const average = reviews.length ? Math.round(reviews.reduce((sum: number, r: Any) => sum + Number(r.rating), 0) / reviews.length * 10) / 10 : null;
       return { profile: { full_name: account.data?.full_name ?? appointment.patient_full_name, registered_at: account.data?.created_at ?? null, completed_services: completed, rating_average: average, rating_count: reviews.length } };
+    }
+
+    case "GET /notifications": {
+      const [{ data, error }, { count, error: countError }] = await Promise.all([
+        sb.from("user_notifications").select("id,notification_type,title,body,data,read_at,created_at")
+          .eq("recipient_user_id", user.id).order("created_at", { ascending: false }).limit(50),
+        sb.from("user_notifications").select("id", { count: "exact", head: true })
+          .eq("recipient_user_id", user.id).is("read_at", null),
+      ]);
+      if (error) throw dbError(error);
+      if (countError) throw dbError(countError);
+      return { notifications: data ?? [], unread_count: count ?? 0 };
+    }
+
+    case "POST /notifications/read": {
+      const notificationId = body.id == null ? null : uuid(body.id);
+      let query = sb.from("user_notifications").update({ read_at: new Date().toISOString() })
+        .eq("recipient_user_id", user.id).is("read_at", null);
+      if (notificationId) query = query.eq("id", notificationId);
+      const { data, error } = await query.select("id");
+      if (error) throw dbError(error);
+      if (notificationId && !(data ?? []).length) throw new HttpError(404, "Сповіщення не знайдено або вже прочитане");
+      return { ok: true, updated: (data ?? []).length };
     }
 
     case "GET /partner/application": {
@@ -616,12 +640,15 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         .select("member_role,status").eq("partner_profile_id", profileId).eq("user_id", user.id).eq("status", "active").maybeSingle();
       if (accessError) throw dbError(accessError);
       if (!access) throw new HttpError(403, "Немає доступу до цієї партнерської команди");
-      const { data: members, error: membersError } = await sb.from("partner_members")
+      const { data: partnerProfile, error: partnerProfileError } = await sb.from("partner_profiles").select("partner_type").eq("id", profileId).maybeSingle();
+      if (partnerProfileError) throw dbError(partnerProfileError);
+      const teamEnabled = partnerProfile?.partner_type === "salon_spa_studio";
+      const { data: members, error: membersError } = teamEnabled ? await sb.from("partner_members")
         .select("user_id,member_role,status,accepted_at,created_at,users!partner_members_user_id_fkey(full_name,username)")
-        .eq("partner_profile_id", profileId).eq("status", "active").order("created_at", { ascending: true });
+        .eq("partner_profile_id", profileId).eq("status", "active").order("created_at", { ascending: true }) : { data: [], error: null };
       if (membersError) throw dbError(membersError);
       let invitations: Any[] = [];
-      if (["owner", "manager"].includes(access.member_role)) {
+      if (teamEnabled && ["owner", "manager"].includes(access.member_role)) {
         const result = await sb.from("partner_invitations")
           .select("id,invite_method,target_telegram_id,target_email_normalized,target_phone_normalized,admin_target_email,status,expires_at,created_at")
           .eq("partner_profile_id", profileId).eq("status", "pending").gt("expires_at", new Date().toISOString())
@@ -648,6 +675,9 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
 
     case "POST /partner/invitations": {
       const profileId = uuid(body.profile_id);
+      const { data: partnerProfile, error: partnerProfileError } = await sb.from("partner_profiles").select("partner_type").eq("id", profileId).maybeSingle();
+      if (partnerProfileError) throw dbError(partnerProfileError);
+      if (!partnerProfile || partnerProfile.partner_type !== "salon_spa_studio") throw new HttpError(403, "Керування командою та запрошення учасників доступні лише салонам, SPA та студіям");
       const { data: access, error: accessError } = await sb.from("partner_members")
         .select("member_role,status").eq("partner_profile_id", profileId).eq("user_id", user.id).eq("status", "active").maybeSingle();
       if (accessError) throw dbError(accessError);
@@ -748,6 +778,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (error) throw dbError(error);
       if (!invitation) throw new HttpError(404, "Запрошення не знайдено або посилання недійсне");
       if (invitation.status !== "pending") throw new HttpError(409, "Це запрошення вже використано або відкликано");
+      if (!invitation.admin_target_email && invitation.partner_profiles?.partner_type !== "salon_spa_studio") throw new HttpError(403, "Запрошення до команди доступне лише для салонів, SPA та студій");
       if (new Date(invitation.expires_at).getTime() <= Date.now()) {
         await sb.from("partner_invitations").update({ status: "expired" }).eq("id", invitation.id).eq("status", "pending");
         throw new HttpError(410, "Термін дії запрошення минув");
@@ -798,6 +829,9 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         .select("id,partner_profile_id,status").eq("id", invitationId).maybeSingle();
       if (loadError) throw dbError(loadError);
       if (!invitation) throw new HttpError(404, "Запрошення не знайдено");
+      const { data: inviteProfile, error: inviteProfileError } = await sb.from("partner_profiles").select("partner_type").eq("id", invitation.partner_profile_id).maybeSingle();
+      if (inviteProfileError) throw dbError(inviteProfileError);
+      if (inviteProfile?.partner_type !== "salon_spa_studio") throw new HttpError(403, "Керування запрошеннями команди доступне лише салонам, SPA та студіям");
       const { data: access, error: accessError } = await sb.from("partner_members")
         .select("member_role,status").eq("partner_profile_id", invitation.partner_profile_id).eq("user_id", user.id).eq("status", "active").maybeSingle();
       if (accessError) throw dbError(accessError);
@@ -813,6 +847,9 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
 
     case "POST /partner/team/role": {
       const profileId = uuid(body.profile_id), memberId = uuid(body.user_id);
+      const { data: roleProfile, error: roleProfileError } = await sb.from("partner_profiles").select("partner_type").eq("id", profileId).maybeSingle();
+      if (roleProfileError) throw dbError(roleProfileError);
+      if (roleProfile?.partner_type !== "salon_spa_studio") throw new HttpError(403, "Керування ролями команди доступне лише салонам, SPA та студіям");
       const role = str(body.member_role, 20, "Роль", true)!;
       if (!["manager", "member"].includes(role)) throw bad("Некоректна роль учасника");
       const { data: owner, error: ownerError } = await sb.from("partner_members")
@@ -831,6 +868,9 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
 
     case "POST /partner/team/remove": {
       const profileId = uuid(body.profile_id), memberId = uuid(body.user_id);
+      const { data: removeProfile, error: removeProfileError } = await sb.from("partner_profiles").select("partner_type").eq("id", profileId).maybeSingle();
+      if (removeProfileError) throw dbError(removeProfileError);
+      if (removeProfile?.partner_type !== "salon_spa_studio") throw new HttpError(403, "Керування командою доступне лише салонам, SPA та студіям");
       const { data: access, error: accessError } = await sb.from("partner_members")
         .select("member_role,status").eq("partner_profile_id", profileId).eq("user_id", user.id).eq("status", "active").maybeSingle();
       if (accessError) throw dbError(accessError);

@@ -14,10 +14,16 @@
     async function loadTeam(profileId){const data=await api('/partner/team?profile_id='+encodeURIComponent(profileId));teams.set(profileId,data);return data;}
     async function loadReview(){const result=await api('/admin/partner-applications');S.partnerReviewApplications=result.applications||[];}
     function teamView(entry){
-      const profile=entry.partner_profiles||{},id=entry.partner_profile_id,role=entry.member_role,opened=openTeams.has(id),team=teams.get(id);
-      let html='<section class="partner-team-block"><button type="button" class="btn g" data-partner-action="toggle-team" data-profile="'+esc(id)+'">'+(opened?'Сховати команду':'Керувати командою · '+(role==='owner'?'Власник':role==='manager'?'Менеджер':'Учасник'))+'</button>';
+      const profile=entry.partner_profiles||{},id=entry.partner_profile_id,role=entry.member_role,opened=openTeams.has(id),team=teams.get(id),teamEnabled=profile.partner_type==='salon_spa_studio';
+      let html='<section class="partner-team-block"><button type="button" class="btn g" data-partner-action="toggle-team" data-profile="'+esc(id)+'">'+(opened?'Сховати':'Відкрити')+(teamEnabled?' керування командою':' реферальну програму')+'</button>';
       if(!opened)return html+'</section>';
-      if(!team)return html+'<p class="muted">Завантаження команди…</p></section>';
+      if(!team)return html+'<p class="muted">Завантаження…</p></section>';
+      if(!teamEnabled){
+        if(['owner','manager'].includes(team.my_role)&&team.referral){
+          html+='<div class="partner-referral-card"><h4>Реферальне посилання</h4><p>Діліться посиланням. Переходи та нові реєстрації обліковуються автоматично.</p><input readonly id="partner-referral-link-'+esc(id)+'" value="'+esc(team.referral.url)+'"><div class="row"><button class="chip" type="button" data-partner-action="copy-referral" data-profile="'+esc(id)+'">Скопіювати</button>'+(team.my_role==='owner'?'<button class="chip danger-text" type="button" data-partner-action="rotate-referral" data-profile="'+esc(id)+'">Оновити посилання</button>':'')+'</div><div class="partner-referral-stats"><span><b>'+Number(team.referral.clicks||0)+'</b><small>Переходів</small></span><span><b>'+Number(team.referral.registrations||0)+'</b><small>Реєстрацій</small></span></div></div>';
+        }else html+='<p class="muted">Керування командою доступне для партнерів типу «Салон, SPA або студія».</p>';
+        return html+'</section>';
+      }
       html+='<div class="partner-team-list"><h4>Учасники команди</h4>';
       html+=(team.members||[]).map(member=>{
         const user=member.users||{},name=user.full_name||user.username||'Учасник',isSelf=member.user_id===S.me?.user?.id;

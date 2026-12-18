@@ -782,3 +782,16 @@ nav button.on{color:#1b281d}
 .partner-incoming-invite{border:1px solid var(--accent,#8aa6c9)}
 .partner-team-list .chip.danger,.partner-team-list .chip{white-space:nowrap}
 @media(max-width:480px){.partner-member-row,.partner-invite-row{align-items:flex-start;flex-direction:column}.partner-member-actions{justify-content:flex-start}.partner-team-list{padding:10px}}
+
+
+/* In-app notifications */
+.nav-item{position:relative}
+.nav-badge{position:absolute;top:3px;right:6px;min-width:16px;height:16px;padding:0 4px;border-radius:99px;background:var(--ac);color:#17202b;font-size:10px;font-weight:800;line-height:16px;text-align:center}
+.notification-page{display:flex;flex-direction:column;gap:12px}
+.notification-page header{margin-bottom:4px}
+.notification-page header h2{margin:4px 0}
+.notification-tools,.notification-item-head,.notification-item-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.notification-item{border-left:3px solid transparent}
+.notification-item.unread{border-left-color:var(--ac)}
+.notification-item-head small{color:var(--muted)}
+.notification-item p{margin:0;color:var(--text)}
