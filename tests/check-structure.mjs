@@ -44,10 +44,10 @@ const partnerRenderedActions = new Set([...partnerModule.matchAll(/data-partner-
 const partnerHandledActions = new Set([...partnerModule.matchAll(/action\s*===?\s*["']([^"']+)["']/g)].map(match => match[1]));
 assert.deepEqual([...partnerRenderedActions].filter(action => !partnerHandledActions.has(action)), [], "Every rendered partner action has a click handler");
 const renderedAuthActions = new Set([...js.matchAll(/data-auth-action=["']([^"']+)["']/g)].map(match => match[1]));
-const handledAuthActions = new Set([...js.matchAll(/action\\s*===?\\s*["']([^"']+)["']/g)].map(match => match[1]));
+const handledAuthActions = new Set([...js.matchAll(/action\s*===?\s*["']([^"']+)["']/g)].map(match => match[1]));
 assert.deepEqual([...renderedAuthActions].filter(action => !handledAuthActions.has(action)), [], "Every rendered browser and Telegram authentication action has a handler");
 const renderedNotificationActions = new Set([...notificationModule.matchAll(/data-notification-action=["']([^"']+)["']/g)].map(match => match[1]));
-const handledNotificationActions = new Set([...notificationModule.matchAll(/action\\s*===?\\s*["']([^"']+)["']/g)].map(match => match[1]));
+const handledNotificationActions = new Set([...notificationModule.matchAll(/action\s*===?\s*["']([^"']+)["']/g)].map(match => match[1]));
 assert.deepEqual([...renderedNotificationActions].filter(action => !handledNotificationActions.has(action)), [], "Every rendered notification action has a handler");
 
 assert.ok(notificationModule.includes('data-notification-action="read-all"') && notificationModule.includes('data-notification-action="read"') && notificationModule.includes("open-invite"), "Notification center renders mark-read and safe invitation-opening controls");
