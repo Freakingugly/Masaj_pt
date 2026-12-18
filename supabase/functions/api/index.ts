@@ -588,6 +588,8 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
           member_role: "owner", status: "active", invited_by_user_id: user.id, accepted_at: new Date().toISOString(),
         });
         if (memberError) throw dbError(memberError);
+        const { error: partnerRoleError } = await sb.from("users").update({ role: "partner" }).eq("id", application.applicant_user_id).eq("role", "patient");
+        if (partnerRoleError) throw dbError(partnerRoleError);
       }
       const { data: updated, error } = await sb.from("partner_applications").update({
         status: decision, admin_note: note, reviewed_by_user_id: user.id,
@@ -825,6 +827,8 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         const { error: oldOwnerError } = await sb.from("partner_members").update({ status: "removed" }).eq("partner_profile_id", invitation.partner_profile_id).eq("user_id", invitation.partner_profiles?.owner_user_id).eq("member_role", "owner");
         if (oldOwnerError) console.error("provisional admin owner membership cleanup failed", oldOwnerError);
       }
+      const { error: partnerRoleError } = await sb.from("users").update({ role: "partner" }).eq("id", user.id).eq("role", "patient");
+      if (partnerRoleError) throw dbError(partnerRoleError);
       await audit(user.telegram_id ?? null, "partner_invitation_accepted", invitation.id, { partner_profile_id: invitation.partner_profile_id });
       return { ok: true, profile: { ...invitation.partner_profiles, owner_user_id: invitation.admin_target_email ? user.id : invitation.partner_profiles?.owner_user_id }, became_owner: !!invitation.admin_target_email };
     }
@@ -1920,21 +1924,24 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
 
     case "GET /admin/overview": {
       need(user, ["admin"]);
-      const [sp, sv, ss, us] = await Promise.all([
+      const [sp, sv, ss, us, pm] = await Promise.all([
         sb.from("specialists").select("*").order("display_name"),
         sb.from("services").select("*").order("title"),
         sb.from("specialist_services").select("specialist_id,service_id"),
         sb.from("users").select("id,telegram_id,username,full_name,phone,role,created_at").order("created_at", { ascending: false }).limit(300),
+        sb.from("partner_members").select("user_id").eq("status", "active").limit(2000),
       ]);
       const users = us.data ?? [];
-      const uMap = new Map(users.map((u: Any) => [u.id, u]));
+      const partnerUserIds = new Set((pm.data ?? []).map((m: Any) => m.user_id));
+      const usersWithPartnerAccess = users.map((u: Any) => ({ ...u, has_partner_access: partnerUserIds.has(u.id) }));
+      const uMap = new Map(usersWithPartnerAccess.map((u: Any) => [u.id, u]));
       const specialists = (sp.data ?? []).map((s: Any) => ({
         ...s,
         telegram_id: (uMap.get(s.user_id) as Any)?.telegram_id ?? null,
         credentials_media: (Array.isArray(s.credentials_media) ? s.credentials_media : []).map((x: Any) => ({ ...x, url: sb.storage.from("specialist-assets").getPublicUrl(x.path).data.publicUrl })),
         service_ids: (ss.data ?? []).filter((l: Any) => l.specialist_id === s.id).map((l: Any) => l.service_id),
       }));
-      return { specialists, services: sv.data ?? [], users };
+      return { specialists, services: sv.data ?? [], users: usersWithPartnerAccess };
     }
 
     case "POST /admin/specialist/media/upload/sign": {
@@ -2205,8 +2212,15 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       need(user, ["admin"]);
       const tgid = Number(body.telegram_id);
       if (!Number.isSafeInteger(tgid) || tgid <= 0) throw bad("Некоректний Telegram ID");
-      if (!["patient", "specialist", "moderator", "admin"].includes(body.role)) throw bad("Некоректна роль");
+      if (!["patient", "specialist", "moderator", "admin", "partner"].includes(body.role)) throw bad("Некоректна роль");
       if (ADMIN_ID && tgid === ADMIN_ID && body.role !== "admin") throw bad("Не можна змінити роль головного адміністратора");
+      if (body.role === "partner") {
+        const { data: partnerUser, error: partnerUserError } = await sb.from("users").select("id").eq("telegram_id", tgid).maybeSingle();
+        if (partnerUserError) throw dbError(partnerUserError);
+        const { count, error: membershipError } = await sb.from("partner_members").select("id", { count: "exact", head: true }).eq("user_id", partnerUser?.id ?? "00000000-0000-0000-0000-000000000000").eq("status", "active");
+        if (membershipError) throw dbError(membershipError);
+        if (!count) throw new HttpError(409, "Роль «Партнер» можна призначити лише користувачу з активним партнерським профілем.");
+      }
       const { data: u } = await sb.from("users").select("id,role").eq("telegram_id", tgid).maybeSingle();
       if (!u) {
         const { error } = await sb.from("users").insert({ telegram_id: tgid, role: body.role });
