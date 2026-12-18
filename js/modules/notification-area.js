@@ -15,7 +15,7 @@
           const data=item.data&&typeof item.data==='object'?item.data:{};
           const tokenUrl=typeof data.invite_url==='string'&&/^https:\/\/masaj-pt\.pages\.dev\/#partner_invite=[a-f0-9]{64}$/i.test(data.invite_url)?data.invite_url:'';
           const partnerLink=String(item.notification_type||'').startsWith('partner_');
-          return '<article class="card col notification-item '+(item.read_at?'read':'unread')+'"><div class="notification-item-head"><b>'+esc(item.title)+'</b><small>'+fd(item.created_at)+'</small></div>'+(item.body?'<p>'+esc(item.body)+'</p>':'')+'<div class="row notification-item-actions">'+(!item.read_at?'<button class="chip" type="button" data-notification-action="read" data-id="'+esc(item.id)+'">Позначити прочитаним</button>':'')+(tokenUrl?'<button class="btn" type="button" data-notification-action="open-invite" data-url="'+esc(tokenUrl)+'">Відкрити запрошення</button>':partnerLink?'<button class="btn g" type="button" data-notification-action="open-partners">Відкрити партнерство</button>':'')+'</div></article>';
+          return '<article class="card col notification-item '+(item.read_at?'read':'unread')+'"><div class="notification-item-head"><b>'+esc(item.title)+'</b><small>'+fd(item.created_at)+'</small></div>'+(item.body?'<p>'+esc(item.body)+'</p>':'')+'<div class="row notification-item-actions">'+(!item.read_at?'<button class="chip" type="button" data-notification-action="read" data-id="'+esc(item.id)+'">Позначити прочитаним</button>':'')+(tokenUrl?'<button class="btn" type="button" data-notification-action="open-invite" data-id="'+esc(item.id)+'" data-url="'+esc(tokenUrl)+'">Відкрити запрошення</button>':partnerLink?'<button class="btn g" type="button" data-notification-action="open-partners" data-id="'+esc(item.id)+'">Відкрити партнерство</button>':'')+'</div></article>';
         }).join(''):'<div class="card muted">Поки немає сповіщень.</div>')+'</section>';
     }
     function bind(){
@@ -29,8 +29,10 @@
             else if(action==='open-invite'){
               const url=button.dataset.url||'';
               if(!/^https:\/\/masaj-pt\.pages\.dev\/#partner_invite=[a-f0-9]{64}$/i.test(url))throw new Error('Посилання запрошення некоректне');
+              if(button.dataset.id)await api('/notifications/read',{id:button.dataset.id});
               window.location.href=url;return;
             }else if(action==='open-partners'){
+              if(button.dataset.id)await api('/notifications/read',{id:button.dataset.id});
               S.tab='partners';await root.MasajPartnerAreaInstance.load();
             }
             await load();render();
