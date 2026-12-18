@@ -689,8 +689,16 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       return { application: updated };
     }
 
+    case "GET /partner/directory": {
+      const { data, error } = await sb.from("partner_profiles")
+        .select("id,partner_type,display_name,description,phone,email,website,location,logo_url,public_slug")
+        .eq("status", "approved").eq("is_public", true).order("display_name", { ascending: true }).limit(200);
+      if (error) throw dbError(error);
+      return { profiles: data ?? [] };
+    }
+
     case "GET /partner/profiles": {
-      const { data, error } = await sb.from("partner_members").select("partner_profile_id,member_role,status,partner_profiles(id,partner_type,display_name,description,phone,email,website,location,status,is_public,created_at)").eq("user_id", user.id).eq("status", "active");
+      const { data, error } = await sb.from("partner_members").select("partner_profile_id,member_role,status,partner_profiles(id,partner_type,display_name,description,phone,email,website,location,logo_url,status,is_public,public_consent_at,created_at)").eq("user_id", user.id).eq("status", "active");
       if (error) throw dbError(error);
       return { profiles: data ?? [] };
     }
@@ -723,10 +731,22 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         patch.website = website;
       }
       if (body.location !== undefined) patch.location = str(body.location, 300, "Місто / адреса");
+      if (body.logo_url !== undefined) {
+        const logoUrl = str(body.logo_url, 500, "Логотип");
+        if (logoUrl && !/^https?:\/\//i.test(logoUrl)) throw bad("Посилання на логотип має починатися з https:// або http://");
+        patch.logo_url = logoUrl;
+      }
+      if (body.is_public !== undefined) {
+        const makePublic = body.is_public === true || body.is_public === "true";
+        if (makePublic && body.public_consent !== true && body.public_consent !== "true")
+          throw bad("Для публікації потрібно підтвердити згоду на показ даних профілю");
+        patch.is_public = makePublic;
+        patch.public_consent_at = makePublic ? new Date().toISOString() : null;
+      }
       if (!Object.keys(patch).length) throw bad("Немає даних для збереження");
       patch.updated_at = new Date().toISOString();
       const { data, error } = await sb.from("partner_profiles").update(patch).eq("id", profileId)
-        .select("id,partner_type,display_name,description,phone,email,website,location,status,is_public,updated_at").maybeSingle();
+        .select("id,partner_type,display_name,description,phone,email,website,location,logo_url,status,is_public,public_consent_at,updated_at").maybeSingle();
       if (error) throw dbError(error);
       if (!data) throw new HttpError(404, "Партнерський профіль не знайдено");
       await audit(user.telegram_id ?? null, "partner_profile_updated", profileId, Object.keys(patch));
@@ -808,9 +828,11 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       }
       let specialists: Any[] = [];
       if (teamEnabled) {
+        const canManageTeam = ["owner", "manager"].includes(access.member_role);
+        const visibleStatuses = canManageTeam ? ["pending", "active", "declined"] : ["active"];
         const { data: links, error: linksError } = await sb.from("partner_team_specialists")
           .select("id,specialist_id,status,created_at,responded_at")
-          .eq("partner_profile_id", profileId).in("status", ["pending", "active", "declined"]).order("created_at", { ascending: true });
+          .eq("partner_profile_id", profileId).in("status", visibleStatuses).order("created_at", { ascending: true });
         if (linksError) throw dbError(linksError);
         const specialistIds = (links ?? []).map((x: Any) => x.specialist_id);
         const { data: specialistRows, error: specialistError } = specialistIds.length
@@ -818,8 +840,9 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
           : { data: [], error: null };
         if (specialistError) throw dbError(specialistError);
         const userIds = [...new Set((specialistRows ?? []).map((x: Any) => x.user_id))];
+        const userFields = canManageTeam ? "id,full_name,username,phone,email" : "id,full_name,username";
         const { data: userRows, error: usersError } = userIds.length
-          ? await sb.from("users").select("id,full_name,username,phone,email").in("id", userIds)
+          ? await sb.from("users").select(userFields).in("id", userIds)
           : { data: [], error: null };
         if (usersError) throw dbError(usersError);
         const usersById = new Map((userRows ?? []).map((x: Any) => [x.id, x]));
