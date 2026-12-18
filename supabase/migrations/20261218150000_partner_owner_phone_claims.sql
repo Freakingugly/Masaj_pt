@@ -55,6 +55,8 @@ begin
    where partner_profile_id=v_profile.id
      and user_id<>p_user_id and member_role='owner' and status='active';
 
+  update public.users set role='partner' where id=p_user_id and role='patient';
+
   insert into public.partner_members(
     partner_profile_id,user_id,member_role,status,invited_by_user_id,accepted_at
   ) values(v_profile.id,p_user_id,'owner','active',v_claim.created_by_user_id,now())
