@@ -435,6 +435,35 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       return { profiles: rows };
     }
 
+    case "POST /admin/partner/owner-invitations": {
+      need(user, ["admin"]);
+      const profileId = uuid(body.profile_id);
+      const ownerPhone = normalizePhone(String(body.phone ?? ""));
+      if (!ownerPhone) throw bad("Вкажіть коректний номер телефону майбутнього власника");
+      const { data: profile, error: profileError } = await sb.from("partner_profiles")
+        .select("id,display_name,status").eq("id", profileId).maybeSingle();
+      if (profileError) throw dbError(profileError);
+      if (!profile || profile.status !== "approved") throw new HttpError(404, "Схвалений партнерський профіль не знайдено");
+      const { error: cancelError } = await sb.from("partner_owner_claims")
+        .update({ status: "cancelled" }).eq("partner_profile_id", profileId).eq("status", "pending");
+      if (cancelError) throw dbError(cancelError);
+      const bytes = crypto.getRandomValues(new Uint8Array(24));
+      const claimToken = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+      const claimHash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(claimToken));
+      const claimTokenHash = [...new Uint8Array(claimHash)].map((b) => b.toString(16).padStart(2, "0")).join("");
+      const expiresAt = new Date(Date.now() + 30 * 86400000).toISOString();
+      const { data: claim, error: claimError } = await sb.from("partner_owner_claims").insert({
+        partner_profile_id: profileId, created_by_user_id: user.id,
+        phone_normalized: ownerPhone, token_hash: claimTokenHash, expires_at: expiresAt,
+      }).select("id,expires_at").single();
+      if (claimError) throw dbError(claimError);
+      const inviteUrl = "https://t.me/Massaj_reestr_bot?start=partnerclaim_" + claimToken;
+      await audit(user.telegram_id ?? null, "admin_partner_owner_invitation_created", claim.id, {
+        partner_profile_id: profileId, phone_normalized: ownerPhone, expires_at: expiresAt,
+      });
+      return { ok: true, invite_url: inviteUrl, expires_at: claim.expires_at, profile_name: profile.display_name };
+    }
+
     case "POST /admin/partner/profiles": {
       need(user, ["admin"]);
       const partnerType = str(body.partner_type, 30, "Тип партнера", true)!;
