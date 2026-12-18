@@ -310,14 +310,16 @@ async function canManagePartnerSpecialist(user: Any, specialistId: string): Prom
   return ids.includes(specialistId);
 }
 async function targetSpecialistId(user: Any, requested: unknown): Promise<string> {
-  const requestedId = uuid(requested);
   if (user.role === "specialist") {
     const sp = await mySpecialist(user);
     if (!sp) throw new HttpError(404, "Профіль спеціаліста не знайдено");
+    if (requested == null || requested === "") return sp.id;
+    const requestedId = uuid(requested);
     if (sp.id === requestedId) return sp.id;
     if (await canManagePartnerSpecialist(user, requestedId)) return requestedId;
     throw new HttpError(403, "Ви можете керувати лише власним профілем або спеціалістами своєї партнерської команди");
   }
+  const requestedId = uuid(requested);
   if (user.role === "partner" && await canManagePartnerSpecialist(user, requestedId)) return requestedId;
   need(user, ["admin"]);
   return requestedId;
