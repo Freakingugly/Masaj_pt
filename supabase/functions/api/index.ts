@@ -170,7 +170,6 @@ async function enforceApiRateLimits(user: Any, method: string, path: string) {
     "/staff/profile/upload/complete": { bucket: "profile-upload", limit: 10, seconds: 600 },
     "/staff/profile/media-delete": { bucket: "profile-media-delete", limit: 10, seconds: 600 },
     "/notifications/read": { bucket: "notification-read", limit: 60, seconds: 60 },
-    "/auth/bootstrap": { bucket: "auth-bootstrap", limit: 5, seconds: 3600 },
     "/partner/invitations": { bucket: "partner-invites", limit: 10, seconds: 3600 },
     "/partner/invitations/accept": { bucket: "partner-invite-accept", limit: 20, seconds: 3600 },
     "/partner/invitations/revoke": { bucket: "partner-invite-revoke", limit: 20, seconds: 3600 },
@@ -2402,6 +2401,7 @@ Deno.serve(async (req) => {
     // a verified Telegram initData session and a confirmed Supabase Auth session.
     if (req.method === "POST" && path === "/auth/bootstrap") {
       const authUser = await verifyConfirmedAuthUser(auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : "");
+      await enforceRateLimit({ id: authUser.id, role: "patient" }, "auth-bootstrap", 5, 3600);
       const email = String(authUser.email ?? "").trim().toLowerCase();
       const fullName = str(body.full_name, 100, "Ім’я", true)!;
       const phone = normalizePhone(str(body.phone, 30, "Телефон", true)!);
