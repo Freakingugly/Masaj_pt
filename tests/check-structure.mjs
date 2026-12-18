@@ -617,7 +617,7 @@ assert.ok(apiSource.includes('case "GET /partner/directory"') && apiSource.inclu
 assert.ok(partnerModule.includes('name="logo_url"') && partnerModule.includes('name="is_public"'), "Partner profile editor includes a logo and public visibility controls");
 
 assert.ok(apiSource.includes('case "POST /admin/partner/profile/type"') && adminModule.includes("admin-partner-type-save") && adminActionsModule.includes("admin-partner-type-save"), "Only admins can change partner category, including enabling salon team features when appropriate");
-const teamDeleteMigration = await readFile(new URL("../supabase/migrations/20261218130000_partner_team_specialist_delete_cascade.sql", import.meta.url), "utf8");
+const teamDeleteMigration = await readFile(new URL("../supabase/migrations/20261218171000_partner_team_specialist_delete_cascade.sql", import.meta.url), "utf8");
 assert.ok(teamDeleteMigration.includes("partner_team_specialists_specialist_id_fkey") && teamDeleteMigration.includes("on delete cascade"), "Deleting a specialist profile also cleans up its partner team link");
 assert.ok(apiSource.includes('const canManageTeam = ["owner", "manager"].includes(access.member_role)') && apiSource.includes('const userFields = canManageTeam ? "id,full_name,username,phone,email" : "id,full_name,username"'), "Only partner owners and managers can see specialist contact details and pending team invitations");
 
