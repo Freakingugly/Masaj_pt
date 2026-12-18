@@ -1580,14 +1580,22 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
 
     // ----- staff -----
     case "GET /staff/appointments": {
-      need(user, STAFF);
+      need(user, [...STAFF, "partner"]);
       const today = kyivNow().date;
       const past = q.get("when") === "past";
       let qb = sb.from("appointments").select("*");
-      if (user.role === "specialist") {
-        const sp = await mySpecialist(user);
-        if (!sp) throw new HttpError(404, "Профіль спеціаліста не знайдено");
-        qb = qb.eq("specialist_id", sp.id);
+      if (user.role === "specialist" || user.role === "partner") {
+        const own = user.role === "specialist" ? await mySpecialist(user) : null;
+        if (user.role === "specialist" && !own) throw new HttpError(404, "Профіль спеціаліста не знайдено");
+        const managedIds = await partnerManagedSpecialistIds(user);
+        const allowedIds = [...new Set([...(own ? [own.id] : []), ...managedIds])];
+        if (!allowedIds.length) return { appointments: [] };
+        qb = qb.in("specialist_id", allowedIds);
+        if (q.get("specialist_id")) {
+          const requested = await targetSpecialistId(user, q.get("specialist_id"));
+          if (!allowedIds.includes(requested)) throw new HttpError(403, "Немає доступу до цього спеціаліста");
+          qb = qb.eq("specialist_id", requested);
+        }
       } else if (user.role === "admin" && q.get("specialist_id")) {
         const sid = await targetSpecialistId(user, q.get("specialist_id"));
         qb = qb.eq("specialist_id", sid);
@@ -1634,16 +1642,38 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "POST /staff/decide": {
-      need(user, STAFF);
+      need(user, [...STAFF, "partner"]);
       const decision = body.decision === "confirm" ? "confirm" : body.decision === "reject" ? "reject" : null;
       if (!decision) throw bad("Некоректна дія");
-      const res = await decideAppointment(user, uuid(body.id), decision, str(body.reason, 300, "Причина"));
+      const appointmentId = uuid(body.id);
+      const loaded = await loadAppointment(appointmentId);
+      if (!loaded) throw new HttpError(404, "Заявку не знайдено");
+      if (await canManagePartnerSpecialist(user, loaded.a.specialist_id)) {
+        if (loaded.a.status !== "pending") throw new HttpError(409, "Заявку вже оброблено");
+        const status = decision === "confirm" ? "confirmed" : "rejected";
+        const reason = str(body.reason, 300, "Причина");
+        const { data, error } = await sb.from("appointments").update({
+          status, rejection_reason: decision === "reject" ? reason : null, decided_by: user.id,
+        }).eq("id", appointmentId).eq("status", "pending").select("*").maybeSingle();
+        if (error) throw dbError(error);
+        if (!data) throw new HttpError(409, "Заявку вже оброблено");
+        await audit(user.telegram_id ?? null, decision === "confirm" ? "partner_team_appointment_confirmed" : "partner_team_appointment_rejected", appointmentId, { specialist_id: loaded.a.specialist_id, reason });
+        const patientTelegram = loaded.patient?.telegram_id;
+        if (patientTelegram) {
+          const when = `${fmtDate(data.appointment_date)} о ${hhmm(data.start_time)}`;
+          await tg("sendMessage", { chat_id: patientTelegram, parse_mode: "HTML",
+            text: decision === "confirm" ? `✅ <b>Ваш запис підтверджено!</b>\\nЧекаємо на вас ${when}.\\n💆 ${esc(loaded.service?.title)} · ${esc(loaded.specialist?.display_name)}`
+              : `❌ На жаль, ваш запис на ${when} відхилено.` + (reason ? `\\nПричина: ${esc(reason)}` : "") });
+        }
+        return { ok: true };
+      }
+      const res = await decideAppointment(user, appointmentId, decision, str(body.reason, 300, "Причина"));
       if (!res.ok) throw new HttpError(409, res.error);
       return { ok: true };
     }
 
     case "GET /staff/services": {
-      need(user, STAFF);
+      need(user, [...STAFF, "partner"]);
       const sid = await targetSpecialistId(user, q.get("specialist_id"));
       const { data, error } = await sb.from("specialist_services").select("service_id,is_active,custom_price,custom_duration_minutes,custom_title,custom_description,equipment_fee,equipment_fee_title,services(id,title,description,duration_minutes,price,is_active)")
         .eq("specialist_id",sid).order("created_at");
@@ -1655,7 +1685,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         equipment_fee:Number(x.equipment_fee || 0), equipment_fee_title:x.equipment_fee_title || "Індивідуальний інвентар"})) };
     }
     case "POST /staff/service": {
-      need(user, STAFF);
+      need(user, [...STAFF, "partner"]);
       const sid = await targetSpecialistId(user, body.specialist_id);
       const title = str(body.title,120,"Назва",true)!;
       const description = str(body.description,1000,"Опис");
@@ -1679,7 +1709,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       return {ok:true,id:service.id,duplicate_warning:duplicateWarning};
     }
     case "POST /staff/service/update": {
-      need(user, STAFF);
+      need(user, [...STAFF, "partner"]);
       const sid=await targetSpecialistId(user,body.specialist_id), serviceId=uuid(body.service_id);
       const patch:Any={};
       if(body.is_active!==undefined) patch.is_active=body.is_active===true;
@@ -1695,7 +1725,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       return {ok:true};
     }
     case "POST /staff/service/delete": {
-      need(user, STAFF);
+      need(user, [...STAFF, "partner"]);
       const sid=await targetSpecialistId(user,body.specialist_id), serviceId=uuid(body.service_id);
       const {data,error}=await sb.rpc("remove_specialist_service",{p_specialist_id:sid,p_service_id:serviceId});
       if(error) {
@@ -1707,7 +1737,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "GET /staff/schedule": {
-      need(user, STAFF);
+      need(user, [...STAFF, "partner"]);
       const sid = await targetSpecialistId(user, q.get("specialist_id"));
       const [w, o, ob] = await Promise.all([
         sb.from("work_schedule_intervals").select("id,day_of_week,start_time,end_time,is_active").eq("specialist_id", sid).order("day_of_week").order("start_time"),
@@ -1722,7 +1752,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "POST /staff/schedule": {
-      need(user, STAFF);
+      need(user, [...STAFF, "partner"]);
       const sid = await targetSpecialistId(user, body.specialist_id);
       if (!Array.isArray(body.weekly) || body.weekly.length > 7) throw bad("Некоректний графік");
       const rows: Any[] = [];
@@ -1757,7 +1787,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "POST /staff/override": {
-      need(user, STAFF);
+      need(user, [...STAFF, "partner"]);
       const sid = await targetSpecialistId(user, body.specialist_id);
       if (!isDate(body.date)) throw bad("Некоректна дата");
       const dayOff = body.is_day_off !== false;
@@ -1806,7 +1836,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "POST /staff/override/delete": {
-      need(user, STAFF);
+      need(user, [...STAFF, "partner"]);
       const sid = await targetSpecialistId(user, body.specialist_id);
       if (!isDate(body.date)) throw bad("Некоректна дата");
       await sb.from("schedule_overrides").delete().eq("specialist_id", sid).eq("override_date", body.date);
@@ -1954,11 +1984,16 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "GET /staff/stats": {
-      need(user, STAFF);
+      need(user, [...STAFF, "partner"]);
       const sp = user.role === "specialist" ? await mySpecialist(user) : null;
       if (user.role === "specialist" && !sp) throw new HttpError(404, "Профіль спеціаліста не знайдено");
       let qb = sb.from("appointments").select("status,created_at,appointment_date,specialist_id,service_price_snapshot").limit(5000);
-      if (sp) qb = qb.eq("specialist_id", sp.id);
+      if (user.role === "partner" || user.role === "specialist") {
+        const managedIds = await partnerManagedSpecialistIds(user);
+        const allowedIds = [...new Set([...(sp ? [sp.id] : []), ...managedIds])];
+        if (!allowedIds.length) return { by_status: {}, overdue_pending: 0, total: 0, earnings: 0, share_earnings: false, colleagues: [] };
+        qb = qb.in("specialist_id", allowedIds);
+      }
       const { data, error } = await qb;
       if (error) throw dbError(error);
       const today = kyivNow().date;
@@ -1983,7 +2018,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "POST /staff/appointment-status": {
-      need(user, STAFF);
+      need(user, [...STAFF, "partner"]);
       const id = uuid(body.id);
       const status = body.status === "completed" ? "completed" : body.status === "no_show" ? "no_show" : null;
       if (!status) throw bad("Некоректний статус");
@@ -1991,7 +2026,10 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (!L) throw new HttpError(404, "Запис не знайдено");
       if (user.role === "specialist") {
         const sp = await mySpecialist(user);
-        if (!sp || L.a.specialist_id !== sp.id) throw new HttpError(403, "Це не ваш запис");
+        if ((!sp || L.a.specialist_id !== sp.id) && !(await canManagePartnerSpecialist(user, L.a.specialist_id)))
+          throw new HttpError(403, "Це не ваш запис і не спеціаліст вашої партнерської команди");
+      } else if (user.role === "partner") {
+        if (!(await canManagePartnerSpecialist(user, L.a.specialist_id))) throw new HttpError(403, "Цей спеціаліст не належить до вашої команди");
       } else if (user.role !== "admin") {
         throw new HttpError(403, "Недостатньо прав для зміни статусу");
       }
