@@ -653,4 +653,5 @@ assert.ok(partnerModule.includes("const accepted=await api('/partner/invitations
 assert.ok(js.includes('Підтвердити номер телефону') && js.includes('start=verifyphone') && js.includes('account-security-actions'), "Phone confirmation is shown beside the Telegram-linked account/security controls");
 
 assert.ok(appJs.includes('const linkedPhone=S.me?.user?.phone') && appJs.includes('const phoneConfirmAction=linkedPhone?') && appJs.includes('const phoneConfirmButton=linkedPhone?'), "Account security phone confirmation actions are hidden once the profile has a saved phone");
+assert.ok(appJs.includes('const phoneConfirmAction=linkedPhone?\'\':\'<a class="legal-footer-link"') && appJs.includes('const phoneConfirmButton=linkedPhone?\'\':\'<a class="btn g"') && !appJs.includes('${phoneConfirmAction}') && !appJs.includes('${phoneConfirmButton}'), "Account security actions render real links when no phone is saved instead of literal interpolation placeholders");
 assert.ok(patientModule.includes("(p.phone?'':'<div class=\\\"row profile-contact-actions\\\""), "Patient profile hides phone confirmation once a phone is saved");
