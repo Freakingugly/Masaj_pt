@@ -4,6 +4,7 @@
     return async function api(path,body){
       const initData=getInitData()||'';
       const headers={'Content-Type':'application/json','X-Telegram-Init-Data':initData};
+      try{const referralClick=global.localStorage.getItem('masaj_referral_click_id');if(referralClick)headers['X-Referral-Click-Id']=referralClick;}catch(e){}
       // In Telegram mode, keep normal app requests bound to Telegram identity.
       // Send the Supabase token only for the explicit dual-proof link endpoint.
       const token=(!initData||path==='/auth/link')?await getAccessToken():null;
