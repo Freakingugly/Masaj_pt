@@ -41,10 +41,10 @@ const handledActions = new Set([
 const missingActionHandlers = [...renderedActions].filter(action => !handledActions.has(action));
 assert.deepEqual(missingActionHandlers, [], "Every rendered data-a button/control has a matching action or event handler");
 for (const [moduleName, source] of [["patient", patientActionsModule], ["specialist", specialistActionsModule], ["admin", adminActionsModule], ["navigation", navigationActionsModule]]) {
-  const handledSet = source.match(/const handled=new Set\\(\\[([\\s\\S]*?)\\]\\)/);
+  const handledSet = source.match(/const handled=new Set\(\[([\s\S]*?)\]\)/);
   if (!handledSet) continue;
   const declared = new Set([...handledSet[1].matchAll(/["']([^"']+)["']/g)].map(match => match[1]));
-  const branches = new Set([...source.matchAll(/a\\s*===?\\s*["']([^"']+)["']/g)].map(match => match[1]));
+  const branches = new Set([...source.matchAll(/a\s*===?\s*["']([^"']+)["']/g)].map(match => match[1]));
   assert.deepEqual([...declared].filter(action => !branches.has(action)), [], moduleName + " action allowlist contains no orphaned action IDs");
 }
 
