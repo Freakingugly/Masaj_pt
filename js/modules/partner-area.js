@@ -6,6 +6,9 @@
     const methods={telegram:'Telegram ID',email:'Email',phone:'Телефон',link:'Одноразове посилання'};
     const teams=new Map(),openTeams=new Set();
     let inviteToken=new URLSearchParams(window.location.hash.slice(1)).get('partner_invite')||'';
+    if(!/^[a-f0-9]{64}$/i.test(inviteToken)){try{inviteToken=localStorage.getItem('masaj_partner_invite_pending')||'';}catch(error){inviteToken='';}}
+    if(/^[a-f0-9]{64}$/i.test(inviteToken)){try{localStorage.setItem('masaj_partner_invite_pending',inviteToken);}catch(error){}}
+    else inviteToken='';
     async function load(){
       const [mine,profiles,invitations]=await Promise.all([api('/partner/application'),api('/partner/profiles'),api('/partner/invitations')]);
       S.partnerApplications=mine.applications||[];S.partnerProfiles=profiles.profiles||[];
@@ -69,7 +72,7 @@
           if(action==='open-application'){const form=document.getElementById('partner-application-form');if(form){form.scrollIntoView({behavior:'smooth',block:'start'});form.querySelector('input,select,textarea')?.focus({preventScroll:true});}}
           else if(action==='toggle-team'){if(openTeams.has(profileId))openTeams.delete(profileId);else{openTeams.add(profileId);await loadTeam(profileId);}render();}
           else if(action==='accept'){await api('/partner/invitations/accept',{id});await load();render();say('Ви приєдналися до партнерської команди.');}
-          else if(action==='accept-link'){await api('/partner/invitations/accept',{token:inviteToken});inviteToken='';history.replaceState(null,'',window.location.pathname+window.location.search);await load();render();say('Ви приєдналися до партнерської команди.');}
+          else if(action==='accept-link'){await api('/partner/invitations/accept',{token:inviteToken});inviteToken='';try{localStorage.removeItem('masaj_partner_invite_pending');}catch(error){}history.replaceState(null,'',window.location.pathname+window.location.search);await load();render();say('Ви приєдналися до партнерської команди.');}
           else if(action==='revoke'){await api('/partner/invitations/revoke',{id});await loadTeam(profileId);render();say('Запрошення відкликано.');}
           else if(action==='member-role'){await api('/partner/team/role',{profile_id:profileId,user_id:userId,member_role:button.dataset.role});await loadTeam(profileId);render();say('Роль учасника змінено.');}
           else if(action==='remove-member'){await api('/partner/team/remove',{profile_id:profileId,user_id:userId});await loadTeam(profileId);render();say('Учасника видалено з команди.');}
