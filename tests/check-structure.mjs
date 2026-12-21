@@ -27,6 +27,7 @@ const eventsModule = await readFile(new URL("../js/modules/events.js", import.me
 const apiSource = await readFile(new URL("../supabase/functions/api/index.ts", import.meta.url), "utf8");
 const partnerOwnerClaimMigration = await readFile(new URL("../supabase/migrations/20261221083000_partner_owner_claim_role.sql", import.meta.url), "utf8");
 const browserAuthSource = await readFile(new URL("../supabase/functions/api/browser-auth.ts", import.meta.url), "utf8");
+const telegramBotSource = await readFile(new URL("../supabase/functions/telegram-bot/index.ts", import.meta.url), "utf8");
 assert.match(apiSource, /async function loadPair\(user: Any, specialistId: unknown, serviceId: unknown\)/, "loadPair receives the authenticated user for patient-specific equipment fees");
 assert.equal((apiSource.match(/await loadPair\(user,/g) || []).length, 3, "all availability and booking routes pass the authenticated user to loadPair");
 const apiShared = await readFile(new URL("../supabase/functions/api/shared.ts", import.meta.url), "utf8");
@@ -78,6 +79,7 @@ assert.ok(navigationActionsModule.includes("notifications:['patient','specialist
 assert.ok(apiSource.includes('role: "partner"') && apiSource.includes('has_partner_access') && apiSource.includes('body.role === "partner"'), "Partner role is granted after active membership and can only be manually assigned to active partner members");
 assert.ok(apiSource.includes('invite_method: targetPhone ? "phone" : "link"') && apiSource.includes('target_phone_normalized: targetPhone') && apiSource.includes('invitation.invite_method === "phone"'), "Admin partner invitations can be bound to a verified phone without requiring a confirmed email");
 assert.ok(partnerOwnerClaimMigration.includes("update public.users") && partnerOwnerClaimMigration.includes("set role='partner'") && partnerOwnerClaimMigration.includes("where id=p_user_id and role='patient'"), "Phone-based ownership claims grant partner access to patients while preserving existing staff roles");
+assert.ok(telegramBotSource.includes("if (phoneError)") && telegramBotSource.includes('phoneError.code === "23505"') && telegramBotSource.includes("Передача партнерського профілю зупинена"), "Owner claim stops if the verified phone cannot be saved, preventing duplicate-phone ownership transfers");
 assert.ok(apiSource.includes('query.in("invite_method", ["link", "phone"]).eq("token_hash", hash)'), "Phone-bound admin invitation links can be opened and accepted by their intended account");
 assert.ok(adminActionsModule.includes("api('/admin/partner/owner-invitations'") && adminActionsModule.includes("phone:phone.trim()"), "Admin owner transfer uses the phone-confirmation claim flow");
 assert.ok(adminModule.includes("u.role==='partner'||(u.role==='patient'&&u.has_partner_access)") && js.includes("partner:[['book'") && navigationActionsModule.includes("partners:['patient','specialist','admin','moderator','partner']"), "Partner role receives the partner cabinet and admin role selector only exposes it to active members");
