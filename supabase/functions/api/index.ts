@@ -1948,18 +1948,23 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       await audit(user.telegram_id, "appointment_created", created.id, { date, start });
 
       const L = await loadAppointment(created.id);
-      const stg = L?.specialistUser?.telegram_id;
-      if (L && stg && stg > 0) {
-        await tg("sendMessage", {
-          chat_id: stg, parse_mode: "HTML",
-          text: `🆕 <b>Нова заявка на масаж!</b>\n${appointmentBody(L)}`,
-          reply_markup: staffKeyboard(created.id),
+      if (L?.specialistUser?.id) {
+        const specialistBody = `Нова заявка на масаж: ${L.service?.title ?? service.title}. ${fmtDate(date)} о ${start}. Пацієнт: ${fullName}.`;
+        const specialistNoticeId = await createInAppNotification({
+          recipient_user_id: L.specialistUser.id, notification_type: "appointment_new",
+          title: "Нова заявка на запис", body: specialistBody,
+          data: { appointment_id: created.id }, dedupe_key: "appointment-new-specialist:" + created.id,
         });
+        await sendTrackedTelegramNotification(specialistNoticeId, L.specialistUser.id, "🆕 " + specialistBody, staffKeyboard(created.id));
       }
-      await tg("sendMessage", {
-        chat_id: user.telegram_id, parse_mode: "HTML",
-        text: `🕓 Заявку надіслано майстру. Ми повідомимо, щойно її підтвердять.\n📅 ${fmtDate(date)} о ${start} · ${esc(service.title)}${Number(created.service_equipment_fee_snapshot || 0) > 0 ? `\n🧰 ${esc(created.service_equipment_fee_title_snapshot || "Індивідуальний інвентар")}: ${created.service_equipment_fee_snapshot} грн (одноразово)` : ""}`,
+      const patientBody = `Заявку надіслано майстру. ${fmtDate(date)} о ${start} · ${service.title}.` +
+        (Number(created.service_equipment_fee_snapshot || 0) > 0 ? ` Доплата за інвентар: ${created.service_equipment_fee_snapshot} грн (одноразово).` : "");
+      const patientNoticeId = await createInAppNotification({
+        recipient_user_id: user.id, notification_type: "appointment_submitted",
+        title: "Заявку надіслано", body: patientBody,
+        data: { appointment_id: created.id }, dedupe_key: "appointment-submitted:" + created.id,
       });
+      await sendTrackedTelegramNotification(patientNoticeId, user.id, "🕓 " + patientBody);
       return { ok: true, id: created.id };
     }
 
@@ -2182,26 +2187,16 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const notificationBody = patientAccess
         ? "Пацієнт пропонує перенести запис на " + fmtDate(date) + " о " + start + ". Відкрийте кабінет, щоб погодити або відхилити."
         : "Спеціаліст пропонує перенести ваш запис на " + fmtDate(date) + " о " + start + ". Відкрийте «Мої записи», щоб погодити або відхилити.";
-      const targetTelegram = patientAccess ? L.specialistUser?.telegram_id : L.patient?.telegram_id;
       const dedupeKey = "appointment-reschedule-request:" + id + ":" + patch.reschedule_requested_at;
-      const { error: notificationError } = await sb.from("user_notifications").insert({
+      const notificationId = await createInAppNotification({
         recipient_user_id: recipientId,
         notification_type: "appointment_reschedule_requested",
-        title: notificationTitle,
-        body: notificationBody,
+        title: notificationTitle, body: notificationBody,
         data: { appointment_id: id, date, start_time: start, requested_by: requestedBy },
         dedupe_key: dedupeKey,
       });
-      if (notificationError) console.error("appointment reschedule in-app notification failed", notificationError);
-      if (targetTelegram && targetTelegram > 0) {
-        try {
-          const sent = await tg("sendMessage", { chat_id: targetTelegram, text: "🔔 " + notificationBody });
-          if (sent?.ok !== true) console.error("appointment reschedule Telegram notification was not accepted", sent);
-        } catch (telegramError) {
-          console.error("appointment reschedule Telegram notification failed", telegramError);
-        }
-      }
-      return { ok: true, status: "pending", notification_created: !notificationError };
+      await sendTrackedTelegramNotification(notificationId, recipientId, "🔔 " + notificationBody);
+      return { ok: true, status: "pending", notification_created: !!notificationId };
     }
 
     case "POST /appointments/reschedule-request/respond": {
@@ -2230,23 +2225,14 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         const requesterId = row.reschedule_requested_by_user_id;
         const rejectedTitle = "Перенесення запису відхилено";
         const rejectedBody = "Вашу пропозицію щодо перенесення запису відхилено. Поточний час запису не змінився.";
-        const { error: rejectedNoticeError } = await sb.from("user_notifications").insert({
+        const rejectedNoticeId = await createInAppNotification({
           recipient_user_id: requesterId, notification_type: "appointment_reschedule_rejected",
           title: rejectedTitle, body: rejectedBody,
           data: { appointment_id: id, proposed_date: row.reschedule_proposed_date, proposed_start_time: hhmm(row.reschedule_proposed_start_time) },
           dedupe_key: "appointment-reschedule-rejected:" + id + ":" + (row.reschedule_requested_at || row.reschedule_proposed_date + ":" + row.reschedule_proposed_start_time),
         });
-        if (rejectedNoticeError) console.error("appointment reschedule rejection notification failed", rejectedNoticeError);
-        const target = requesterId === row.patient_user_id ? L.patient?.telegram_id : L.specialistUser?.telegram_id;
-        if (target && target > 0) {
-          try {
-            const sent = await tg("sendMessage", { chat_id: target, text: "❌ " + rejectedBody });
-            if (sent?.ok !== true) console.error("appointment reschedule rejection Telegram notification was not accepted", sent);
-          } catch (telegramError) {
-            console.error("appointment reschedule rejection Telegram notification failed", telegramError);
-          }
-        }
-        return { ok: true, status: "rejected", notification_created: !rejectedNoticeError };
+        await sendTrackedTelegramNotification(rejectedNoticeId, requesterId, "❌ " + rejectedBody);
+        return { ok: true, status: "rejected", notification_created: !!rejectedNoticeId };
       }
       const date = row.reschedule_proposed_date;
       const start = hhmm(row.reschedule_proposed_start_time);
@@ -2275,22 +2261,14 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         { id: L.specialist?.user_id, telegram: L.specialistUser?.telegram_id },
       ].filter((target, index, all) => target.id && all.findIndex((item) => item.id === target.id) === index);
       const acceptedNotices = await Promise.all(noticeTargets.map(async (target) => {
-        const { error: noticeError } = await sb.from("user_notifications").insert({
+        const noticeId = await createInAppNotification({
           recipient_user_id: target.id, notification_type: "appointment_reschedule_accepted",
           title: "Перенесення запису погоджено", body: acceptedBody,
           data: { appointment_id: id, date, start_time: start },
           dedupe_key: "appointment-reschedule-accepted:" + id + ":" + (row.reschedule_requested_at || date + ":" + start) + ":" + target.id,
         });
-        if (noticeError) console.error("appointment reschedule acceptance notification failed", noticeError);
-        if (target.telegram && target.telegram > 0) {
-          try {
-            const sent = await tg("sendMessage", { chat_id: target.telegram, text: "✅ " + acceptedBody });
-            if (sent?.ok !== true) console.error("appointment reschedule acceptance Telegram notification was not accepted", sent);
-          } catch (telegramError) {
-            console.error("appointment reschedule acceptance Telegram notification failed", telegramError);
-          }
-        }
-        return !noticeError;
+        await sendTrackedTelegramNotification(noticeId, target.id, "✅ " + acceptedBody);
+        return !!noticeId;
       }));
       return { ok: true, status: "accepted", appointment: accepted, notifications_created: acceptedNotices.filter(Boolean).length };
     }
@@ -2308,12 +2286,14 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (error) throw dbError(error);
       if (!data) throw bad("Цей запис не можна скасувати");
       await audit(user.telegram_id, "appointment_cancelled_by_patient", id, {});
-      const stg = L.specialistUser?.telegram_id;
-      if (stg && stg > 0) {
-        await tg("sendMessage", {
-          chat_id: stg, parse_mode: "HTML",
-          text: `⚠️ Пацієнт скасував запис\n${appointmentBody(L)}`,
+      if (L.specialistUser?.id) {
+        const cancelBody = `Пацієнт скасував запис на ${fmtDate(L.a.appointment_date)} о ${hhmm(L.a.start_time)} · ${L.service?.title ?? "Послуга"}.`;
+        const cancelNoticeId = await createInAppNotification({
+          recipient_user_id: L.specialistUser.id, notification_type: "appointment_cancelled",
+          title: "Пацієнт скасував запис", body: cancelBody,
+          data: { appointment_id: id }, dedupe_key: "appointment-cancelled:" + id,
         });
+        await sendTrackedTelegramNotification(cancelNoticeId, L.specialistUser.id, "⚠️ " + cancelBody);
       }
       return { ok: true };
     }
