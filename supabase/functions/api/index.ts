@@ -700,7 +700,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       }
       let notificationCreated = false, telegramSent = false;
       if (targetUser?.id) {
-        const { error: notificationError } = await sb.from("user_notifications").insert({
+        const notificationId = await createInAppNotification({
           recipient_user_id: targetUser.id, notification_type: "partner_invitation",
           title: inviteRole === "owner" ? "Запрошення стати власником партнера" : "Запрошення до партнерської команди",
           body: inviteRole === "owner"
@@ -709,16 +709,10 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
           data: { invitation_id: invitation.id, partner_profile_id: profileId, invite_url: inviteUrl },
           dedupe_key: "partner-invitation:" + invitation.id,
         });
-        if (notificationError) console.error("admin partner invitation notification failed", notificationError);
-        else notificationCreated = true;
-        if (targetUser.telegram_id) {
-          const sent = await tg("sendMessage", {
-            chat_id: String(targetUser.telegram_id),
-            text: (inviteRole === "owner" ? "Адміністратор запросив вас стати власником партнерського профілю «" : "Адміністратор запросив вас до команди «") + profile.display_name + "». Посилання для прийняття запрошення (діє 7 днів):\n" + inviteUrl,
-            reply_markup: { inline_keyboard: [[{ text: "Прийняти запрошення", web_app: { url: inviteUrl } }]] },
-          });
-          telegramSent = sent?.ok === true;
-        }
+        notificationCreated = !!notificationId;
+        telegramSent = await sendTrackedTelegramNotification(notificationId, targetUser.id,
+          (inviteRole === "owner" ? "Адміністратор запросив вас стати власником партнерського профілю «" : "Адміністратор запросив вас до команди «") + profile.display_name + "». Посилання для прийняття запрошення (діє 7 днів):\n" + inviteUrl,
+          { inline_keyboard: [[{ text: "Прийняти запрошення", web_app: { url: inviteUrl } }]] });
       }
       await audit(user.telegram_id ?? null, "admin_partner_invitation_created", invitation.id, { partner_profile_id: profileId, target_email: targetEmail, target_phone: targetPhone, invite_role: inviteRole, target_account_found: !!targetUser?.id, telegram_sent: telegramSent });
       return { invitation, invite_role: inviteRole, invite_url: inviteUrl, target_account_found: !!targetUser?.id, notification_created: notificationCreated, telegram_sent: telegramSent };
@@ -762,14 +756,16 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         reviewed_at: new Date().toISOString(), partner_profile_id: profileId,
       }).eq("id", id).select("id,status,partner_profile_id,admin_note,reviewed_at").single();
       if (error) throw dbError(error);
-      await sb.from("user_notifications").insert({
+      const reviewTitle = decision === "approved" ? "Партнерську заявку схвалено" : decision === "rejected" ? "Партнерську заявку відхилено" : decision === "needs_info" ? "Потрібна інформація до заявки" : "Оновлено статус партнерської заявки";
+      const reviewBody = note || (decision === "approved" ? "Ваш партнерський профіль створено. Наразі він приватний." : "Перевірте статус вашої партнерської заявки.");
+      const reviewNotificationId = await createInAppNotification({
         recipient_user_id: application.applicant_user_id,
         notification_type: "partner_application_" + decision,
-        title: decision === "approved" ? "Партнерську заявку схвалено" : decision === "rejected" ? "Партнерську заявку відхилено" : decision === "needs_info" ? "Потрібна інформація до заявки" : "Оновлено статус партнерської заявки",
-        body: note || (decision === "approved" ? "Ваш партнерський профіль створено. Наразі він приватний." : "Перевірте статус вашої партнерської заявки."),
+        title: reviewTitle, body: reviewBody,
         data: { application_id: id, partner_profile_id: profileId },
         dedupe_key: "partner-application-review:" + id + ":" + decision,
       });
+      await sendTrackedTelegramNotification(reviewNotificationId, application.applicant_user_id, reviewTitle + ". " + reviewBody);
       await audit(user.telegram_id ?? null, "partner_application_" + decision, id, { partner_profile_id: profileId });
       return { application: updated };
     }
