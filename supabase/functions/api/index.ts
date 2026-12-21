@@ -1453,28 +1453,30 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       }).select("id,partner_profile_id,invite_method,status,expires_at,created_at").single();
       if (error) throw dbError(error);
       if (!inviteUrl) inviteUrl = "https://masaj-pt.pages.dev/?open=partners&invitation=" + encodeURIComponent(invitation.id);
-      let notificationCreated = false;
+      let notificationCreated = false, notificationId: string | null = null;
       if (targetUser?.id) {
-        const { error: notificationError } = await sb.from("user_notifications").insert({
+        notificationId = await createInAppNotification({
           recipient_user_id: targetUser.id, notification_type: "partner_invitation",
           title: "Запрошення до партнерської команди",
           body: "Вас запросили приєднатися до команди «" + profile.display_name + "». Відкрийте розділ «Партнерам», щоб прийняти запрошення.",
           data: { invitation_id: invitation.id, partner_profile_id: profileId },
           dedupe_key: "partner-invitation:" + invitation.id,
         });
-        if (notificationError) console.error("partner invitation notification failed", notificationError);
-        else notificationCreated = true;
+        notificationCreated = !!notificationId;
       }
       const telegramTarget = method === "telegram" ? values.target_telegram_id : targetUser?.telegram_id;
       let telegramSent = false;
-      if (telegramTarget) {
+      if (targetUser?.id && notificationId) {
+        telegramSent = await sendTrackedTelegramNotification(notificationId, targetUser.id,
+          "Вас запросили до партнерської команди «" + profile.display_name + "». Відкрийте партнерський кабінет, щоб переглянути та прийняти запрошення.",
+          { inline_keyboard: [[{ text: "Відкрити партнерський кабінет", web_app: { url: "https://masaj-pt.pages.dev/?open=partners" } }]] });
+      } else if (telegramTarget) {
         const sent = await tg("sendMessage", {
           chat_id: String(telegramTarget),
           text: "Вас запросили до партнерської команди «" + profile.display_name + "». Відкрийте партнерський кабінет, щоб переглянути та прийняти запрошення.",
           reply_markup: { inline_keyboard: [[{ text: "Відкрити партнерський кабінет", web_app: { url: "https://masaj-pt.pages.dev/?open=partners" } }]] },
         });
         telegramSent = sent?.ok === true;
-        if (!telegramSent) console.warn("partner invitation Telegram delivery failed", sent?.description ?? "unknown error");
       }
       await audit(user.telegram_id ?? null, "partner_invitation_created", invitation.id, { partner_profile_id: profileId, invite_method: method, telegram_sent: telegramSent });
       return { invitation, invite_url: inviteUrl, notification_created: notificationCreated, telegram_sent: telegramSent };
