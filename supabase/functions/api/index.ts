@@ -954,14 +954,14 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
 
     case "GET /partner/directory": {
       const { data, error } = await sb.from("partner_profiles")
-        .select("id,partner_type,display_name,description,phone,email,website,location,logo_url,public_slug")
+        .select("id,partner_type,display_name,description,phone,email,website,location,location_settings,logo_url,public_slug")
         .eq("status", "approved").eq("is_public", true).order("display_name", { ascending: true }).limit(200);
       if (error) throw dbError(error);
       return { profiles: data ?? [] };
     }
 
     case "GET /partner/profiles": {
-      const { data, error } = await sb.from("partner_members").select("partner_profile_id,member_role,status,partner_profiles(id,partner_type,display_name,description,phone,email,website,location,logo_url,status,is_public,public_consent_at,created_at)").eq("user_id", user.id).eq("status", "active");
+      const { data, error } = await sb.from("partner_members").select("partner_profile_id,member_role,status,partner_profiles(id,partner_type,display_name,description,phone,email,website,location,location_settings,logo_url,status,is_public,public_consent_at,created_at)").eq("user_id", user.id).eq("status", "active");
       if (error) throw dbError(error);
       return { profiles: data ?? [] };
     }
@@ -970,9 +970,11 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     case "POST /partner/profile/update": {
       const profileId = uuid(body.profile_id);
       const { data: membership, error: membershipError } = await sb.from("partner_members")
-        .select("member_role,status").eq("partner_profile_id", profileId).eq("user_id", user.id).eq("status", "active").maybeSingle();
+        .select("member_role,status,partner_profiles(partner_type)").eq("partner_profile_id", profileId).eq("user_id", user.id).eq("status", "active").maybeSingle();
       if (membershipError) throw dbError(membershipError);
       if (!membership || membership.member_role !== "owner") throw new HttpError(403, "Редагувати партнерський профіль може лише його власник");
+      const partnerType = (membership as Any)?.partner_profiles?.partner_type;
+      if (body.location_settings !== undefined && !["salon_spa_studio", "training_center"].includes(partnerType)) throw new HttpError(403, "Налаштування місцезнаходження доступні для салонів і навчальних центрів");
       const patch: Any = {};
       if (body.display_name !== undefined) patch.display_name = str(body.display_name, 160, "Назва партнера", true);
       if (body.description !== undefined) patch.description = str(body.description, 3000, "Опис");
@@ -993,7 +995,16 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         if (website && !/^https?:\/\//i.test(website)) throw bad("Адреса сайту має починатися з https:// або http://");
         patch.website = website;
       }
-      if (body.location !== undefined) patch.location = str(body.location, 300, "Місто / адреса");
+      if (body.location !== undefined) patch.location = str(body.location, 300, "Адреса закладу");
+      if (body.location_settings !== undefined) {
+        const raw = body.location_settings && typeof body.location_settings === "object" ? body.location_settings : {};
+        const base = raw.base && typeof raw.base === "object" ? raw.base : {};
+        const region = str(base.region, 100, "Область", true);
+        const district = str(base.district, 100, "Район");
+        const settlement = str(base.settlement, 120, "Населений пункт", true);
+        if (!region || !settlement) throw bad("Вкажіть область і населений пункт закладу");
+        patch.location_settings = { base: { region, district: district || "", settlement, studio: true, visit: false }, additional: [] };
+      }
       if (body.logo_url !== undefined) {
         const logoUrl = str(body.logo_url, 500, "Логотип");
         if (logoUrl && !/^https?:\/\//i.test(logoUrl)) throw bad("Посилання на логотип має починатися з https:// або http://");
@@ -1528,7 +1539,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         sb.from("specialist_services").select("specialist_id,service_id,is_active,custom_price,custom_duration_minutes,custom_title,custom_description,equipment_fee,equipment_fee_title").eq("is_active", true),
         sb.from("specialist_reviews").select("specialist_id,rating,comment,created_at").eq("is_published", true).order("created_at",{ascending:false}),
         sb.from("patient_service_equipment_charges").select("specialist_id,service_id").eq("patient_user_id", user.id),
-        sb.from("partner_profiles").select("id,display_name,description,location,phone,website,public_slug").eq("partner_type","salon_spa_studio").eq("status","approved").eq("is_public",true).order("display_name"),
+        sb.from("partner_profiles").select("id,display_name,description,location,location_settings,phone,website,public_slug").eq("partner_type","salon_spa_studio").eq("status","approved").eq("is_public",true).order("display_name"),
         sb.from("partner_team_specialists").select("partner_profile_id,specialist_id").eq("status","active"),
         sb.from("partner_profiles").select("id,display_name,description,location,phone,website,public_slug").eq("partner_type","training_center").eq("status","approved").eq("is_public",true).order("display_name"),
         sb.from("training_courses").select("id,partner_profile_id,instructor_id,title,description,curriculum,duration_label,price").eq("status","published").order("title"),
