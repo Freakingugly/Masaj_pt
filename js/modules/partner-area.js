@@ -5,6 +5,7 @@
     const statuses={new:'Нова',reviewing:'На розгляді',needs_info:'Потрібна інформація',approved:'Схвалено',rejected:'Відхилено',suspended:'Призупинено'};
     const methods={telegram:'Telegram ID',email:'Email',phone:'Телефон',link:'Одноразове посилання'};
     const teams=new Map(),openTeams=new Set(),ownerInviteLinks=new Map();
+    const partnerProfileOf=entry=>{const value=entry?.partner_profiles;return Array.isArray(value)?(value[0]||{}):(value||{});};
     let inviteToken=new URLSearchParams(window.location.hash.slice(1)).get('partner_invite')||'';
     if(!/^[a-f0-9]{64}$/i.test(inviteToken)){try{inviteToken=localStorage.getItem('masaj_partner_invite_pending')||'';}catch(error){inviteToken='';}}
     if(/^[a-f0-9]{64}$/i.test(inviteToken)){try{localStorage.setItem('masaj_partner_invite_pending',inviteToken);}catch(error){}}
@@ -28,12 +29,12 @@
       S.partnerInvitations=invitations||{sent:[],received:[]};
       S.partnerSpecialistInvitations=specialistInvitations?.invitations||[];
       S.partnerDirectory=directory?.profiles||[];
-      const managedProfiles=S.partnerProfiles.filter(x=>['owner','manager'].includes(x.member_role)&&x.partner_profiles?.partner_type==='salon_spa_studio');
+      const managedProfiles=S.partnerProfiles.filter(x=>['owner','manager'].includes(x.member_role)&&partnerProfileOf(x).partner_type==='salon_spa_studio');
       const managedTeams=await Promise.allSettled(managedProfiles.map(x=>loadTeam(x.partner_profile_id)));
       managedTeams.forEach((result,index)=>{if(result.status==='rejected')S.partnerLoadErrors['team:'+managedProfiles[index].partner_profile_id]=result.reason?.message||'Не вдалося завантажити команду';});
       S.partnerTeamSpecialists=managedTeams.flatMap((result,index)=>(result.status==='fulfilled'?result.value.specialists||[]:[]).filter(link=>link.status==='active'&&link.specialist).map(link=>({
         id:link.specialist_id,specialist_id:link.specialist_id,partner_profile_id:managedProfiles[index].partner_profile_id,
-        partner_name:managedProfiles[index].partner_profiles?.display_name||'Салон',
+        partner_name:partnerProfileOf(managedProfiles[index]).display_name||'Салон',
         display_name:link.specialist.display_name||link.specialist.user?.full_name||'Спеціаліст',
         is_active:link.specialist.is_active
       })));
@@ -45,8 +46,10 @@
     }
     async function loadReview(){const result=await api('/admin/partner-applications');S.partnerReviewApplications=result.applications||[];}
     function teamView(entry){
-      const profile=entry.partner_profiles||{},id=entry.partner_profile_id,role=entry.member_role,opened=openTeams.has(id),team=teams.get(id),teamEnabled=profile.partner_type==='salon_spa_studio';
-      let html='<section class="partner-team-block"><button type="button" class="btn g" data-partner-action="toggle-team" data-profile="'+esc(id)+'">'+(opened?'Сховати':'Відкрити')+(teamEnabled?' керування командою':' реферальну програму')+'</button>';
+      const profile=partnerProfileOf(entry),id=entry.partner_profile_id,role=entry.member_role,opened=openTeams.has(id),team=teams.get(id),teamEnabled=profile.partner_type==='salon_spa_studio';
+      const teamCount=(team?.specialists||[]).filter(x=>['pending','active'].includes(x.status)).length;
+      const teamActionLabel=teamEnabled?(opened?'Сховати керування командою':(['owner','manager'].includes(role)&&teamCount===0?'Створити команду':(['owner','manager'].includes(role)?'Керувати командою':'Переглянути команду'))):(opened?'Сховати реферальну програму':'Відкрити реферальну програму');
+      let html='<section class="partner-team-block">'+(teamEnabled?'<div class="partner-team-cta"><div><b>Команда салону / SPA</b><small>'+(teamCount?'У команді або очікують підтвердження: '+teamCount:'Додайте першого спеціаліста, щоб сформувати команду.')+'</small></div>':'')+'<button type="button" class="btn primary" data-partner-action="toggle-team" data-profile="'+esc(id)+'">'+teamActionLabel+'</button>'+(teamEnabled?'</div>':'');
       if(!opened)return html+'</section>';
       if(!team)return html+'<p class="muted">Команда ще не завантажена.</p></section>';
       if(team.error)return html+'<p class="muted">Не вдалося завантажити команду. Перевірте з’єднання та спробуйте ще раз.</p><button type="button" class="chip" data-partner-action="retry-team" data-profile="'+esc(id)+'">Повторити завантаження</button></section>';
@@ -101,8 +104,9 @@
       if(inviteToken)html+='<div class="card col partner-incoming-invite"><h3>Вас запросили до партнерства</h3><p>Підтвердіть запрошення, щоб приєднатися до профілю або стати його власником.</p><button class="btn primary" type="button" data-partner-action="accept-link">Прийняти запрошення</button></div>';
       if((inv.received||[]).length)html+='<div class="card col"><h3>Запрошення для вас</h3>'+(inv.received||[]).map(x=>'<div class="partner-invite-row"><span><b>'+esc(x.partner_profiles?.display_name||'Партнерська команда')+'</b><small>'+esc(methods[x.invite_method]||x.invite_method)+' · до '+fd(x.expires_at)+'</small></span><button class="btn" type="button" data-partner-action="accept" data-id="'+esc(x.id)+'">Прийняти</button></div>').join('')+'</div>';
       if((S.partnerSpecialistInvitations||[]).length)html+='<div class="card col"><h3>Запрошення приєднатися до команди салону</h3><p class="muted">Ваш профіль спеціаліста не буде переданий салону без вашої згоди. Ви можете прийняти або відхилити кожне запрошення.</p>'+(S.partnerSpecialistInvitations||[]).map(x=>'<div class="partner-invite-row"><span><b>'+esc(x.partner_profiles?.display_name||'Салон / студія')+'</b><small>Запрошення від '+fd(x.created_at)+'</small></span><div class="row"><button class="btn primary" type="button" data-partner-action="accept-specialist-invite" data-id="'+esc(x.id)+'">Погодитися</button><button class="btn danger" type="button" data-partner-action="decline-specialist-invite" data-id="'+esc(x.id)+'">Відхилити</button></div></div>').join('')+'</div>';
+      if(S.me?.user?.role==='partner'&&!profiles.length)html+='<div class="card col partner-profile-missing"><h3>Партнерський профіль не підключено</h3><p>Ваш акаунт має роль партнера, але активний профіль партнера не повернувся з сервера. Оновіть дані; якщо повідомлення не зникне, адміністратору потрібно перевірити ваш запис у складі власників або учасників профілю.</p><button class="btn primary" type="button" data-partner-action="reload">Оновити партнерський доступ</button></div>';
       if(profiles.length)html+='<div class="card col"><h3>Мої партнерські профілі</h3>'+profiles.map(x=>{
-        const p=x.partner_profiles||{},typeLabel=types.find(t=>t[0]===p.partner_type)?.[1]||p.partner_type||'Партнер';
+        const p=partnerProfileOf(x),typeLabel=types.find(t=>t[0]===p.partner_type)?.[1]||p.partner_type||'Партнер';
         const edit=x.member_role==='owner'?'<form class="partner-profile-edit" data-partner-profile-form="'+esc(x.partner_profile_id)+'"><h4>Дані партнерського профілю</h4><label>Назва</label><input name="display_name" maxlength="160" required value="'+esc(p.display_name||'')+'"><label>Опис</label><textarea name="description" maxlength="3000" rows="3">'+esc(p.description||'')+'</textarea><label>Контактний телефон</label><input name="phone" maxlength="30" value="'+esc(p.phone||'')+'"><label>Контактний email</label><input name="email" type="email" maxlength="254" value="'+esc(p.email||'')+'"><label>Сайт</label><input name="website" type="url" maxlength="300" value="'+esc(p.website||'')+'"><label>Посилання на логотип</label><input name="logo_url" type="url" maxlength="500" value="'+esc(p.logo_url||'')+'" placeholder="https://..."><label>Місто / адреса</label><input name="location" maxlength="300" value="'+esc(p.location||'')+'"><label class="partner-public-consent"><input name="is_public" type="checkbox" value="true" '+(p.is_public?'checked':'')+'> Дозволяю публічно показувати назву, опис, логотип, контакти, сайт і місцезнаходження партнера в каталозі Masaj.pt.</label><button class="btn g" type="submit">Зберегти дані профілю</button></form>':'';
         return '<div class="partner-profile-row"><div><b>'+esc(p.display_name||'Партнер')+'</b><small>'+esc(typeLabel)+' · '+(x.member_role==='owner'?'Власник':x.member_role==='manager'?'Менеджер':'Учасник')+' · '+esc(statuses[p.status]||p.status||'')+'</small></div></div>'+edit+teamView(x);
       }).join('')+'</div>';
