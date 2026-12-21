@@ -709,8 +709,8 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (memberError) throw dbError(memberError);
       const { data: instructor, error: instructorError } = await sb.from("training_center_instructors").select("id,full_name").eq("partner_profile_id",profileId).eq("user_id",user.id).eq("is_active",true).maybeSingle();
       if (instructorError) throw dbError(instructorError);
-      if (!membership && !instructor) throw new HttpError(403,"Немає доступу до навчального центру");
       const canManage = ["owner","manager"].includes(membership?.member_role);
+      if (!canManage && !instructor) throw new HttpError(403,"Немає доступу до навчального центру");
       let courseQuery = sb.from("training_courses").select("id,partner_profile_id,instructor_id,title,description,curriculum,duration_label,price,status,created_at,updated_at").eq("partner_profile_id",profileId).order("created_at",{ascending:false});
       if (!canManage && instructor) courseQuery = courseQuery.eq("instructor_id",instructor.id);
       const { data: courses, error: courseError } = await courseQuery;
@@ -808,10 +808,13 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         instructor = data;
       }
       if (targetUser?.id) {
-        const { data: existingMembership, error: existingError } = await sb.from("partner_members").select("id").eq("partner_profile_id",profileId).eq("user_id",targetUser.id).maybeSingle();
+        const { data: existingMembership, error: existingError } = await sb.from("partner_members").select("id,status").eq("partner_profile_id",profileId).eq("user_id",targetUser.id).maybeSingle();
         if (existingError) throw dbError(existingError);
         if (!existingMembership) {
           const { error } = await sb.from("partner_members").insert({partner_profile_id:profileId,user_id:targetUser.id,member_role:"member",status:"active",invited_by_user_id:user.id,accepted_at:new Date().toISOString(),membership_source:"admin"});
+          if (error) throw dbError(error);
+        } else if (existingMembership.status !== "active") {
+          const { error } = await sb.from("partner_members").update({status:"active",member_role:"member",invited_by_user_id:user.id,accepted_at:new Date().toISOString()}).eq("id",existingMembership.id);
           if (error) throw dbError(error);
         }
       }
@@ -835,11 +838,14 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (profile?.partner_type !== "training_center" || profile.status !== "approved") throw new HttpError(403,"Навчальний центр недоступний");
       const { error: updateError } = await sb.from("training_center_instructors").update({user_id:user.id,invite_status:"accepted",invite_token_hash:null,invite_expires_at:null,updated_at:new Date().toISOString()}).eq("id",instructor.id);
       if (updateError) throw dbError(updateError);
-      const { data: membership, error: membershipError } = await sb.from("partner_members").select("id").eq("partner_profile_id",instructor.partner_profile_id).eq("user_id",user.id).maybeSingle();
+      const { data: membership, error: membershipError } = await sb.from("partner_members").select("id,status").eq("partner_profile_id",instructor.partner_profile_id).eq("user_id",user.id).maybeSingle();
       if (membershipError) throw dbError(membershipError);
       if (!membership) {
         const { error: insertError } = await sb.from("partner_members").insert({partner_profile_id:instructor.partner_profile_id,user_id:user.id,member_role:"member",status:"active",invited_by_user_id:user.id,accepted_at:new Date().toISOString(),membership_source:"admin"});
         if (insertError) throw dbError(insertError);
+      } else if (membership.status !== "active") {
+        const { error: activateError } = await sb.from("partner_members").update({status:"active",member_role:"member",accepted_at:new Date().toISOString()}).eq("id",membership.id);
+        if (activateError) throw dbError(activateError);
       }
       return { ok:true, profile_id:instructor.partner_profile_id };
     }
@@ -899,6 +905,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const patch = { status:decision, admin_note:str(body.admin_note,2000,"Коментар"), certificate_status:issueCertificate?"issued":"not_issued", certificate_number:issueCertificate?(certificateNumber || ("MASAJ-"+new Date().getFullYear()+"-"+enrollmentId.slice(0,8).toUpperCase())):null, certificate_issued_at:issueCertificate?new Date().toISOString():null, updated_at:new Date().toISOString() };
       const { data, error } = await sb.from("training_course_enrollments").update(patch).eq("id",enrollmentId).select("*").single();
       if (error) throw dbError(error);
+      await sb.from("user_notifications").insert({recipient_user_id:enrollment.user_id,notification_type:"training_enrollment_"+decision,title:decision==="approved"?"Вас зараховано на навчання":"Заявку на навчання відхилено",body:decision==="approved"?"Навчальний центр підтвердив вашу участь у курсі.":"Навчальний центр оновив статус вашої заявки.",data:{enrollment_id:enrollmentId,course_id:course.id,certificate_issued:issueCertificate},dedupe_key:"training-enrollment-review:"+enrollmentId+":"+decision+":"+String(issueCertificate)});
       await audit(user.telegram_id ?? null,"training_enrollment_"+decision,enrollmentId,{course_id:course.id,certificate_issued:issueCertificate});
       return { enrollment:data };
     }
@@ -906,7 +913,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     case "POST /training/enroll": {
       if (["admin","moderator"].includes(user.role)) throw new HttpError(403,"Адміністраторські акаунти не можуть подавати заявки слухачів");
       const courseId = uuid(body.course_id), sessionId = uuid(body.session_id);
-      const { data: course, error: courseError } = await sb.from("training_courses").select("id,partner_profile_id,title,status,price").eq("id",courseId).maybeSingle();
+      const { data: course, error: courseError } = await sb.from("training_courses").select("id,partner_profile_id,title,status,price,partner_profiles(owner_user_id,display_name)").eq("id",courseId).maybeSingle();
       if (courseError) throw dbError(courseError);
       if (!course || course.status !== "published") throw new HttpError(404,"Курс зараз недоступний для запису");
       const { data: session, error: sessionError } = await sb.from("training_course_sessions").select("id,capacity,status,starts_at").eq("id",sessionId).eq("course_id",courseId).maybeSingle();
@@ -923,6 +930,8 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (existing) throw new HttpError(409,"Ви вже подали заявку на цю групу");
       const { data, error } = await sb.from("training_course_enrollments").insert({course_id:courseId,session_id:sessionId,user_id:user.id,full_name:fullName,phone,status:"new"}).select("id,status,created_at").single();
       if (error) throw dbError(error);
+      const center = Array.isArray(course.partner_profiles) ? course.partner_profiles[0] : course.partner_profiles;
+      if (center?.owner_user_id) await sb.from("user_notifications").insert({recipient_user_id:center.owner_user_id,notification_type:"training_enrollment_new",title:"Нова заявка на навчання",body:"Надійшла нова заявка на курс «"+course.title+"». Перегляньте її в кабінеті навчального центру.",data:{enrollment_id:data.id,course_id:courseId},dedupe_key:"training-enrollment:"+data.id});
       await audit(user.telegram_id ?? null,"training_course_enrollment_created",data.id,{course_id:courseId,session_id:sessionId});
       return { enrollment:data };
     }
