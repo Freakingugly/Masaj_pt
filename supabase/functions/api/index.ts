@@ -936,8 +936,16 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const { data: existing, error: existingError } = await sb.from("training_course_enrollments").select("id,status").eq("course_id",courseId).eq("session_id",sessionId).eq("user_id",user.id).neq("status","cancelled").maybeSingle();
       if (existingError) throw dbError(existingError);
       if (existing) throw new HttpError(409,"Ви вже подали заявку на цю групу");
-      const { data, error } = await sb.from("training_course_enrollments").insert({course_id:courseId,session_id:sessionId,user_id:user.id,full_name:fullName,phone,status:"new"}).select("id,status,created_at").single();
-      if (error) throw dbError(error);
+      const { data: reserved, error } = await sb.rpc("reserve_training_course_enrollment",{p_course_id:courseId,p_session_id:sessionId,p_user_id:user.id,p_full_name:fullName,p_phone:phone});
+      if (error) {
+        const message = String(error.message ?? "");
+        if (message.includes("No available places")) throw new HttpError(409,"У цій групі вже немає вільних місць");
+        if (message.includes("Already enrolled")) throw new HttpError(409,"Ви вже подали заявку на цю групу");
+        if (message.includes("no longer available")) throw new HttpError(404,"Ця група вже недоступна");
+        throw dbError(error);
+      }
+      const data = Array.isArray(reserved) ? reserved[0] : reserved;
+      if (!data?.id) throw new HttpError(409,"Не вдалося зарезервувати місце в групі");
       const center = Array.isArray(course.partner_profiles) ? course.partner_profiles[0] : course.partner_profiles;
       if (center?.owner_user_id) await sb.from("user_notifications").insert({recipient_user_id:center.owner_user_id,notification_type:"training_enrollment_new",title:"Нова заявка на навчання",body:"Надійшла нова заявка на курс «"+course.title+"». Перегляньте її в кабінеті навчального центру.",data:{enrollment_id:data.id,course_id:courseId},dedupe_key:"training-enrollment:"+data.id});
       await audit(user.telegram_id ?? null,"training_course_enrollment_created",data.id,{course_id:courseId,session_id:sessionId});
