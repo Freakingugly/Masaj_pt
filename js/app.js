@@ -224,9 +224,9 @@ async function refreshVisibleNotifications(){
   }catch(error){console.warn('notification refresh',error)}
   finally{notificationPollBusy=false;}
 }
-const notificationPollTimer=setInterval(refreshVisibleNotifications,30000);
+const notificationPollTimer=setInterval(refreshVisibleNotifications,8000);
 
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshVisibleAppointments()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){refreshVisibleAppointments();refreshVisibleNotifications()}});
 
 (async function init(){
   if(window.location.hash.includes('type=recovery')){render();return}
