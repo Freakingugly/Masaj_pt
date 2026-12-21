@@ -1,6 +1,6 @@
 import {
   sb, tg, esc, hhmm, fmtDate, audit, ensureUser, loadAppointment, appointmentBody, staffKeyboard,
-  decideAppointment, BOT_TOKEN, ADMIN_ID, TZ,
+  decideAppointment, createInAppNotification, sendTrackedTelegramNotification, BOT_TOKEN, ADMIN_ID, TZ,
 } from "./shared.ts";
 import { countAppointmentsOutsideWeeklySchedule } from "./schedule-guards.mjs";
 import { linkTelegramProfile, verifyBrowserSession as verifyBrowserSessionWithClient, verifyConfirmedAuthUser as verifyConfirmedAuthUserWithClient } from "./browser-auth.ts";
@@ -449,7 +449,15 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       ]);
       if (error) throw dbError(error);
       if (countError) throw dbError(countError);
-      return { notifications: data ?? [], unread_count: count ?? 0 };
+      const notificationIds = (data ?? []).map((item: Any) => item.id);
+      const { data: deliveries, error: deliveryError } = notificationIds.length
+        ? await sb.from("notification_deliveries").select("notification_id,channel,status,error_message,attempted_at,delivered_at")
+            .in("notification_id", notificationIds)
+        : { data: [], error: null };
+      if (deliveryError) throw dbError(deliveryError);
+      return { notifications: (data ?? []).map((item: Any) => ({
+        ...item, deliveries: (deliveries ?? []).filter((delivery: Any) => delivery.notification_id === item.id),
+      })), unread_count: count ?? 0 };
     }
 
     case "POST /notifications/read": {
@@ -494,13 +502,14 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         email, email_normalized: email, phone, phone_normalized: phone, submitted_data: details,
       }).select("id,partner_type,applicant_name,status,created_at").single();
       if (error) throw dbError(error);
-      await sb.from("user_notifications").insert({
+      const notificationId = await createInAppNotification({
         recipient_user_id: user.id, notification_type: "partner_application_submitted",
         title: "Партнерську заявку надіслано",
         body: "Адміністратор перевірить заявку та повідомить про результат.",
         data: { application_id: data.id },
         dedupe_key: "partner-application-submitted:" + data.id,
       });
+      await sendTrackedTelegramNotification(notificationId, user.id, "Вашу партнерську заявку на Masaj.pt надіслано. Адміністратор перевірить її та повідомить про результат.");
       await audit(user.telegram_id ?? null, "partner_application_submitted", data.id, { partner_type: partnerType });
       return { application: data };
     }
