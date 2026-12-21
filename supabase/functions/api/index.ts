@@ -1804,7 +1804,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     case "GET /days": {
       const month = q.get("month"); // YYYY-MM
       if (!month || !/^\d{4}-\d{2}$/.test(month)) throw bad("Некоректний місяць");
-      const { specialist, service } = await loadPair(user, q.get("specialist_id"), q.get("service_id"));
+      const { specialist, service } = await loadPair(user, q.get("specialist_id"), q.get("service_id"), q.get("salon_profile_id"));
       const now = kyivNow();
       let from = month + "-01";
       const last = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10);
