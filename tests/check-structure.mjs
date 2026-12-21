@@ -29,6 +29,7 @@ const fkIndexMigration = await readFile(new URL("../supabase/migrations/20261221
 const trainingCenterMigration = await readFile(new URL("../supabase/migrations/20261221094004_training_center_courses.sql", import.meta.url), "utf8");
 const trainingInstructorInviteMigration = await readFile(new URL("../supabase/migrations/20261221094037_training_center_instructor_invites.sql", import.meta.url), "utf8");
 const atomicTrainingEnrollmentMigration = await readFile(new URL("../supabase/migrations/20261221095210_atomic_training_course_enrollment.sql", import.meta.url), "utf8");
+const trainingCenterIndexMigration = await readFile(new URL("../supabase/migrations/20261221095418_training_center_foreign_key_indexes.sql", import.meta.url), "utf8");
 const partnerOwnerClaimMigration = await readFile(new URL("../supabase/migrations/20261218140000_promote_owner_role_after_claim.sql", import.meta.url), "utf8");
 const browserAuthSource = await readFile(new URL("../supabase/functions/api/browser-auth.ts", import.meta.url), "utf8");
 const telegramBotSource = await readFile(new URL("../supabase/functions/telegram-bot/index.ts", import.meta.url), "utf8");
@@ -738,3 +739,5 @@ assert.ok(partnerModule.includes("kyivIso=value=>") && partnerModule.includes("t
 
 assert.ok(atomicTrainingEnrollmentMigration.includes("for update") && atomicTrainingEnrollmentMigration.includes("No available places") && atomicTrainingEnrollmentMigration.includes("to service_role"), "Training group seat reservation is atomic and the database function is service-role-only");
 assert.ok(apiSource.includes('rpc("reserve_training_course_enrollment"'), "Enrollment requests use the atomic seat reservation function to prevent group overbooking");
+
+assert.ok(trainingCenterIndexMigration.includes("training_center_instructors_created_by_user_id_idx") && trainingCenterIndexMigration.includes("training_courses_created_by_user_id_idx"), "Training center creator foreign keys have supporting indexes");
