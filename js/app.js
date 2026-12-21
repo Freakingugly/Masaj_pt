@@ -180,7 +180,7 @@ async function startAuthenticatedApp(){
     // Optional panels must not delay first paint after authentication.
     loadPublicReviews(1).then(()=>{if(S.tab==='home')render();}).catch(error=>{S.publicReviews=[];console.warn('public reviews unavailable',error)});
     const previousUnread=S.notificationUnread||0;
-    notificationArea.load().then(()=>{if((S.notificationUnread||0)!==previousUnread)render();}).catch(error=>console.warn('notifications unavailable',error));
+    notificationArea.load().then(()=>{if(S.tab==='notifications'||(S.notificationUnread||0)!==previousUnread)render();}).catch(error=>console.warn('notifications unavailable',error));
   }catch(e){
     S.me=null;S.cat=null;
     if(!hasTelegram&&String(e.message||'').includes("Обліковий запис ще не повʼязаний із профілем Masaj.pt")){S.browserNeedsProfile=true;S.authMessage='';render();return;}
