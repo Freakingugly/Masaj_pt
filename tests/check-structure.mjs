@@ -681,6 +681,8 @@ assert.ok(apiSource.includes("target_account_found: !!targetUser?.id") && apiSou
 assert.ok(adminModule.includes('data-a="admin-partner-invite"') && adminActionsModule.includes("admin-partner-invite"), "Admin partner profile view has a working invite action");
 assert.ok(apiSource.includes('invite_method: targetPhone ? "phone" : "link"') && apiSource.includes("partner_invite=") && apiSource.includes("target_phone_normalized: targetPhone"), "Admin phone-bound invite links can be accepted after registration without requiring a verified email");
 assert.ok(partnerModule.includes("inv.admin_target_email"), "Partner team invitation list shows the email targeted by an administrator");
+assert.ok(partnerModule.includes("partner-overview-stats") && partnerModule.includes("partner-section-nav") && partnerModule.includes('id="partner-profiles"') && partnerModule.includes('id="partner-applications"') && partnerModule.includes('id="partner-directory"'), "Partner cabinet has a responsive overview, section navigation and stable anchors for profiles, applications and directory");
+assert.ok(css.includes(".partner-overview-stats") && css.includes(".partner-section-nav") && css.includes("@media(max-width:520px)"), "Partner cabinet visual system includes responsive overview, sticky navigation and mobile layouts");
 console.log("Partner referral and owner/manager permission regression checks passed.");
 
 // Deferred admin-created partner ownership: referral exists before registration and Telegram contact is required to claim.
