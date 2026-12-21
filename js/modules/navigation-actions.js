@@ -13,9 +13,14 @@
         return true;
       }
       if (a==='more') { S.moreMenuOpen=!S.moreMenuOpen;render();return true; }
+      if (a=='tab' && d.v==='training') {
+        S.moreMenuOpen=false;
+        run(async()=>{await root.MasajPartnerAreaInstance.load();const allowed=(S.partnerProfiles||[]).some(x=>{const p=x.partner_profiles;return (Array.isArray(p)?p[0]:p)?.partner_type==='training_center';});if(!allowed){say('Для цього акаунта немає активного доступу до навчального центру.');S.tab='partners';}else S.tab='training';render();});
+        return true;
+      }
       if (a=='tab') {
         S.moreMenuOpen=false;
-        const allowed={notifications:['patient','specialist','admin','moderator','partner'],book:['patient','partner','specialist','admin'],mine:['patient','partner','specialist','admin'],profile:['patient','partner'],partners:['patient','specialist','admin','moderator','partner'],moderation:['admin','moderator'],cab:['specialist','admin','partner'],support:['patient','specialist','admin','moderator','partner'],legal:['patient','specialist','admin','moderator','partner'],admin:['admin']};if(!allowed[d.v]||!allowed[d.v].includes(S.me?.user?.role)||(d.v==='cab'&&S.me?.user?.role==='partner'&&!(S.partnerTeamSpecialists||[]).length)){say('Ця вкладка недоступна для вашої ролі або у вас ще немає приєднаних спеціалістів.');return true;}
+        const allowed={training:['patient','specialist','admin','moderator','partner'],notifications:['patient','specialist','admin','moderator','partner'],book:['patient','partner','specialist','admin'],mine:['patient','partner','specialist','admin'],profile:['patient','partner'],partners:['patient','specialist','admin','moderator','partner'],moderation:['admin','moderator'],cab:['specialist','admin','partner'],support:['patient','specialist','admin','moderator','partner'],legal:['patient','specialist','admin','moderator','partner'],admin:['admin']};if(!allowed[d.v]||!allowed[d.v].includes(S.me?.user?.role)||(d.v==='cab'&&S.me?.user?.role==='partner'&&!(S.partnerTeamSpecialists||[]).length)){say('Ця вкладка недоступна для вашої ролі або у вас ще немає приєднаних спеціалістів.');return true;}
         {if(S.chatId){S.chatId=null;S.chatData=null;stopChatPolling()}S.tab=d.v;if(S.tab==='notifications')run(async()=>{await root.MasajNotificationAreaInstance.load();render()});else if(S.tab=='mine')loadMine();else if(S.tab==='profile')run(async()=>{S.patientProfile=null;await loadPatientProfile()});else if(S.tab==='partners')run(async()=>{await root.MasajPartnerAreaInstance.load();render()});else if(S.tab==='moderation')run(async()=>{await root.MasajPartnerAreaInstance.loadReview();render()});else if(S.tab=='cab')loadCab();else if(S.tab=='support'){if(S.me.user.role==='moderator'){run(async()=>{S.adminSupport=(await api('/admin/support'+(S.supportFilter!=='all'?'?status='+S.supportFilter:''))).tickets;render()})}else{S.supportTickets=null;run(async()=>{S.supportTickets=(await api('/support/tickets')).tickets})}}else if(S.tab=='admin'){S.at='overview';S.editSpec=undefined;S.editSvc=undefined;loadAdmin()}else render()}
         return true;
       }
