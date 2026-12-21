@@ -972,3 +972,7 @@ label{font-weight:700}
 @media(prefers-reduced-motion:reduce){
  .btn,.chip,.card{transition:none}
 }
+
+
+/* Clear salon team setup call-to-action and partner access diagnostics. */
+.partner-team-cta{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:14px 16px;margin:12px 0;border:1px solid rgba(16,128,98,.2);border-radius:16px;background:linear-gradient(135deg,rgba(16,128,98,.09),rgba(212,175,112,.10))}.partner-team-cta>div{display:grid;gap:4px}.partner-team-cta small{color:var(--muted,#718096);line-height:1.45}.partner-profile-missing{border:1px solid rgba(196,137,53,.35);background:rgba(196,137,53,.07)}.partner-profile-missing p{line-height:1.55}
