@@ -80,7 +80,7 @@ assert.ok(js.includes('id="browser-profile-onboarding"') && js.includes("api('/a
 assert.ok(js.includes("masaj_partner_invite_pending") && js.includes("openPartnerCabinet"), "Saved partner invitations automatically reopen the partner cabinet after browser onboarding");
 assert.ok(js.includes('data-auth-action="logout"') && js.includes("action==='logout'"), "Browser profile onboarding lets users sign out safely");
 assert.ok(js.includes("S.tab==='notifications'?notificationArea.view()") && js.includes("notificationArea.bind()") && js.includes("nav-badge"), "App renders notification center and unread count badge");
-assert.ok(html.includes("styles.css?v=20261221.09") && html.includes("patient-area.js?v=20261221.01") && html.includes("partner-area.js?v=20261221.08") && html.includes("navigation-actions.js?v=20261221.08") && html.includes("app.js?v=20261221.10") && html.includes("admin-area.js?v=20261218.08") && html.includes("admin-actions.js?v=20261218.07"), "Updated static assets use new cache-busting versions so browsers load the latest UI");
+assert.ok(html.includes("styles.css?v=20261221.09") && html.includes("patient-area.js?v=20261221.01") && html.includes("partner-area.js?v=20261221.09") && html.includes("navigation-actions.js?v=20261221.08") && html.includes("app.js?v=20261221.10") && html.includes("admin-area.js?v=20261218.08") && html.includes("admin-actions.js?v=20261218.07"), "Updated static assets use new cache-busting versions so browsers load the latest UI");
 assert.ok(js.includes("refreshVisibleNotifications") && js.includes("setInterval(refreshVisibleNotifications,8000)"), "Unread notification badge refreshes while the app remains open");
 assert.ok(js.includes("await notificationArea.load()") && js.includes("else if(me.user.role==='partner'){await partnerArea.load();}") && js.includes("S.authMessage='';render();"), "Role-dependent data is loaded before the authenticated app is first rendered");
 assert.ok(js.includes("const [me,cat]=await Promise.all([api('/me'),api('/catalog')])") && js.indexOf("S.authMessage='';render();") < js.indexOf("loadPublicReviews(1).then"), "Authenticated UI renders before optional public reviews and notification requests complete");
@@ -732,3 +732,5 @@ assert.ok(js.includes("partnerArea.trainingView()") && js.includes("Кабіне
 
 assert.ok(partnerModule.includes("data-training-action=\"edit-instructor\"") && partnerModule.includes("data-training-action=\"edit-session\""), "Training center managers can edit instructor profiles and group schedules");
 assert.ok(partnerModule.includes("data-training-action=\"certificate\"") && apiSource.includes("certificate_issued_at"), "Training center can track issued learner certificates");
+
+assert.ok(partnerModule.includes("kyivIso=value=>") && partnerModule.includes("timeZone:'Europe/Kyiv'"), "Training group times are saved and edited in the Kyiv time zone regardless of device time zone");
