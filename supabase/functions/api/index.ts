@@ -1541,7 +1541,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         sb.from("patient_service_equipment_charges").select("specialist_id,service_id").eq("patient_user_id", user.id),
         sb.from("partner_profiles").select("id,display_name,description,location,location_settings,phone,website,public_slug").eq("partner_type","salon_spa_studio").eq("status","approved").eq("is_public",true).order("display_name"),
         sb.from("partner_team_specialists").select("partner_profile_id,specialist_id").eq("status","active"),
-        sb.from("partner_profiles").select("id,display_name,description,location,phone,website,public_slug").eq("partner_type","training_center").eq("status","approved").eq("is_public",true).order("display_name"),
+        sb.from("partner_profiles").select("id,display_name,description,location,location_settings,phone,website,public_slug").eq("partner_type","training_center").eq("status","approved").eq("is_public",true).order("display_name"),
         sb.from("training_courses").select("id,partner_profile_id,instructor_id,title,description,curriculum,duration_label,price").eq("status","published").order("title"),
         sb.from("training_center_instructors").select("id,partner_profile_id,full_name,bio,credentials").eq("is_active",true),
         sb.from("training_course_sessions").select("id,course_id,starts_at,ends_at,location,delivery_mode,capacity,status").eq("status","scheduled").gte("starts_at",new Date().toISOString()).order("starts_at"),
