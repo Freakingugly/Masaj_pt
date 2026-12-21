@@ -9,7 +9,17 @@ const SECRET = Deno.env.get("TELEGRAM_WEBHOOK_SECRET") ?? "";
 const STATE_TTL_MS = 24 * 3600 * 1000;
 const QUICK_REASONS: Record<string, string | null> = { b: "Зайнятий час", m: "Потрібне перенесення", n: null };
 
-const webAppKeyboard = { inline_keyboard: [[{ text: "🗓 Записатися на масаж", web_app: { url: MINI_APP_URL } }]] };
+const webAppKeyboard = { inline_keyboard: [
+  [{ text: "🗓 Записатися на масаж", web_app: { url: MINI_APP_URL } }],
+  [{ text: "🤝 Партнерський розділ", web_app: { url: MINI_APP_URL + "?open=partners" } }],
+] };
+const partnerWebAppKeyboard = { inline_keyboard: [[{ text: "🤝 Відкрити партнерський кабінет", web_app: { url: MINI_APP_URL + "?open=partners" } }]] };
+const BOT_COMMANDS = [
+  { command: "start", description: "Відкрити Masaj.pt" },
+  { command: "partner", description: "Партнерський розділ і кабінет" },
+  { command: "help", description: "Допомога та команди бота" },
+  { command: "stop", description: "Завершити діалог із пацієнтом" },
+];
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("ok");
@@ -277,6 +287,7 @@ async function onMessage(msg: Any) {
   if (st && !fresh) await clearState(from.id);
 
   if (text?.startsWith("/start")) {
+    await tg("setMyCommands", { commands: BOT_COMMANDS });
     if (st) await clearState(from.id);
     const startParam = text.split(" ")[1] || "";
     if (startParam === "verifyphone") {
@@ -311,6 +322,30 @@ async function onMessage(msg: Any) {
     await tg("sendMessage", {
       chat_id: from.id,
       text: "Вітаю! 🌿 Це бот запису на масаж. Натисніть кнопку нижче, щоб обрати майстра, послугу та зручний час." + staff,
+      reply_markup: webAppKeyboard,
+    });
+    return;
+  }
+
+  if (text?.startsWith("/partner")) {
+    if (st?.state === "bridge") {
+      await clearState(from.id);
+      if (st.payload?.peer) await clearState(st.payload.peer);
+    }
+    await tg("sendMessage", {
+      chat_id: from.id,
+      text: user.role === "partner"
+        ? "🤝 Відкрийте партнерський кабінет Masaj.pt, щоб керувати профілем, запрошеннями та командою (якщо для вашої категорії доступне керування командою)."
+        : "🤝 Відкрийте партнерський розділ Masaj.pt, щоб подати заявку на партнерство, переглянути запрошення або керувати партнерським профілем.",
+      reply_markup: partnerWebAppKeyboard,
+    });
+    return;
+  }
+
+  if (text?.startsWith("/help")) {
+    await tg("sendMessage", {
+      chat_id: from.id,
+      text: "Команди Masaj.pt:\n/start — відкрити застосунок\n/partner — партнерський розділ і кабінет\n/stop — завершити діалог із пацієнтом.\n\nДля запису на масаж натисніть кнопку нижче.",
       reply_markup: webAppKeyboard,
     });
     return;
