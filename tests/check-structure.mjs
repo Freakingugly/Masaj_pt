@@ -666,7 +666,7 @@ assert.ok(apiSource.includes('const inviteRole = body.invite_role === "owner" ? 
 assert.ok(apiSource.includes('const invitationEmail = invitation.admin_target_email || invitation.target_email_normalized') && apiSource.includes('became_owner: !!invitation.admin_target_email'), "Invite acceptance checks the target email while only owner invitations transfer ownership");
 assert.ok(apiSource.includes("target_account_found: !!targetUser?.id") && apiSource.includes("partner_invitation"), "Admin invitations notify a matching existing app account when available");
 assert.ok(adminModule.includes('data-a="admin-partner-invite"') && adminActionsModule.includes("admin-partner-invite"), "Admin partner profile view has a working invite action");
-assert.ok(apiSource.includes('invite_method: "link"') && apiSource.includes("partner_invite=") && apiSource.includes("admin_target_email: targetEmail"), "Admin invite links can be accepted after registration without requiring a verified email");
+assert.ok(apiSource.includes('invite_method: targetPhone ? "phone" : "link"') && apiSource.includes("partner_invite=") && apiSource.includes("target_phone_normalized: targetPhone"), "Admin phone-bound invite links can be accepted after registration without requiring a verified email");
 assert.ok(partnerModule.includes("inv.admin_target_email"), "Partner team invitation list shows the email targeted by an administrator");
 console.log("Partner referral and owner/manager permission regression checks passed.");
 
