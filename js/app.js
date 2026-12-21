@@ -4,7 +4,7 @@ const {normPlace,specialistPlaces,placeKey}=window.MasajLocation;
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const say=m=>hasTelegram&&tg.showAlert?tg.showAlert(m):alert(m);
 const hap=t=>tg&&tg.HapticFeedback&&tg.HapticFeedback.selectionChanged();
-const S={authPanelOpen:false,authMessage:'',tab:'book',step:1,mode:'spec',spec:null,svc:null,off:0,days:[],date:null,slots:[],slot:null,f:{name:'',phone:'+380',comment:''},ct:'req',profile:null,publicReviews:[],reviewPage:1,reviewPages:1,reviewTotal:0,supportTickets:[],adminSupport:[],supportFilter:'all',minePage:10,mineFilter:'planned',staffPage:10,staffFilter:'planned',mineHideHistory:false};
+const S={authPanelOpen:false,authMessage:'',tab:'book',step:1,mode:'spec',spec:null,svc:null,salonSelected:null,salonBooking:false,off:0,days:[],date:null,slots:[],slot:null,f:{name:'',phone:'+380',comment:''},ct:'req',profile:null,publicReviews:[],reviewPage:1,reviewPages:1,reviewTotal:0,supportTickets:[],adminSupport:[],supportFilter:'all',minePage:10,mineFilter:'planned',staffPage:10,staffFilter:'planned',mineHideHistory:false};
 
 const api=window.MasajApi.createClient({baseUrl:API,getInitData:()=>tg?tg.initData:'',getAccessToken:()=>window.MasajAuth.getAccessToken()});
 const run=f=>f().catch(e=>say(e.message)).finally(render);
@@ -33,7 +33,7 @@ async function submit(){
 }
 function main(){
   if(S.step===1)return;
-  if(S.step===2)return run(async()=>{if(!S.svc)return say('Оберіть вид масажу');S.step=3;S.off=0;S.date=null;S.slot=null;S.slots=[];await loadDays()});
+  if(S.step===2)return run(async()=>{if(!S.svc)return say('Оберіть вид масажу');if(S.salonBooking&&!S.spec)return say('Оберіть майстра');S.step=3;S.off=0;S.date=null;S.slot=null;S.slots=[];await loadDays()});
   if(S.step===3)return run(async()=>{if(!S.date||!S.slot)return say('Оберіть дату та час');S.step=4});
   if(!S.f.name.trim()||S.f.name.trim().length<2)return say('Вкажіть ПІБ');
   if(!phoneOk(S.f.phone))return say('Вкажіть номер телефону повністю: +380 XX XXX-XX-XX');
@@ -146,7 +146,7 @@ function render(){
   if(!hasTelegram){renderBrowserAction();return}
   const mb=tg.MainButton,bk=tg.BackButton;
   if(S.tab=='book'){
-    const ready=S.step===1?false:S.step===2?!!S.svc:S.step===3?!!(S.date&&S.slot):true;
+    const ready=S.step===1?false:S.step===2?!!S.svc&&(!S.salonBooking||!!S.spec):S.step===3?!!(S.date&&S.slot):true;
     mb.setText(S.step===2?'До календаря':S.step===3?'До контактів':'Підтвердити запис');
     if(S.step===1)mb.hide();else{mb.show();ready?mb.enable():mb.disable()}
     mb.color=ready?'#cbd5e1':'#65748a';mb.setParams({color:ready?'#cbd5e1':'#65748a',text_color:'#142033'});

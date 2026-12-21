@@ -1,7 +1,7 @@
 (function(root){
   function createNavigationActions(deps){
     const {S,tg,$,run,say,render,discoverNearbySettlements,stopChatPolling,loadMine,loadCab,loadAdmin,isAdmin,rejectModal,loadPublicReviews,openRescheduleRequestModal,openChat,fetchStaffAppointments,spId,api,loadDays,loadPatientProfile}=deps;
-    const handled=new Set(["legal-open","legal-back","tab","more","admin-menu-open","admin-menu-close","atab","reviews-page","partner-review","mode","spec","svc","back-spec","back-service","month","spec-scroll","date","slot","chat-open","ct"]);
+    const handled=new Set(["legal-open","legal-back","tab","more","admin-menu-open","admin-menu-close","atab","reviews-page","partner-review","mode","spec","svc","back-spec","back-service","salon","salon-back","salon-service","salon-spec","month","spec-scroll","date","slot","chat-open","ct"]);
     function handle(a,d,el){
       if(!handled.has(a))return false;
       if (a==='legal-open') {
@@ -43,6 +43,10 @@
         {S.mode=d.v;render()}
         return true;
       }
+      if (a==='salon') { S.salonSelected=(S.cat.salons||[]).find(x=>x.id===d.id)||null;S.salonBooking=false;S.spec=null;S.svc=null;S.step=1;render();return true; }
+      if (a==='salon-back') { S.salonSelected=null;S.salonBooking=false;S.spec=null;S.svc=null;S.step=1;render();return true; }
+      if (a==='salon-service') { const service=S.salonSelected?.service_options?.find(x=>x.id===d.id);if(!service)return;S.svc={id:service.id,title:service.title,description:service.description,price:service.price,duration_minutes:service.duration_minutes,equipment_fee:0,equipment_fee_title:service.equipment_fee_title};S.spec=null;S.salonBooking=true;S.step=2;render();return true; }
+      if (a==='salon-spec') { const service=S.salonSelected?.service_options?.find(x=>x.id===S.svc?.id),person=service?.specialists?.find(x=>x.id===d.id),specialist=S.cat.specialists.find(x=>x.id===d.id);if(!person||!specialist)return;S.spec=specialist;S.svc=specialist.service_options.find(x=>x.id===service.id);render();return true; }
       if (a=='spec') {
         {const p=S.cat.specialists.find(x=>x.id==d.id);if(!p)return;S.spec=p;S.svc=null;S.step=2;render()}
         return true;
@@ -51,10 +55,7 @@
         {const s=S.spec?.service_options?.find(x=>x.id===d.id);if(!s)return;S.svc=s;S.date=null;S.slot=null;S.slots=[];render()}
         return true;
       }
-      if (a=='back-spec') {
-        {S.step=1;S.svc=null;render()}
-        return true;
-      }
+      if (a=='back-spec') { if(S.salonBooking){S.spec=null;S.svc=null;S.salonBooking=false;S.step=1;render()}else{S.step=1;S.svc=null;render()} return true; }
       if (a=='back-service') {
         {S.step=2;S.date=null;S.slot=null;S.slots=[];render()}
         return true;

@@ -78,7 +78,7 @@ assert.ok(js.includes('id="browser-profile-onboarding"') && js.includes("api('/a
 assert.ok(js.includes("masaj_partner_invite_pending") && js.includes("openPartnerCabinet"), "Saved partner invitations automatically reopen the partner cabinet after browser onboarding");
 assert.ok(js.includes('data-auth-action="logout"') && js.includes("action==='logout'"), "Browser profile onboarding lets users sign out safely");
 assert.ok(js.includes("S.tab==='notifications'?notificationArea.view()") && js.includes("notificationArea.bind()") && js.includes("nav-badge"), "App renders notification center and unread count badge");
-assert.ok(html.includes("styles.css?v=20261221.07") && html.includes("patient-area.js?v=20261221.01") && html.includes("partner-area.js?v=20261221.04") && html.includes("navigation-actions.js?v=20261221.05") && html.includes("app.js?v=20261221.07") && html.includes("admin-area.js?v=20261218.08") && html.includes("admin-actions.js?v=20261218.07"), "Updated static assets use new cache-busting versions so browsers load the latest UI");
+assert.ok(html.includes("styles.css?v=20261221.08") && html.includes("patient-area.js?v=20261221.01") && html.includes("partner-area.js?v=20261221.04") && html.includes("navigation-actions.js?v=20261221.06") && html.includes("app.js?v=20261221.08") && html.includes("admin-area.js?v=20261218.08") && html.includes("admin-actions.js?v=20261218.07"), "Updated static assets use new cache-busting versions so browsers load the latest UI");
 assert.ok(js.includes("refreshVisibleNotifications") && js.includes("setInterval(refreshVisibleNotifications,8000)"), "Unread notification badge refreshes while the app remains open");
 assert.ok(js.includes("await notificationArea.load()") && js.includes("else if(me.user.role==='partner'){await partnerArea.load();}") && js.includes("S.authMessage='';render();"), "Role-dependent data is loaded before the authenticated app is first rendered");
 assert.ok(js.includes("const [me,cat]=await Promise.all([api('/me'),api('/catalog')])") && js.indexOf("S.authMessage='';render();") < js.indexOf("loadPublicReviews(1).then"), "Authenticated UI renders before optional public reviews and notification requests complete");
@@ -708,6 +708,12 @@ assert.ok(patientModule.includes("(p.phone?'':'<div class=") && patientModule.in
 
 
 assert.ok(html.includes('telegram-web-app.js" defer') && html.includes('supabase-js@2" defer') && html.includes('tus.min.js" defer'), "Third-party scripts are deferred so they do not block HTML parsing");
-assert.ok(html.includes('app.js?v=20261221.07'), "Optimized startup code uses a fresh cache version so browsers load the updated script");
+assert.ok(html.includes('app.js?v=20261221.08'), "Optimized startup code uses a fresh cache version so browsers load the updated script");
 
 assert.equal((fkIndexMigration.match(/create index if not exists/g) || []).length, 12, "All 12 foreign-key indexes reported missing by Supabase Performance Advisor are tracked in migration history");
+
+assert.ok(apiSource.includes('partner_profiles").select("id,display_name,description,location,phone,website,public_slug') && apiSource.includes('partner_team_specialists").select("partner_profile_id,specialist_id").eq("status","active"'), "Public catalog includes approved public salons and active specialist team links");
+assert.ok(apiSource.includes('return { specialists, services: visibleServices, salons }') && apiSource.includes('service_options: [...serviceMap.values()]'), "Salon catalog groups active team services with eligible specialists and prices");
+assert.ok(bookingViewsModule.includes('data-a="salon-service"') && bookingViewsModule.includes('data-a="salon-spec"') && bookingViewsModule.includes('Послуги салону'), "Salon booking lets a client select a salon service and then an eligible specialist");
+assert.ok(navigationActionsModule.includes("if (a==='salon-service')") && navigationActionsModule.includes("if (a==='salon-spec')") && navigationActionsModule.includes("S.svc=specialist.service_options.find"), "Salon booking uses the selected specialist-specific service for availability and appointment creation");
+assert.ok(js.includes("S.salonBooking&&!S.spec") && js.includes("(!S.salonBooking||!!S.spec)"), "Salon booking cannot advance to calendar until an eligible specialist is selected");
