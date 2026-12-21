@@ -136,7 +136,7 @@ function render(){
     moderator:[['moderation','Модерація','Модерація','✓'],['partners','Партнери','Партнери','◇'],['notifications','Сповіщення','Сповіщення','♧'],['support','Допомога','Допомога','?'],['legal','Правила та умови','Правила','§']]
   };
   let navItems=(allNav[role]||allNav.patient).filter(([key])=>key!=='cab'||role!=='partner'||isStaff());
-  if(role==='partner'&&!isStaff())navItems=navItems.filter(([key])=>key!=='cab');
+  if(role==='partner'&&isStaff()&&!navItems.some(([key])=>key==='cab'))navItems.push(['cab','Кабінет спеціаліста','Кабінет','▦']);
   const primary=navItems.filter(([key])=>['book','mine','partners','notifications','cab','admin','moderation'].includes(key)).slice(0,4);
   const moreItems=navItems.filter(([key])=>!primary.some(item=>item[0]===key));
   const moreActive=moreItems.some(([key])=>S.tab===key);
