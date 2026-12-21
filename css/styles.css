@@ -976,3 +976,74 @@ label{font-weight:700}
 
 /* Clear salon team setup call-to-action and partner access diagnostics. */
 .partner-team-cta{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:14px 16px;margin:12px 0;border:1px solid rgba(16,128,98,.2);border-radius:16px;background:linear-gradient(135deg,rgba(16,128,98,.09),rgba(212,175,112,.10))}.partner-team-cta>div{display:grid;gap:4px}.partner-team-cta small{color:var(--muted,#718096);line-height:1.45}.partner-profile-missing{border:1px solid rgba(196,137,53,.35);background:rgba(196,137,53,.07)}.partner-profile-missing p{line-height:1.55}
+
+
+/* Professional partner workspace: clear hierarchy, compact overview and responsive section navigation. */
+.partner-page{max-width:1040px;gap:18px;padding-bottom:24px}
+.partner-page>header{padding:clamp(22px,4vw,34px);min-height:150px;display:flex;flex-direction:column;justify-content:center}
+.partner-page>header h2{font-size:clamp(27px,4vw,36px);letter-spacing:-.035em}
+.partner-page>header p{max-width:650px;margin:4px 0 0;line-height:1.65}
+.partner-overview{display:grid;grid-template-columns:minmax(180px,.85fr) minmax(0,2fr);gap:18px;align-items:center;padding:19px 21px;border:1px solid rgba(215,182,111,.2);border-radius:22px;background:linear-gradient(135deg,rgba(19,54,37,.96),rgba(10,31,22,.96));box-shadow:0 12px 30px rgba(0,0,0,.13)}
+.partner-overview-copy{display:grid;gap:5px}
+.partner-overview-copy>b{font-size:19px;color:#f2e5c6}
+.partner-overview-copy>small{font-size:13px;line-height:1.5;color:#bfd0c4}
+.partner-eyebrow{font-size:10px;font-weight:850;letter-spacing:.16em;color:#d9bd7b}
+.partner-overview-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.partner-overview-stats>a{display:grid;gap:3px;min-width:0;padding:12px 13px;border:1px solid rgba(215,182,111,.18);border-radius:15px;background:rgba(255,255,255,.045);text-decoration:none;transition:background .18s,border-color .18s}
+.partner-overview-stats>a:hover{background:rgba(215,182,111,.1);border-color:rgba(215,182,111,.42)}
+.partner-overview-stats b{font-size:24px;line-height:1.1;color:#f0d58f;font-variant-numeric:tabular-nums}
+.partner-overview-stats span{font-size:11px;color:#c6d5ca;white-space:nowrap}
+.partner-section-nav{position:sticky;top:8px;z-index:8;display:flex;gap:7px;overflow-x:auto;padding:7px;border:1px solid rgba(215,182,111,.18);border-radius:17px;background:rgba(9,30,21,.94);backdrop-filter:blur(14px);scrollbar-width:thin}
+.partner-section-nav a{display:flex;align-items:center;gap:7px;flex:0 0 auto;padding:10px 13px;border-radius:11px;color:#d8e4dc;text-decoration:none;font-size:12px;font-weight:750;white-space:nowrap}
+.partner-section-nav a:hover,.partner-section-nav a:focus-visible{outline:none;background:rgba(215,182,111,.12);color:#f4dfaa}
+.partner-section-nav a span{font-size:10px;color:#d9bd7b;letter-spacing:.08em}
+.partner-page [id^="partner-"]{scroll-margin-top:88px}
+.partner-page>.card{padding:clamp(16px,2.5vw,23px);border:1px solid rgba(215,182,111,.16);background:linear-gradient(145deg,rgba(22,55,39,.96),rgba(11,34,24,.97));box-shadow:0 10px 28px rgba(0,0,0,.12)}
+.partner-page>.card>h3{font-size:18px;letter-spacing:-.015em}
+.partner-profile-row{padding:16px 4px;border-bottom:1px solid rgba(215,182,111,.14)}
+.partner-profile-row>div{display:grid;gap:5px}
+.partner-profile-row small{line-height:1.5}
+.partner-profile-edit{margin:10px 0 16px}
+.partner-team-block{padding:0 0 6px}
+.partner-team-cta{padding:16px 18px;border-color:rgba(85,198,160,.28);background:linear-gradient(120deg,rgba(16,128,98,.15),rgba(212,175,112,.08))}
+.partner-team-cta b{font-size:15px;color:#f0dfb7}
+.partner-team-list{padding:17px;margin:12px 0;border-color:rgba(215,182,111,.16);background:rgba(4,22,15,.38)}
+.partner-team-list h4,.partner-team-block>h4{margin:8px 0 12px;color:#e8d7ae;font-size:14px;letter-spacing:.01em}
+.partner-member-row,.partner-invite-row{padding:13px 2px;border-color:rgba(215,182,111,.12)}
+.partner-member-row>div:first-child,.partner-invite-row>span:first-child{min-width:0}
+.partner-member-row b,.partner-invite-row b{color:#f0eadb}
+.partner-member-actions{gap:7px}
+.partner-member-actions .chip,.partner-invite-row .chip{font-size:11px}
+.partner-invite-form,.partner-specialist-invite-form{padding:17px;border-color:rgba(85,198,160,.22);background:rgba(4,22,15,.35)}
+.partner-referral-card{padding:18px;background:linear-gradient(145deg,rgba(215,182,111,.09),rgba(7,28,19,.35))}
+.partner-referral-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:13px}
+.partner-referral-stats>span{padding:12px;border:1px solid rgba(215,182,111,.15);border-radius:12px;background:rgba(0,0,0,.12)}
+.partner-referral-stats b{font-size:22px;color:#f0d58f}
+.partner-directory{scroll-margin-top:88px}
+.partner-directory-card{padding:16px 0;border-color:rgba(215,182,111,.13)}
+.partner-applications-card .partner-application-row{padding:15px 0}
+.partner-invite-entry .hint{line-height:1.55}
+.partner-page .btn,.partner-page .chip{transition:transform .18s ease,border-color .18s ease,background .18s ease}
+.partner-page .btn:focus-visible,.partner-page .chip:focus-visible,.partner-section-nav a:focus-visible{outline:2px solid #e4c77f;outline-offset:3px}
+@media(max-width:720px){
+ .partner-overview{grid-template-columns:1fr;gap:13px}
+ .partner-overview-stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .partner-section-nav{top:4px}
+}
+@media(max-width:520px){
+ .partner-page{gap:13px}
+ .partner-overview{padding:15px;border-radius:18px}
+ .partner-overview-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .partner-overview-stats>a{padding:11px}
+ .partner-section-nav{margin:0 -2px;border-radius:13px}
+ .partner-section-nav a{padding:10px 11px}
+ .partner-page>.card{border-radius:17px;padding:15px}
+ .partner-team-list{padding:13px}
+ .partner-team-cta{align-items:stretch}
+ .partner-team-cta>.btn{width:100%}
+ .partner-member-actions{width:100%}
+ .partner-member-actions .chip{flex:1 1 auto}
+}
+@media(prefers-reduced-motion:reduce){
+ .partner-overview-stats>a,.partner-page .btn,.partner-page .chip{transition:none}
+}
