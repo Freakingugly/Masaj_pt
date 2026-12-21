@@ -672,6 +672,6 @@ assert.ok(partnerModule.includes('звичайне реферальне поси
 assert.ok(partnerModule.includes("const accepted=await api('/partner/invitations/accept'") && partnerModule.includes("accepted.became_owner?"), "Accept invitation action correctly reports owner transfer versus team membership");
 
 assert.ok(js.includes('Підтвердити номер телефону') && js.includes('start=verifyphone') && js.includes('account-security-actions'), "Phone confirmation is shown beside the Telegram-linked account/security controls");
-assert.ok(appJs.includes('const linkedPhone=S.me?.user?.phone') && appJs.includes('const phoneConfirmAction=linkedPhone?') && appJs.includes('const phoneConfirmButton=linkedPhone?'), "Account security phone confirmation actions are hidden once the profile has a saved phone");
+assert.ok(js.includes('const linkedPhone=S.me?.user?.phone') && js.includes('const phoneConfirmAction=linkedPhone?') && js.includes('const phoneConfirmButton=linkedPhone?'), "Account security phone confirmation actions are hidden once the profile has a saved phone");
 assert.ok(patientModule.includes("(p.phone?'':'<div class=") && patientModule.includes("profile-contact-actions"), "Patient profile hides phone confirmation once a phone is saved");
 
