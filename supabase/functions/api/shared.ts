@@ -59,6 +59,74 @@ export const esc = (s: unknown) =>
 export const hhmm = (t: string) => String(t).slice(0, 5);
 export const fmtDate = (d: string) => String(d).split("-").reverse().join(".");
 
+export async function recordNotificationDelivery(
+  notificationId: string,
+  channel: "in_app" | "telegram" | "email",
+  status: "queued" | "sent" | "failed" | "skipped",
+  details: { providerMessageId?: string | null; errorMessage?: string | null } = {},
+) {
+  const attemptedAt = new Date().toISOString();
+  const { error } = await sb.from("notification_deliveries").upsert({
+    notification_id: notificationId, channel, status,
+    provider_message_id: details.providerMessageId ?? null,
+    error_message: details.errorMessage ? String(details.errorMessage).slice(0, 1000) : null,
+    attempted_at: attemptedAt,
+    delivered_at: status === "sent" ? attemptedAt : null,
+  }, { onConflict: "notification_id,channel" });
+  if (error) console.error("notification delivery log failed", { notificationId, channel, status, error });
+}
+
+export async function createInAppNotification(payload: Record<string, unknown>): Promise<string | null> {
+  const { data, error } = await sb.from("user_notifications").insert(payload).select("id").single();
+  let notificationId = data?.id ? String(data.id) : null;
+  if (error?.code === "23505" && typeof payload.dedupe_key === "string") {
+    const { data: existing, error: lookupError } = await sb.from("user_notifications")
+      .select("id").eq("dedupe_key", payload.dedupe_key).maybeSingle();
+    if (lookupError) console.error("duplicate notification lookup failed", lookupError);
+    notificationId = existing?.id ? String(existing.id) : null;
+  } else if (error) {
+    console.error("in-app notification insert failed", error);
+    return null;
+  }
+  if (notificationId) await recordNotificationDelivery(notificationId, "in_app", "sent");
+  return notificationId;
+}
+
+export async function sendTrackedTelegramNotification(
+  notificationId: string | null,
+  recipientUserId: string,
+  message: string,
+  replyMarkup?: Record<string, unknown>,
+): Promise<boolean> {
+  if (!notificationId) return false;
+  const { data: recipient, error: recipientError } = await sb.from("users")
+    .select("telegram_id").eq("id", recipientUserId).maybeSingle();
+  if (recipientError) {
+    await recordNotificationDelivery(notificationId, "telegram", "failed", { errorMessage: recipientError.message });
+    return false;
+  }
+  if (!recipient?.telegram_id) {
+    await recordNotificationDelivery(notificationId, "telegram", "skipped", { errorMessage: "Telegram account is not linked" });
+    return false;
+  }
+  await recordNotificationDelivery(notificationId, "telegram", "queued");
+  const result = await tg("sendMessage", {
+    chat_id: String(recipient.telegram_id), text: message,
+    ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
+  });
+  if (result?.ok === true) {
+    await recordNotificationDelivery(notificationId, "telegram", "sent", {
+      providerMessageId: result.result?.message_id == null ? null : String(result.result.message_id),
+    });
+    return true;
+  }
+  await recordNotificationDelivery(notificationId, "telegram", "failed", {
+    errorMessage: result?.description ?? "Telegram did not confirm delivery",
+  });
+  return false;
+}
+
+
 export async function audit(actor: number | null, action: string, target: string | null, details: Record<string, unknown> = {}) {
   const { error } = await sb.from("audit_logs").insert({ actor_telegram_id: actor, action, target_id: target, details });
   if (error) console.error("audit error", error);
