@@ -256,7 +256,16 @@ async function onMessage(msg: Any) {
       return;
     }
     const { error: phoneError } = await sb.from("users").update({ phone }).eq("id", user.id);
-    if (phoneError && phoneError.code !== "23505") console.error("partner claim phone update failed", phoneError);
+    if (phoneError) {
+      console.error("partner claim phone update failed", phoneError);
+      await tg("sendMessage", {
+        chat_id: from.id,
+        text: phoneError.code === "23505"
+          ? "Цей номер уже прив’язаний до іншого профілю Masaj.pt. Передача партнерського профілю зупинена. Зверніться до підтримки, щоб об’єднати профілі."
+          : "Не вдалося зберегти підтверджений номер у профілі. Передача партнерського профілю не виконана. Спробуйте ще раз пізніше.",
+      });
+      return;
+    }
     const { data: claimed, error: rpcError } = await sb.rpc("claim_partner_owner", {
       p_claim_id: claimId, p_user_id: user.id, p_phone_normalized: phone,
     });
