@@ -839,8 +839,9 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (!phone || phone !== instructor.phone_normalized) throw new HttpError(403,"Увійдіть у Masaj.pt та підтвердіть саме той номер телефону, на який надійшло запрошення");
       const profile = Array.isArray(instructor.partner_profiles) ? instructor.partner_profiles[0] : instructor.partner_profiles;
       if (profile?.partner_type !== "training_center" || profile.status !== "approved") throw new HttpError(403,"Навчальний центр недоступний");
-      const { error: updateError } = await sb.from("training_center_instructors").update({user_id:user.id,invite_status:"accepted",invite_token_hash:null,invite_expires_at:null,updated_at:new Date().toISOString()}).eq("id",instructor.id);
+      const { data: claimedInvite, error: updateError } = await sb.from("training_center_instructors").update({user_id:user.id,invite_status:"accepted",invite_token_hash:null,invite_expires_at:null,updated_at:new Date().toISOString()}).eq("id",instructor.id).eq("invite_token_hash",hash).eq("invite_status","pending").select("id").maybeSingle();
       if (updateError) throw dbError(updateError);
+      if (!claimedInvite) throw new HttpError(409,"Це запрошення вже було використано");
       const { data: membership, error: membershipError } = await sb.from("partner_members").select("id,status").eq("partner_profile_id",instructor.partner_profile_id).eq("user_id",user.id).maybeSingle();
       if (membershipError) throw dbError(membershipError);
       if (!membership) {
