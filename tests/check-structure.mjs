@@ -25,6 +25,7 @@ const partnerModule = await readFile(new URL("../js/modules/partner-area.js", im
 const notificationModule = await readFile(new URL("../js/modules/notification-area.js", import.meta.url), "utf8");
 const eventsModule = await readFile(new URL("../js/modules/events.js", import.meta.url), "utf8");
 const apiSource = await readFile(new URL("../supabase/functions/api/index.ts", import.meta.url), "utf8");
+const fkIndexMigration = await readFile(new URL("../supabase/migrations/20261221083642_add_missing_foreign_key_indexes.sql", import.meta.url), "utf8");
 const partnerOwnerClaimMigration = await readFile(new URL("../supabase/migrations/20261218140000_promote_owner_role_after_claim.sql", import.meta.url), "utf8");
 const browserAuthSource = await readFile(new URL("../supabase/functions/api/browser-auth.ts", import.meta.url), "utf8");
 const telegramBotSource = await readFile(new URL("../supabase/functions/telegram-bot/index.ts", import.meta.url), "utf8");
@@ -72,10 +73,10 @@ assert.ok(js.includes('id="browser-profile-onboarding"') && js.includes("api('/a
 assert.ok(js.includes("masaj_partner_invite_pending") && js.includes("openPartnerCabinet"), "Saved partner invitations automatically reopen the partner cabinet after browser onboarding");
 assert.ok(js.includes('data-auth-action="logout"') && js.includes("action==='logout'"), "Browser profile onboarding lets users sign out safely");
 assert.ok(js.includes("S.tab==='notifications'?notificationArea.view()") && js.includes("notificationArea.bind()") && js.includes("nav-badge"), "App renders notification center and unread count badge");
-assert.ok(html.includes("styles.css?v=20261221.04") && html.includes("patient-area.js?v=20261221.01") && html.includes("partner-area.js?v=20261221.01") && html.includes("navigation-actions.js?v=20261221.05") && html.includes("app.js?v=20261221.05") && html.includes("admin-area.js?v=20261218.08") && html.includes("admin-actions.js?v=20261218.07"), "Updated static assets use new cache-busting versions so browsers load the latest UI");
+assert.ok(html.includes("styles.css?v=20261221.04") && html.includes("patient-area.js?v=20261221.01") && html.includes("partner-area.js?v=20261221.01") && html.includes("navigation-actions.js?v=20261221.05") && html.includes("app.js?v=20261221.06") && html.includes("admin-area.js?v=20261218.08") && html.includes("admin-actions.js?v=20261218.07"), "Updated static assets use new cache-busting versions so browsers load the latest UI");
 assert.ok(js.includes("refreshVisibleNotifications") && js.includes("setInterval(refreshVisibleNotifications,30000)"), "Unread notification badge refreshes while the app remains open");
 assert.ok(js.includes("await notificationArea.load()") && js.includes("else if(me.user.role==='partner'){await partnerArea.load();}") && js.includes("S.authMessage='';render();"), "Role-dependent data is loaded before the authenticated app is first rendered");
-assert.ok(js.includes("const [me,cat]=await Promise.all([api('/me'),api('/catalog')])") && js.includes("await loadPublicReviews(1).catch"), "Optional public reviews load after core authentication and catalog data and cannot block sign-in");
+assert.ok(js.includes("const [me,cat]=await Promise.all([api('/me'),api('/catalog')])") && js.indexOf("S.authMessage='';render();") < js.indexOf("loadPublicReviews(1).then"), "Authenticated UI renders before optional public reviews and notification requests complete");
 assert.ok(navigationActionsModule.includes('"more"') && navigationActionsModule.includes("if (a==='more')") && navigationActionsModule.includes("S.moreMenuOpen=false"), "More menu opens through the delegated action handler and closes when a destination is selected");
 assert.ok(navigationActionsModule.includes("notifications:['patient','specialist','admin','moderator','partner']") && navigationActionsModule.includes("MasajNotificationAreaInstance.load()"), "All signed-in roles can open and load their notification center");
 assert.ok(apiSource.includes('role: "partner"') && apiSource.includes('has_partner_access') && apiSource.includes('body.role === "partner"'), "Partner role is granted after active membership and can only be manually assigned to active partner members");
@@ -694,3 +695,8 @@ assert.ok(js.includes('Підтвердити номер телефону') && j
 assert.ok(js.includes('const linkedPhone=S.me?.user?.phone') && js.includes('const phoneConfirmAction=linkedPhone?') && js.includes('const phoneConfirmButton=linkedPhone?'), "Account security phone confirmation actions are hidden once the profile has a saved phone");
 assert.ok(patientModule.includes("(p.phone?'':'<div class=") && patientModule.includes("profile-contact-actions"), "Patient profile hides phone confirmation once a phone is saved");
 
+
+assert.ok(html.includes('telegram-web-app.js" defer') && html.includes('supabase-js@2" defer') && html.includes('tus.min.js" defer'), "Third-party scripts are deferred so they do not block HTML parsing");
+assert.ok(html.includes('app.js?v=20261221.06'), "Optimized startup code uses a fresh cache version so browsers load the updated script");
+
+assert.equal((fkIndexMigration.match(/create index if not exists/g) || []).length, 12, "All 12 foreign-key indexes reported missing by Supabase Performance Advisor are tracked in migration history");
