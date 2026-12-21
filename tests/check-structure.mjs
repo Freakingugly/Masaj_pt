@@ -674,7 +674,6 @@ console.log("Partner referral and owner/manager permission regression checks pas
 const ownerClaimMigration = await readFile(new URL("../supabase/migrations/20261218150000_partner_owner_phone_claims.sql", import.meta.url), "utf8");
 assert.ok(ownerClaimMigration.includes("partner_owner_claims") && ownerClaimMigration.includes("claim_partner_owner") && ownerClaimMigration.includes("phone_normalized=p_phone_normalized") && ownerClaimMigration.includes("member_role='owner'"), "Pending partner owner claims are bound to a verified phone and atomically assign owner membership");
 assert.ok(apiSource.includes("partner_owner_claims").toString() && apiSource.includes("owner_registered: false") && apiSource.includes("partnerclaim_"), "Admin can create partner profile and referral before the future owner registers, returning a Telegram claim link");
-const telegramBotSource = await readFile(new URL("../supabase/functions/telegram-bot/index.ts", import.meta.url), "utf8");
 assert.ok(telegramBotSource.includes("awaiting_partner_owner_contact") && telegramBotSource.includes("request_contact: true") && telegramBotSource.includes("Number(contact.user_id) !== Number(from.id)") && telegramBotSource.includes("claim_partner_owner"), "Telegram bot verifies that the invitee shares their own matching contact before assigning partner ownership");
 
 assert.ok(patientModule.includes('Підтвердити номер телефону') && patientModule.includes('start=verifyphone'), "Patient profile shows a Telegram phone-confirmation action");
