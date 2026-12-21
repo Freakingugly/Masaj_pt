@@ -1047,3 +1047,40 @@ label{font-weight:700}
 @media(prefers-reduced-motion:reduce){
  .partner-overview-stats>a,.partner-page .btn,.partner-page .chip{transition:none}
 }
+
+
+/* Mobile partner section navigation: keep every destination visible without horizontal clipping. */
+@media(max-width:520px){
+ .partner-section-nav{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  box-sizing:border-box;
+  align-self:stretch;
+  margin:0;
+  gap:6px;
+  overflow:visible;
+  padding:7px;
+ }
+ .partner-section-nav a{
+  display:flex;
+  min-width:0;
+  width:100%;
+  box-sizing:border-box;
+  align-items:flex-start;
+  justify-content:flex-start;
+  gap:7px;
+  padding:10px 9px;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  line-height:1.35;
+  font-size:clamp(10px,2.8vw,12px);
+ }
+ .partner-section-nav a span{flex:0 0 auto;padding-top:1px}
+}
+@media(max-width:350px){
+ .partner-section-nav{grid-template-columns:minmax(0,1fr)}
+ .partner-section-nav a{align-items:center}
+}
