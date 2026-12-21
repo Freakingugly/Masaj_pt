@@ -30,10 +30,11 @@ const trainingCenterMigration = await readFile(new URL("../supabase/migrations/2
 const trainingInstructorInviteMigration = await readFile(new URL("../supabase/migrations/20261221094037_training_center_instructor_invites.sql", import.meta.url), "utf8");
 const atomicTrainingEnrollmentMigration = await readFile(new URL("../supabase/migrations/20261221095210_atomic_training_course_enrollment.sql", import.meta.url), "utf8");
 const trainingCenterIndexMigration = await readFile(new URL("../supabase/migrations/20261221095418_training_center_foreign_key_indexes.sql", import.meta.url), "utf8");
+const salonServiceMigration = await readFile(new URL("../supabase/migrations/20261221120621_salon_owned_service_catalog.sql", import.meta.url), "utf8");
 const partnerOwnerClaimMigration = await readFile(new URL("../supabase/migrations/20261218140000_promote_owner_role_after_claim.sql", import.meta.url), "utf8");
 const browserAuthSource = await readFile(new URL("../supabase/functions/api/browser-auth.ts", import.meta.url), "utf8");
 const telegramBotSource = await readFile(new URL("../supabase/functions/telegram-bot/index.ts", import.meta.url), "utf8");
-assert.match(apiSource, /async function loadPair\(user: Any, specialistId: unknown, serviceId: unknown\)/, "loadPair receives the authenticated user for patient-specific equipment fees");
+assert.match(apiSource, /async function loadPair\(user: Any, specialistId: unknown, serviceId: unknown, salonProfileId\?: unknown\)/, "loadPair supports both personal specialist services and validated salon-owned services");
 assert.equal((apiSource.match(/await loadPair\(user,/g) || []).length, 3, "all availability and booking routes pass the authenticated user to loadPair");
 const apiShared = await readFile(new URL("../supabase/functions/api/shared.ts", import.meta.url), "utf8");
 const scheduleGuardsSource = await readFile(new URL("../supabase/functions/api/schedule-guards.mjs", import.meta.url), "utf8");
@@ -695,6 +696,18 @@ assert.ok(css.includes(".partner-overview-stats") && css.includes(".partner-sect
 assert.ok(informationModule.includes("13. Правила партнерської програми") && informationModule.includes("17. Запрошення та реферальні посилання") && informationModule.includes("18. Дані клієнтів і відповідальність партнера"), "User agreement includes partner program rules, invitation/referral limitations and customer-data responsibilities");
 assert.ok(partnerModule.includes("const hasLocationFields=!!form.querySelector('[name=region]')") && partnerModule.includes("if(hasLocationFields)values.location_settings=") && partnerModule.includes("else delete values.location_settings"), "Partner profile saves send location settings only for salon and training-center forms, so specialist and brand profiles are not rejected");
 assert.ok(apiSource.includes('if (body.location_settings !== undefined && !["salon_spa_studio", "training_center"].includes(partnerType))'), "Server continues to restrict location settings to partner types that support structured locations");
+
+assert.ok(salonServiceMigration.includes("create table if not exists public.partner_salon_services") && salonServiceMigration.includes("partner_salon_service_specialists") && salonServiceMigration.includes("custom_price") && salonServiceMigration.includes("custom_duration_minutes"), "Salon-owned service catalog and optional per-specialist price/duration overrides have dedicated tables");
+assert.ok(salonServiceMigration.includes("enable row level security") && salonServiceMigration.includes("revoke all"), "Salon service tables are protected by RLS and are not directly exposed to client roles");
+assert.ok(apiSource.includes('case "GET /partner/salon/services"') && apiSource.includes('case "POST /partner/salon/service"') && apiSource.includes('case "POST /partner/salon/service/delete"'), "Salon owners and managers have read, create, update and archive service endpoints");
+assert.ok(apiSource.includes("requireSalonManager") && apiSource.includes("validateSalonSpecialists") && apiSource.includes("partner_team_specialists"), "Salon service management is restricted to its owner/manager and specialists who accepted team membership");
+assert.ok(apiSource.includes("partner_salon_service_specialists") && apiSource.includes("salonProfileId") && apiSource.includes("Цей спеціаліст не надає обрану послугу в цьому салоні"), "Availability and appointment creation validate that the selected specialist is assigned to the salon-owned service");
+assert.ok(apiSource.includes("salonServiceRows") && apiSource.includes("salonServiceSpecialistRows") && apiSource.includes('booking_mode = "salon"'), "Public catalog includes salon-owned services separately from specialists' personal services");
+assert.ok(partnerModule.includes("data-salon-service-form") && partnerModule.includes("edit-salon-service") && partnerModule.includes("archive-salon-service"), "Salon partner cabinet supports adding, editing, assigning and hiding its own services");
+assert.ok(partnerModule.includes("Особисті послуги та ціни спеціалістів не змінюються"), "Salon service editor clearly preserves specialists' personal service catalogs and prices");
+assert.ok(js.includes("S.svc.salon_profile_id") && js.includes("salon_profile_id:S.svc.salon_profile_id") && navigationActionsModule.includes("salon_profile_id:service.salon_profile_id"), "Salon context is passed through day availability, time slots and final appointment creation");
+assert.ok(css.includes(".partner-salon-services") && css.includes("@media(max-width:560px){.partner-salon-services"), "Salon service management has responsive mobile styles");
+
 console.log("Partner referral and owner/manager permission regression checks passed.");
 
 // Deferred admin-created partner ownership: referral exists before registration and Telegram contact is required to claim.
