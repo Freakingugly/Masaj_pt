@@ -139,7 +139,7 @@
       if(profiles.length)html+='<div class="card col partner-profiles-card" id="partner-profiles"><h3>Мої партнерські профілі та команди</h3>'+profiles.map(x=>{
         const p=partnerProfileOf(x),typeLabel=types.find(t=>t[0]===p.partner_type)?.[1]||p.partner_type||'Партнер';
         const edit=x.member_role==='owner'?'<form class="partner-profile-edit" data-partner-profile-form="'+esc(x.partner_profile_id)+'"><h4>Дані партнерського профілю</h4><label>Назва</label><input name="display_name" maxlength="160" required value="'+esc(p.display_name||'')+'"><label>Опис</label><textarea name="description" maxlength="3000" rows="3">'+esc(p.description||'')+'</textarea><label>Контактний телефон</label><input name="phone" maxlength="30" value="'+esc(p.phone||'')+'"><label>Контактний email</label><input name="email" type="email" maxlength="254" value="'+esc(p.email||'')+'"><label>Сайт</label><input name="website" type="url" maxlength="300" value="'+esc(p.website||'')+'"><label>Посилання на логотип</label><input name="logo_url" type="url" maxlength="500" value="'+esc(p.logo_url||'')+'" placeholder="https://..."><label>Місто / адреса</label><input name="location" maxlength="300" value="'+esc(p.location||'')+'"><label class="partner-public-consent"><input name="is_public" type="checkbox" value="true" '+(p.is_public?'checked':'')+'> Дозволяю публічно показувати назву, опис, логотип, контакти, сайт і місцезнаходження партнера в каталозі Masaj.pt.</label><button class="btn g" type="submit">Зберегти дані профілю</button></form>':'';
-        return '<div class="partner-profile-row"><div><b>'+esc(p.display_name||'Партнер')+'</b><small>'+esc(typeLabel)+' · '+(x.member_role==='owner'?'Власник':x.member_role==='manager'?'Менеджер':'Учасник')+' · '+esc(statuses[p.status]||p.status||'')+'</small></div></div>'+edit+(p.partner_type==='training_center'?trainingCenterView(x):teamView(x));
+        return '<div class="partner-profile-row"><div><b>'+esc(p.display_name||'Партнер')+'</b><small>'+esc(typeLabel)+' · '+(x.member_role==='owner'?'Власник':x.member_role==='manager'?'Менеджер':'Учасник')+' · '+esc(statuses[p.status]||p.status||'')+'</small></div></div>'+edit+(p.partner_type==='training_center'?'<div class="partner-team-cta"><div><b>Окремий кабінет навчального центру</b><small>Курси, викладачі, групи, слухачі та сертифікати.</small></div><button class="btn primary" type="button" data-partner-action="open-training">Відкрити кабінет</button></div>':teamView(x));
       }).join('')+'</div>';
       if(S.partnerInviteLink)html+='<div class="card col"><h3>Посилання створено</h3><p>Це посилання показується лише зараз. Скопіюйте його та передайте запрошеній людині.</p><input readonly value="'+esc(S.partnerInviteLink)+'" id="partner-invite-link"><button class="btn g" type="button" data-partner-action="copy-link">Скопіювати посилання</button></div>';
       if(['patient','specialist'].includes(S.me?.user?.role)&&pendingApp)html+='<div class="card muted">У вас уже є заявка зі статусом «'+esc(statuses[pendingApp.status]||pendingApp.status)+'». Повторно подавати її не потрібно. Перегляньте статус нижче.'+(pendingApp.admin_note?'<p>'+esc(pendingApp.admin_note)+'</p>':'')+'</div>';
@@ -153,6 +153,11 @@
         return '<article class="partner-directory-card">'+(p.logo_url?'<img class="partner-directory-logo" src="'+esc(p.logo_url)+'" alt="Логотип '+esc(p.display_name)+'">':'')+'<div><b>'+esc(p.display_name)+'</b><small>'+esc(typeLabel)+(p.location?' · '+esc(p.location):'')+'</small>'+(p.description?'<p>'+esc(p.description)+'</p>':'')+'<div class="row">'+(p.phone?'<a href="tel:'+esc(p.phone)+'">'+esc(p.phone)+'</a>':'')+(p.email?'<a href="mailto:'+esc(p.email)+'">'+esc(p.email)+'</a>':'')+(p.website?'<a href="'+esc(p.website)+'" target="_blank" rel="noopener">Сайт</a>':'')+'</div></div></article>';
       }).join(''):'<p class="muted">Поки немає партнерських профілів, власники яких дали згоду на публікацію.</p>')+'</div>';
       return html;
+    }
+    function trainingView(){
+      const profiles=(S.partnerProfiles||[]).filter(x=>partnerProfileOf(x).partner_type==='training_center');
+      if(!profiles.length)return '<section class="partner-page"><header><small>MASAJ · НАВЧАННЯ</small><h2>Кабінет навчального центру</h2><p>Для цього акаунта не знайдено активного доступу до навчального центру.</p><button class="btn" data-a="tab" data-v="partners">Повернутися до партнерів</button></header></section>';
+      return '<section class="partner-page training-dashboard"><header><small>MASAJ · EDUCATION</small><h2>Кабінет навчального центру</h2><p>Окреме робоче місце для курсів, викладачів, груп, заявок слухачів і сертифікатів.</p></header>'+profiles.map(trainingCenterView).join('')+'</section>';
     }
     function reviewView(){
       const apps=S.partnerReviewApplications||[];
@@ -191,7 +196,7 @@
         const action=button.dataset.partnerAction,id=button.dataset.id,profileId=button.dataset.profile,userId=button.dataset.user;
         button.disabled=true;
         try{
-          if(action==='open-application'){const form=document.getElementById('partner-application-form');if(form){form.scrollIntoView({behavior:'smooth',block:'start'});form.querySelector('input,select,textarea')?.focus({preventScroll:true});}}
+          if(action==='open-training'){S.tab='training';render();}\n          else if(action==='open-application'){const form=document.getElementById('partner-application-form');if(form){form.scrollIntoView({behavior:'smooth',block:'start'});form.querySelector('input,select,textarea')?.focus({preventScroll:true});}}
           else if(action==='reload'){await load();render();}
           else if(action==='retry-team'){await loadTeam(profileId);delete S.partnerLoadErrors?.['team:'+profileId];render();}
           else if(action==='toggle-team'){if(openTeams.has(profileId))openTeams.delete(profileId);else{openTeams.add(profileId);await loadTeam(profileId);}render();}
@@ -210,7 +215,7 @@
       });});
     }
     async function review(id,status,note){await api('/admin/partner-application/review',{id,status,admin_note:note});await loadReview();render();say('Статус партнерської заявки оновлено.');}
-    return {load,view,bind,loadReview,reviewView,review};
+    return {load,view,trainingView,bind,loadReview,reviewView,review};
   }
   root.MasajPartnerArea=Object.freeze({createPartnerArea});
 })(window);
