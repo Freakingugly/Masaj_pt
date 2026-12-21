@@ -1,6 +1,6 @@
 (function(root){
   function createPartnerArea({state,api,escapeHtml,formatDate,render,say}){
-    const S=state,esc=escapeHtml,fd=formatDate,money=value=>new Intl.NumberFormat('uk-UA',{style:'currency',currency:'UAH',maximumFractionDigits:0}).format(Number(value||0);
+    const S=state,esc=escapeHtml,fd=formatDate,money=value=>new Intl.NumberFormat('uk-UA',{style:'currency',currency:'UAH',maximumFractionDigits:0}).format(Number(value||0));
     const types=[['specialist','Спеціаліст-партнер'],['salon_spa_studio','Салон, SPA або студія'],['brand_supplier','Бренд або постачальник'],['training_center','Навчальний центр']];
     const statuses={new:'Нова',reviewing:'На розгляді',needs_info:'Потрібна інформація',approved:'Схвалено',rejected:'Відхилено',suspended:'Призупинено'};
     const methods={telegram:'Telegram ID',email:'Email',phone:'Телефон',link:'Одноразове посилання'};
