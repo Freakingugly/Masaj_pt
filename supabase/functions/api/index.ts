@@ -331,7 +331,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
   const { user, body, q } = c;
   switch (`${method} ${path}`) {
     case "GET /patient/profile": {
-      need(user, ["patient"]);
+      need(user, ["patient", "partner"]);
       const [account, appointmentsResult, reviewsResult] = await Promise.all([
         sb.from("users").select("full_name,email,phone,created_at").eq("id", user.id).maybeSingle(),
         sb.from("appointments").select("id,status").eq("patient_user_id", user.id),
