@@ -59,6 +59,79 @@ export const esc = (s: unknown) =>
 export const hhmm = (t: string) => String(t).slice(0, 5);
 export const fmtDate = (d: string) => String(d).split("-").reverse().join(".");
 
+export async function recordNotificationDelivery(
+  notificationId: string,
+  channel: "in_app" | "telegram" | "email",
+  status: "queued" | "sent" | "failed" | "skipped",
+  details: { providerMessageId?: string | null; errorMessage?: string | null } = {},
+) {
+  const attemptedAt = new Date().toISOString();
+  const { error } = await sb.from("notification_deliveries").upsert({
+    notification_id: notificationId, channel, status,
+    provider_message_id: details.providerMessageId ?? null,
+    error_message: details.errorMessage ? String(details.errorMessage).slice(0, 1000) : null,
+    attempted_at: attemptedAt,
+    delivered_at: status === "sent" ? attemptedAt : null,
+  }, { onConflict: "notification_id,channel" });
+  if (error) console.error("notification delivery log failed", { notificationId, channel, status, error });
+}
+
+export async function createInAppNotification(payload: Record<string, unknown>): Promise<string | null> {
+  const { data, error } = await sb.from("user_notifications").insert(payload).select("id").single();
+  let notificationId = data?.id ? String(data.id) : null;
+  if (error?.code === "23505" && typeof payload.dedupe_key === "string") {
+    const { data: existing, error: lookupError } = await sb.from("user_notifications")
+      .select("id").eq("dedupe_key", payload.dedupe_key).maybeSingle();
+    if (lookupError) console.error("duplicate notification lookup failed", lookupError);
+    notificationId = existing?.id ? String(existing.id) : null;
+  } else if (error) {
+    console.error("in-app notification insert failed", error);
+    return null;
+  }
+  if (notificationId) await recordNotificationDelivery(notificationId, "in_app", "sent");
+  return notificationId;
+}
+
+export async function sendTrackedTelegramNotification(
+  notificationId: string | null,
+  recipientUserId: string,
+  message: string,
+  replyMarkup?: Record<string, unknown>,
+  telegramIdOverride?: number | string | null,
+): Promise<boolean> {
+  if (!notificationId) return false;
+  let telegramId: number | string | null = telegramIdOverride ?? null;
+  if (telegramId == null) {
+    const { data: recipient, error: recipientError } = await sb.from("users")
+      .select("telegram_id").eq("id", recipientUserId).maybeSingle();
+    if (recipientError) {
+      await recordNotificationDelivery(notificationId, "telegram", "failed", { errorMessage: recipientError.message });
+      return false;
+    }
+    telegramId = recipient?.telegram_id ?? null;
+  }
+  if (!telegramId) {
+    await recordNotificationDelivery(notificationId, "telegram", "skipped", { errorMessage: "Telegram account is not linked" });
+    return false;
+  }
+  await recordNotificationDelivery(notificationId, "telegram", "queued");
+  const result = await tg("sendMessage", {
+    chat_id: String(telegramId), text: message,
+    ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
+  });
+  if (result?.ok === true) {
+    await recordNotificationDelivery(notificationId, "telegram", "sent", {
+      providerMessageId: result.result?.message_id == null ? null : String(result.result.message_id),
+    });
+    return true;
+  }
+  await recordNotificationDelivery(notificationId, "telegram", "failed", {
+    errorMessage: result?.description ?? "Telegram did not confirm delivery",
+  });
+  return false;
+}
+
+
 export async function audit(actor: number | null, action: string, target: string | null, details: Record<string, unknown> = {}) {
   const { error } = await sb.from("audit_logs").insert({ actor_telegram_id: actor, action, target_id: target, details });
   if (error) console.error("audit error", error);
@@ -149,13 +222,20 @@ export async function decideAppointment(actor: Any, id: string, decision: "confi
   L.a = data;
   await audit(actor.telegram_id, decision === "confirm" ? "appointment_confirmed" : "appointment_rejected", id, { reason: reason ?? null });
 
-  const pt = L.patient?.telegram_id;
-  if (pt && pt > 0) {
+  if (L.patient?.id) {
     const when = `${fmtDate(data.appointment_date)} о ${hhmm(data.start_time)}`;
-    const text = decision === "confirm"
-      ? `✅ <b>Ваш запис підтверджено!</b>\nЧекаємо на вас ${when}.\n💆 ${esc(L.service?.title)} · ${esc(L.specialist?.display_name)}`
-      : `❌ На жаль, ваш запис на ${when} відхилено.` + (reason ? `\nПричина: ${esc(reason)}` : "");
-    await tg("sendMessage", { chat_id: pt, text, parse_mode: "HTML" });
+    const notificationTitle = decision === "confirm" ? "Запис підтверджено" : "Запис відхилено";
+    const notificationBody = decision === "confirm"
+      ? `Ваш запис підтверджено! Чекаємо на вас ${when}. ${L.service?.title ?? ""} · ${L.specialist?.display_name ?? ""}`
+      : `На жаль, ваш запис на ${when} відхилено.` + (reason ? ` Причина: ${reason}` : "");
+    const notificationId = await createInAppNotification({
+      recipient_user_id: L.patient.id,
+      notification_type: decision === "confirm" ? "appointment_confirmed" : "appointment_rejected",
+      title: notificationTitle, body: notificationBody,
+      data: { appointment_id: id, status, appointment_date: data.appointment_date, start_time: hhmm(data.start_time) },
+      dedupe_key: "appointment-decision:" + id + ":" + status,
+    });
+    await sendTrackedTelegramNotification(notificationId, L.patient.id, (decision === "confirm" ? "✅ " : "❌ ") + notificationBody);
   }
   return { ok: true, L };
 }

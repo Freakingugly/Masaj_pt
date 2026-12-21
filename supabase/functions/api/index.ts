@@ -1,6 +1,6 @@
 import {
   sb, tg, esc, hhmm, fmtDate, audit, ensureUser, loadAppointment, appointmentBody, staffKeyboard,
-  decideAppointment, BOT_TOKEN, ADMIN_ID, TZ,
+  decideAppointment, createInAppNotification, sendTrackedTelegramNotification, BOT_TOKEN, ADMIN_ID, TZ,
 } from "./shared.ts";
 import { countAppointmentsOutsideWeeklySchedule } from "./schedule-guards.mjs";
 import { linkTelegramProfile, verifyBrowserSession as verifyBrowserSessionWithClient, verifyConfirmedAuthUser as verifyConfirmedAuthUserWithClient } from "./browser-auth.ts";
@@ -449,7 +449,15 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       ]);
       if (error) throw dbError(error);
       if (countError) throw dbError(countError);
-      return { notifications: data ?? [], unread_count: count ?? 0 };
+      const notificationIds = (data ?? []).map((item: Any) => item.id);
+      const { data: deliveries, error: deliveryError } = notificationIds.length
+        ? await sb.from("notification_deliveries").select("notification_id,channel,status,error_message,attempted_at,delivered_at")
+            .in("notification_id", notificationIds)
+        : { data: [], error: null };
+      if (deliveryError) throw dbError(deliveryError);
+      return { notifications: (data ?? []).map((item: Any) => ({
+        ...item, deliveries: (deliveries ?? []).filter((delivery: Any) => delivery.notification_id === item.id),
+      })), unread_count: count ?? 0 };
     }
 
     case "POST /notifications/read": {
@@ -494,13 +502,14 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         email, email_normalized: email, phone, phone_normalized: phone, submitted_data: details,
       }).select("id,partner_type,applicant_name,status,created_at").single();
       if (error) throw dbError(error);
-      await sb.from("user_notifications").insert({
+      const notificationId = await createInAppNotification({
         recipient_user_id: user.id, notification_type: "partner_application_submitted",
         title: "Партнерську заявку надіслано",
         body: "Адміністратор перевірить заявку та повідомить про результат.",
         data: { application_id: data.id },
         dedupe_key: "partner-application-submitted:" + data.id,
       });
+      await sendTrackedTelegramNotification(notificationId, user.id, "Вашу партнерську заявку на Masaj.pt надіслано. Адміністратор перевірить її та повідомить про результат.");
       await audit(user.telegram_id ?? null, "partner_application_submitted", data.id, { partner_type: partnerType });
       return { application: data };
     }
@@ -691,7 +700,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       }
       let notificationCreated = false, telegramSent = false;
       if (targetUser?.id) {
-        const { error: notificationError } = await sb.from("user_notifications").insert({
+        const notificationId = await createInAppNotification({
           recipient_user_id: targetUser.id, notification_type: "partner_invitation",
           title: inviteRole === "owner" ? "Запрошення стати власником партнера" : "Запрошення до партнерської команди",
           body: inviteRole === "owner"
@@ -700,16 +709,10 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
           data: { invitation_id: invitation.id, partner_profile_id: profileId, invite_url: inviteUrl },
           dedupe_key: "partner-invitation:" + invitation.id,
         });
-        if (notificationError) console.error("admin partner invitation notification failed", notificationError);
-        else notificationCreated = true;
-        if (targetUser.telegram_id) {
-          const sent = await tg("sendMessage", {
-            chat_id: String(targetUser.telegram_id),
-            text: (inviteRole === "owner" ? "Адміністратор запросив вас стати власником партнерського профілю «" : "Адміністратор запросив вас до команди «") + profile.display_name + "». Посилання для прийняття запрошення (діє 7 днів):\n" + inviteUrl,
-            reply_markup: { inline_keyboard: [[{ text: "Прийняти запрошення", web_app: { url: inviteUrl } }]] },
-          });
-          telegramSent = sent?.ok === true;
-        }
+        notificationCreated = !!notificationId;
+        telegramSent = await sendTrackedTelegramNotification(notificationId, targetUser.id,
+          (inviteRole === "owner" ? "Адміністратор запросив вас стати власником партнерського профілю «" : "Адміністратор запросив вас до команди «") + profile.display_name + "». Посилання для прийняття запрошення (діє 7 днів):\n" + inviteUrl,
+          { inline_keyboard: [[{ text: "Прийняти запрошення", web_app: { url: inviteUrl } }]] });
       }
       await audit(user.telegram_id ?? null, "admin_partner_invitation_created", invitation.id, { partner_profile_id: profileId, target_email: targetEmail, target_phone: targetPhone, invite_role: inviteRole, target_account_found: !!targetUser?.id, telegram_sent: telegramSent });
       return { invitation, invite_role: inviteRole, invite_url: inviteUrl, target_account_found: !!targetUser?.id, notification_created: notificationCreated, telegram_sent: telegramSent };
@@ -753,14 +756,16 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         reviewed_at: new Date().toISOString(), partner_profile_id: profileId,
       }).eq("id", id).select("id,status,partner_profile_id,admin_note,reviewed_at").single();
       if (error) throw dbError(error);
-      await sb.from("user_notifications").insert({
+      const reviewTitle = decision === "approved" ? "Партнерську заявку схвалено" : decision === "rejected" ? "Партнерську заявку відхилено" : decision === "needs_info" ? "Потрібна інформація до заявки" : "Оновлено статус партнерської заявки";
+      const reviewBody = note || (decision === "approved" ? "Ваш партнерський профіль створено. Наразі він приватний." : "Перевірте статус вашої партнерської заявки.");
+      const reviewNotificationId = await createInAppNotification({
         recipient_user_id: application.applicant_user_id,
         notification_type: "partner_application_" + decision,
-        title: decision === "approved" ? "Партнерську заявку схвалено" : decision === "rejected" ? "Партнерську заявку відхилено" : decision === "needs_info" ? "Потрібна інформація до заявки" : "Оновлено статус партнерської заявки",
-        body: note || (decision === "approved" ? "Ваш партнерський профіль створено. Наразі він приватний." : "Перевірте статус вашої партнерської заявки."),
+        title: reviewTitle, body: reviewBody,
         data: { application_id: id, partner_profile_id: profileId },
         dedupe_key: "partner-application-review:" + id + ":" + decision,
       });
+      await sendTrackedTelegramNotification(reviewNotificationId, application.applicant_user_id, reviewTitle + ". " + reviewBody);
       await audit(user.telegram_id ?? null, "partner_application_" + decision, id, { partner_profile_id: profileId });
       return { application: updated };
     }
@@ -887,7 +892,16 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         }
       }
       const inviteUrl = targetUser?.id ? null : "https://masaj-pt.pages.dev/#training_invite=" + token;
-      if (targetUser?.telegram_id && inviteUrl) await tg("sendMessage",{chat_id:String(targetUser.telegram_id),text:"Навчальний центр запросив вас як викладача. Відкрийте посилання, щоб підтвердити участь:\n"+inviteUrl});
+      if (targetUser?.id) {
+        const instructorNoticeId = await createInAppNotification({
+          recipient_user_id: targetUser.id, notification_type: "training_instructor_added",
+          title: "Вас додано до навчального центру",
+          body: "Навчальний центр призначив вас викладачем. Відкрийте кабінет, щоб переглянути курси та групи.",
+          data: { instructor_id: instructor.id, partner_profile_id: profileId },
+          dedupe_key: "training-instructor-added:" + instructor.id,
+        });
+        await sendTrackedTelegramNotification(instructorNoticeId, targetUser.id, "Вас додано викладачем до навчального центру на Masaj.pt. Відкрийте кабінет, щоб переглянути свої курси та групи.");
+      }
       await audit(user.telegram_id ?? null,"training_instructor_saved",instructor.id,{profile_id:profileId,linked_user:!!targetUser?.id});
       return { instructor, invite_url:inviteUrl, linked_account:!!targetUser?.id };
     }
@@ -978,7 +992,10 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const patch = { status:decision, admin_note:str(body.admin_note,2000,"Коментар"), certificate_status:issueCertificate?"issued":"not_issued", certificate_number:issueCertificate?(certificateNumber || ("MASAJ-"+new Date().getFullYear()+"-"+enrollmentId.slice(0,8).toUpperCase())):null, certificate_issued_at:issueCertificate?new Date().toISOString():null, updated_at:new Date().toISOString() };
       const { data, error } = await sb.from("training_course_enrollments").update(patch).eq("id",enrollmentId).select("*").single();
       if (error) throw dbError(error);
-      await sb.from("user_notifications").insert({recipient_user_id:enrollment.user_id,notification_type:"training_enrollment_"+decision,title:decision==="approved"?"Вас зараховано на навчання":"Заявку на навчання відхилено",body:decision==="approved"?"Навчальний центр підтвердив вашу участь у курсі.":"Навчальний центр оновив статус вашої заявки.",data:{enrollment_id:enrollmentId,course_id:course.id,certificate_issued:issueCertificate},dedupe_key:"training-enrollment-review:"+enrollmentId+":"+decision+":"+String(issueCertificate)});
+      const enrollmentTitle = decision==="approved"?"Вас зараховано на навчання":"Заявку на навчання відхилено";
+      const enrollmentBody = decision==="approved"?"Навчальний центр підтвердив вашу участь у курсі.":"Навчальний центр оновив статус вашої заявки.";
+      const enrollmentNoticeId = await createInAppNotification({recipient_user_id:enrollment.user_id,notification_type:"training_enrollment_"+decision,title:enrollmentTitle,body:enrollmentBody,data:{enrollment_id:enrollmentId,course_id:course.id,certificate_issued:issueCertificate},dedupe_key:"training-enrollment-review:"+enrollmentId+":"+decision+":"+String(issueCertificate)});
+      await sendTrackedTelegramNotification(enrollmentNoticeId, enrollment.user_id, enrollmentTitle + ". " + enrollmentBody);
       await audit(user.telegram_id ?? null,"training_enrollment_"+decision,enrollmentId,{course_id:course.id,certificate_issued:issueCertificate});
       return { enrollment:data };
     }
@@ -1012,7 +1029,10 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const data = Array.isArray(reserved) ? reserved[0] : reserved;
       if (!data?.id) throw new HttpError(409,"Не вдалося зарезервувати місце в групі");
       const center = Array.isArray(course.partner_profiles) ? course.partner_profiles[0] : course.partner_profiles;
-      if (center?.owner_user_id) await sb.from("user_notifications").insert({recipient_user_id:center.owner_user_id,notification_type:"training_enrollment_new",title:"Нова заявка на навчання",body:"Надійшла нова заявка на курс «"+course.title+"». Перегляньте її в кабінеті навчального центру.",data:{enrollment_id:data.id,course_id:courseId},dedupe_key:"training-enrollment:"+data.id});
+      if (center?.owner_user_id) {
+        const ownerNoticeId = await createInAppNotification({recipient_user_id:center.owner_user_id,notification_type:"training_enrollment_new",title:"Нова заявка на навчання",body:"Надійшла нова заявка на курс «"+course.title+"». Перегляньте її в кабінеті навчального центру.",data:{enrollment_id:data.id,course_id:courseId},dedupe_key:"training-enrollment:"+data.id});
+        await sendTrackedTelegramNotification(ownerNoticeId, center.owner_user_id, "Нова заявка на навчання: курс «"+course.title+"». Перегляньте її в кабінеті навчального центру.");
+      }
       await audit(user.telegram_id ?? null,"training_course_enrollment_created",data.id,{course_id:courseId,session_id:sessionId});
       return { enrollment:data };
     }
@@ -1433,28 +1453,31 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       }).select("id,partner_profile_id,invite_method,status,expires_at,created_at").single();
       if (error) throw dbError(error);
       if (!inviteUrl) inviteUrl = "https://masaj-pt.pages.dev/?open=partners&invitation=" + encodeURIComponent(invitation.id);
-      let notificationCreated = false;
+      let notificationCreated = false, notificationId: string | null = null;
       if (targetUser?.id) {
-        const { error: notificationError } = await sb.from("user_notifications").insert({
+        notificationId = await createInAppNotification({
           recipient_user_id: targetUser.id, notification_type: "partner_invitation",
           title: "Запрошення до партнерської команди",
           body: "Вас запросили приєднатися до команди «" + profile.display_name + "». Відкрийте розділ «Партнерам», щоб прийняти запрошення.",
           data: { invitation_id: invitation.id, partner_profile_id: profileId },
           dedupe_key: "partner-invitation:" + invitation.id,
         });
-        if (notificationError) console.error("partner invitation notification failed", notificationError);
-        else notificationCreated = true;
+        notificationCreated = !!notificationId;
       }
       const telegramTarget = method === "telegram" ? values.target_telegram_id : targetUser?.telegram_id;
       let telegramSent = false;
-      if (telegramTarget) {
+      if (targetUser?.id && notificationId) {
+        telegramSent = await sendTrackedTelegramNotification(notificationId, targetUser.id,
+          "Вас запросили до партнерської команди «" + profile.display_name + "». Відкрийте партнерський кабінет, щоб переглянути та прийняти запрошення.",
+          { inline_keyboard: [[{ text: "Відкрити партнерський кабінет", web_app: { url: "https://masaj-pt.pages.dev/?open=partners" } }]] },
+          method === "telegram" ? values.target_telegram_id : null);
+      } else if (telegramTarget) {
         const sent = await tg("sendMessage", {
           chat_id: String(telegramTarget),
           text: "Вас запросили до партнерської команди «" + profile.display_name + "». Відкрийте партнерський кабінет, щоб переглянути та прийняти запрошення.",
           reply_markup: { inline_keyboard: [[{ text: "Відкрити партнерський кабінет", web_app: { url: "https://masaj-pt.pages.dev/?open=partners" } }]] },
         });
         telegramSent = sent?.ok === true;
-        if (!telegramSent) console.warn("partner invitation Telegram delivery failed", sent?.description ?? "unknown error");
       }
       await audit(user.telegram_id ?? null, "partner_invitation_created", invitation.id, { partner_profile_id: profileId, invite_method: method, telegram_sent: telegramSent });
       return { invitation, invite_url: inviteUrl, notification_created: notificationCreated, telegram_sent: telegramSent };
@@ -1598,23 +1621,16 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         status: "pending", responded_at: null,
       }, { onConflict: "partner_profile_id,specialist_id" }).select("id,status").single();
       if (linkError) throw dbError(linkError);
-      const { error: notificationError } = await sb.from("user_notifications").insert({
+      const teamInviteNoticeId = await createInAppNotification({
         recipient_user_id: found.data.id, notification_type: "partner_team_specialist_invite",
         title: "Запрошення до команди салону",
         body: "«" + profile.display_name + "» запрошує вас приєднатися як спеціаліста. Профіль буде прив’язаний лише після вашої згоди.",
         data: { team_link_id: link.id, partner_profile_id: profileId },
         dedupe_key: "partner-team-specialist:" + link.id,
       });
-      if (notificationError) console.error("partner team specialist notification failed", notificationError);
-      let telegramSent = false;
-      if (found.data.telegram_id) {
-        const sent = await tg("sendMessage", {
-          chat_id: String(found.data.telegram_id),
-          text: "Вас запросили до команди «" + profile.display_name + "» на Masaj.pt. Відкрийте партнерський кабінет, щоб підтвердити або відхилити приєднання. Профіль не буде прив’язано без вашої згоди.",
-          reply_markup: { inline_keyboard: [[{ text: "Переглянути запрошення", web_app: { url: "https://masaj-pt.pages.dev/?open=partners" } }]] },
-        });
-        telegramSent = sent?.ok === true;
-      }
+      const telegramSent = await sendTrackedTelegramNotification(teamInviteNoticeId, found.data.id,
+        "Вас запросили до команди «" + profile.display_name + "» на Masaj.pt. Відкрийте партнерський кабінет, щоб підтвердити або відхилити приєднання. Профіль не буде прив’язано без вашої згоди.",
+        { inline_keyboard: [[{ text: "Переглянути запрошення", web_app: { url: "https://masaj-pt.pages.dev/?open=partners" } }]] });
       await audit(user.telegram_id ?? null, "partner_team_specialist_invited", link.id, { partner_profile_id: profileId, specialist_id: specialist.id });
       return { ok: true, invitation: link, specialist_name: specialist.display_name, telegram_sent: telegramSent };
     }
@@ -1933,18 +1949,23 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       await audit(user.telegram_id, "appointment_created", created.id, { date, start });
 
       const L = await loadAppointment(created.id);
-      const stg = L?.specialistUser?.telegram_id;
-      if (L && stg && stg > 0) {
-        await tg("sendMessage", {
-          chat_id: stg, parse_mode: "HTML",
-          text: `🆕 <b>Нова заявка на масаж!</b>\n${appointmentBody(L)}`,
-          reply_markup: staffKeyboard(created.id),
+      if (L?.specialistUser?.id) {
+        const specialistBody = `Нова заявка на масаж: ${L.service?.title ?? service.title}. ${fmtDate(date)} о ${start}. Пацієнт: ${fullName}.`;
+        const specialistNoticeId = await createInAppNotification({
+          recipient_user_id: L.specialistUser.id, notification_type: "appointment_new",
+          title: "Нова заявка на запис", body: specialistBody,
+          data: { appointment_id: created.id }, dedupe_key: "appointment-new-specialist:" + created.id,
         });
+        await sendTrackedTelegramNotification(specialistNoticeId, L.specialistUser.id, "🆕 " + specialistBody, staffKeyboard(created.id));
       }
-      await tg("sendMessage", {
-        chat_id: user.telegram_id, parse_mode: "HTML",
-        text: `🕓 Заявку надіслано майстру. Ми повідомимо, щойно її підтвердять.\n📅 ${fmtDate(date)} о ${start} · ${esc(service.title)}${Number(created.service_equipment_fee_snapshot || 0) > 0 ? `\n🧰 ${esc(created.service_equipment_fee_title_snapshot || "Індивідуальний інвентар")}: ${created.service_equipment_fee_snapshot} грн (одноразово)` : ""}`,
+      const patientBody = `Заявку надіслано майстру. ${fmtDate(date)} о ${start} · ${service.title}.` +
+        (Number(created.service_equipment_fee_snapshot || 0) > 0 ? ` Доплата за інвентар: ${created.service_equipment_fee_snapshot} грн (одноразово).` : "");
+      const patientNoticeId = await createInAppNotification({
+        recipient_user_id: user.id, notification_type: "appointment_submitted",
+        title: "Заявку надіслано", body: patientBody,
+        data: { appointment_id: created.id }, dedupe_key: "appointment-submitted:" + created.id,
       });
+      await sendTrackedTelegramNotification(patientNoticeId, user.id, "🕓 " + patientBody);
       return { ok: true, id: created.id };
     }
 
@@ -2041,10 +2062,17 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         .select("id,appointment_id,sender_user_id,body,created_at,read_at").single();
       if (error) throw dbError(error);
       const patientSending = L.a.patient_user_id === user.id;
-      const recipientTelegram = patientSending ? L.specialistUser?.telegram_id : L.patient?.telegram_id;
-      if (recipientTelegram && recipientTelegram > 0) {
+      const recipientUserId = patientSending ? L.specialistUser?.id : L.patient?.id;
+      if (recipientUserId) {
         const recipientPlace = patientSending ? "Кабінет → Заявки" : "Мої записи";
-        await tg("sendMessage", { chat_id: recipientTelegram, text: `💬 Нове повідомлення щодо запису на ${fmtDate(L.a.appointment_date)} о ${hhmm(L.a.start_time)}. Відкрийте Massaj.reestr → ${recipientPlace} → Чат.` });
+        const chatBody = `Нове повідомлення щодо запису на ${fmtDate(L.a.appointment_date)} о ${hhmm(L.a.start_time)}. Відкрийте ${recipientPlace} → Чат.`;
+        const chatNoticeId = await createInAppNotification({
+          recipient_user_id: recipientUserId, notification_type: "appointment_chat_message",
+          title: "Нове повідомлення в чаті запису", body: chatBody,
+          data: { appointment_id: appointmentId, message_id: data.id },
+          dedupe_key: "appointment-chat-message:" + data.id,
+        });
+        await sendTrackedTelegramNotification(chatNoticeId, recipientUserId, "💬 " + chatBody);
       }
       await audit(user.telegram_id, "appointment_chat_message_sent", appointmentId, { message_length: message.length });
       return { message: { ...data, sender_name: user.full_name || (patientSending ? "Пацієнт" : "Спеціаліст"), mine: true } };
@@ -2167,26 +2195,16 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const notificationBody = patientAccess
         ? "Пацієнт пропонує перенести запис на " + fmtDate(date) + " о " + start + ". Відкрийте кабінет, щоб погодити або відхилити."
         : "Спеціаліст пропонує перенести ваш запис на " + fmtDate(date) + " о " + start + ". Відкрийте «Мої записи», щоб погодити або відхилити.";
-      const targetTelegram = patientAccess ? L.specialistUser?.telegram_id : L.patient?.telegram_id;
       const dedupeKey = "appointment-reschedule-request:" + id + ":" + patch.reschedule_requested_at;
-      const { error: notificationError } = await sb.from("user_notifications").insert({
+      const notificationId = await createInAppNotification({
         recipient_user_id: recipientId,
         notification_type: "appointment_reschedule_requested",
-        title: notificationTitle,
-        body: notificationBody,
+        title: notificationTitle, body: notificationBody,
         data: { appointment_id: id, date, start_time: start, requested_by: requestedBy },
         dedupe_key: dedupeKey,
       });
-      if (notificationError) console.error("appointment reschedule in-app notification failed", notificationError);
-      if (targetTelegram && targetTelegram > 0) {
-        try {
-          const sent = await tg("sendMessage", { chat_id: targetTelegram, text: "🔔 " + notificationBody });
-          if (sent?.ok !== true) console.error("appointment reschedule Telegram notification was not accepted", sent);
-        } catch (telegramError) {
-          console.error("appointment reschedule Telegram notification failed", telegramError);
-        }
-      }
-      return { ok: true, status: "pending", notification_created: !notificationError };
+      await sendTrackedTelegramNotification(notificationId, recipientId, "🔔 " + notificationBody);
+      return { ok: true, status: "pending", notification_created: !!notificationId };
     }
 
     case "POST /appointments/reschedule-request/respond": {
@@ -2215,23 +2233,14 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         const requesterId = row.reschedule_requested_by_user_id;
         const rejectedTitle = "Перенесення запису відхилено";
         const rejectedBody = "Вашу пропозицію щодо перенесення запису відхилено. Поточний час запису не змінився.";
-        const { error: rejectedNoticeError } = await sb.from("user_notifications").insert({
+        const rejectedNoticeId = await createInAppNotification({
           recipient_user_id: requesterId, notification_type: "appointment_reschedule_rejected",
           title: rejectedTitle, body: rejectedBody,
           data: { appointment_id: id, proposed_date: row.reschedule_proposed_date, proposed_start_time: hhmm(row.reschedule_proposed_start_time) },
           dedupe_key: "appointment-reschedule-rejected:" + id + ":" + (row.reschedule_requested_at || row.reschedule_proposed_date + ":" + row.reschedule_proposed_start_time),
         });
-        if (rejectedNoticeError) console.error("appointment reschedule rejection notification failed", rejectedNoticeError);
-        const target = requesterId === row.patient_user_id ? L.patient?.telegram_id : L.specialistUser?.telegram_id;
-        if (target && target > 0) {
-          try {
-            const sent = await tg("sendMessage", { chat_id: target, text: "❌ " + rejectedBody });
-            if (sent?.ok !== true) console.error("appointment reschedule rejection Telegram notification was not accepted", sent);
-          } catch (telegramError) {
-            console.error("appointment reschedule rejection Telegram notification failed", telegramError);
-          }
-        }
-        return { ok: true, status: "rejected", notification_created: !rejectedNoticeError };
+        await sendTrackedTelegramNotification(rejectedNoticeId, requesterId, "❌ " + rejectedBody);
+        return { ok: true, status: "rejected", notification_created: !!rejectedNoticeId };
       }
       const date = row.reschedule_proposed_date;
       const start = hhmm(row.reschedule_proposed_start_time);
@@ -2260,22 +2269,14 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         { id: L.specialist?.user_id, telegram: L.specialistUser?.telegram_id },
       ].filter((target, index, all) => target.id && all.findIndex((item) => item.id === target.id) === index);
       const acceptedNotices = await Promise.all(noticeTargets.map(async (target) => {
-        const { error: noticeError } = await sb.from("user_notifications").insert({
+        const noticeId = await createInAppNotification({
           recipient_user_id: target.id, notification_type: "appointment_reschedule_accepted",
           title: "Перенесення запису погоджено", body: acceptedBody,
           data: { appointment_id: id, date, start_time: start },
           dedupe_key: "appointment-reschedule-accepted:" + id + ":" + (row.reschedule_requested_at || date + ":" + start) + ":" + target.id,
         });
-        if (noticeError) console.error("appointment reschedule acceptance notification failed", noticeError);
-        if (target.telegram && target.telegram > 0) {
-          try {
-            const sent = await tg("sendMessage", { chat_id: target.telegram, text: "✅ " + acceptedBody });
-            if (sent?.ok !== true) console.error("appointment reschedule acceptance Telegram notification was not accepted", sent);
-          } catch (telegramError) {
-            console.error("appointment reschedule acceptance Telegram notification failed", telegramError);
-          }
-        }
-        return !noticeError;
+        await sendTrackedTelegramNotification(noticeId, target.id, "✅ " + acceptedBody);
+        return !!noticeId;
       }));
       return { ok: true, status: "accepted", appointment: accepted, notifications_created: acceptedNotices.filter(Boolean).length };
     }
@@ -2293,12 +2294,14 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (error) throw dbError(error);
       if (!data) throw bad("Цей запис не можна скасувати");
       await audit(user.telegram_id, "appointment_cancelled_by_patient", id, {});
-      const stg = L.specialistUser?.telegram_id;
-      if (stg && stg > 0) {
-        await tg("sendMessage", {
-          chat_id: stg, parse_mode: "HTML",
-          text: `⚠️ Пацієнт скасував запис\n${appointmentBody(L)}`,
+      if (L.specialistUser?.id) {
+        const cancelBody = `Пацієнт скасував запис на ${fmtDate(L.a.appointment_date)} о ${hhmm(L.a.start_time)} · ${L.service?.title ?? "Послуга"}.`;
+        const cancelNoticeId = await createInAppNotification({
+          recipient_user_id: L.specialistUser.id, notification_type: "appointment_cancelled",
+          title: "Пацієнт скасував запис", body: cancelBody,
+          data: { appointment_id: id }, dedupe_key: "appointment-cancelled:" + id,
         });
+        await sendTrackedTelegramNotification(cancelNoticeId, L.specialistUser.id, "⚠️ " + cancelBody);
       }
       return { ok: true };
     }
@@ -2383,12 +2386,18 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         if (error) throw dbError(error);
         if (!data) throw new HttpError(409, "Заявку вже оброблено");
         await audit(user.telegram_id ?? null, decision === "confirm" ? "partner_team_appointment_confirmed" : "partner_team_appointment_rejected", appointmentId, { specialist_id: loaded.a.specialist_id, reason });
-        const patientTelegram = loaded.patient?.telegram_id;
-        if (patientTelegram) {
+        if (loaded.patient?.id) {
           const when = `${fmtDate(data.appointment_date)} о ${hhmm(data.start_time)}`;
-          await tg("sendMessage", { chat_id: patientTelegram, parse_mode: "HTML",
-            text: decision === "confirm" ? `✅ <b>Ваш запис підтверджено!</b>\nЧекаємо на вас ${when}.\n💆 ${esc(loaded.service?.title)} · ${esc(loaded.specialist?.display_name)}`
-              : `❌ На жаль, ваш запис на ${when} відхилено.` + (reason ? `\nПричина: ${esc(reason)}` : "") });
+          const noticeTitle = decision === "confirm" ? "Запис підтверджено" : "Запис відхилено";
+          const noticeBody = decision === "confirm"
+            ? `Ваш запис підтверджено! Чекаємо на вас ${when}. ${loaded.service?.title ?? ""} · ${loaded.specialist?.display_name ?? ""}`
+            : `На жаль, ваш запис на ${when} відхилено.` + (reason ? ` Причина: ${reason}` : "");
+          const noticeId = await createInAppNotification({
+            recipient_user_id: loaded.patient.id, notification_type: decision === "confirm" ? "appointment_confirmed" : "appointment_rejected",
+            title: noticeTitle, body: noticeBody, data: { appointment_id: appointmentId, status },
+            dedupe_key: "appointment-decision:" + appointmentId + ":" + status,
+          });
+          await sendTrackedTelegramNotification(noticeId, loaded.patient.id, (decision === "confirm" ? "✅ " : "❌ ") + noticeBody);
         }
         return { ok: true };
       }
@@ -3349,12 +3358,28 @@ async function runScheduledReminders() {
     const field = mins >= 1435 && mins <= 1445 && !row.reminder_24h_sent_at ? "reminder_24h_sent_at" : mins >= 115 && mins <= 125 && !row.reminder_2h_sent_at ? "reminder_2h_sent_at" : null;
     if (!field) continue;
     const L = await loadAppointment(row.id);
-    if (!L?.patient?.telegram_id) continue;
+    if (!L?.patient?.id) continue;
     const lead = field === "reminder_24h_sent_at" ? "Завтра" : "Нагадуємо: за 2 години";
-    const message = "⏰ " + lead + " у вас запис на масаж.\n" + appointmentBody(L);
-    const patientResult = await tg("sendMessage", { chat_id: L.patient.telegram_id, text: message, parse_mode: "HTML" });
-    if (!patientResult?.ok) continue;
-    if (L.specialistUser?.telegram_id > 0) await tg("sendMessage", { chat_id: L.specialistUser.telegram_id, text: "⏰ Нагадування про запис.\n" + appointmentBody(L), parse_mode: "HTML" });
+    const when = `${fmtDate(L.a.appointment_date)} о ${hhmm(L.a.start_time)}`;
+    const patientMessage = `⏰ ${lead} у вас запис на масаж ${when}. ${L.service?.title ?? "Послуга"} · ${L.specialist?.display_name ?? "Спеціаліст"}.`;
+    const patientNoticeId = await createInAppNotification({
+      recipient_user_id: L.patient.id, notification_type: field === "reminder_24h_sent_at" ? "appointment_reminder_24h" : "appointment_reminder_2h",
+      title: field === "reminder_24h_sent_at" ? "Нагадування про запис на завтра" : "Нагадування про запис через 2 години",
+      body: patientMessage, data: { appointment_id: row.id },
+      dedupe_key: "appointment-reminder:" + row.id + ":" + field + ":patient",
+    });
+    await sendTrackedTelegramNotification(patientNoticeId, L.patient.id, patientMessage);
+    if (L.specialistUser?.id) {
+      const specialistMessage = `⏰ Нагадування про запис ${when}. ${L.service?.title ?? "Послуга"} · ${L.patient?.full_name ?? "Пацієнт"}.`;
+      const specialistNoticeId = await createInAppNotification({
+        recipient_user_id: L.specialistUser.id, notification_type: field === "reminder_24h_sent_at" ? "appointment_reminder_24h" : "appointment_reminder_2h",
+        title: field === "reminder_24h_sent_at" ? "Нагадування про запис на завтра" : "Нагадування про запис через 2 години",
+        body: specialistMessage, data: { appointment_id: row.id },
+        dedupe_key: "appointment-reminder:" + row.id + ":" + field + ":specialist",
+      });
+      await sendTrackedTelegramNotification(specialistNoticeId, L.specialistUser.id, specialistMessage);
+    }
+    if (!patientNoticeId) continue;
     const { error: updateError } = await sb.from("appointments").update({ [field]: new Date().toISOString() }).eq("id", row.id).is(field, null);
     if (updateError) console.error("reminder timestamp update", row.id, updateError); else sent++;
   }
