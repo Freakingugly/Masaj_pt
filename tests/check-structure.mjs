@@ -465,7 +465,7 @@ assert.ok(apiSource.includes('const STAFF = ["specialist", "admin"]') && !apiSou
 assert.ok(apiSource.includes('case "GET /admin/support": {\n      need(user, ["admin", "moderator"]);') && apiSource.includes('case "POST /admin/support/reply": {\n      need(user, ["admin", "moderator"]);'), "Moderator retains only support queue and reply permissions");
 assert.ok(apiShared.includes('if (actor.role === "admin") return true;') && !apiShared.includes('actor.role === "moderator"'), "Moderator cannot manage appointments through shared API helper");
 
-assert.ok(js.includes("partner'].includes(role)?") && navigationActionsModule.includes("book:['patient','partner','specialist','admin']") && navigationActionsModule.includes("mine:['patient','partner','specialist','admin']") && navigationActionsModule.includes("profile:['patient','partner']"), "Partners retain booking and appointment history navigation");
+assert.ok(js.includes("partner:[['book'") && navigationActionsModule.includes("book:['patient','partner','specialist','admin']") && navigationActionsModule.includes("mine:['patient','partner','specialist','admin']") && navigationActionsModule.includes("profile:['patient','partner']"), "Partners retain booking and appointment history navigation");
 assert.ok(js.includes("const isStaff=()=>S.me&&(['specialist','admin'].includes(S.me.user.role)||(S.me.user.role==='partner'&&(S.partnerTeamSpecialists||[]).length>0))") && informationModule.includes("S.me?.user?.role==='moderator'"), "Moderator UI hides specialist cabinet; partner cabinet appears only after a managed team is loaded");
 assert.ok(js.includes("else if(me.user.role==='partner'){await partnerArea.load();}"), "Partner team data is loaded on normal sign-in so eligible partner owners and managers see their specialist cabinet without first opening the Partners tab");
 
@@ -591,7 +591,7 @@ assert.ok(specialistModule.includes('data-a="geo-discover"') && specialistModule
 assert.ok(css.includes("#geo-discover-status"), "Nearby settlement search status is styled");
 
 assert.ok(html.includes('<nav id="nav" aria-label="Навігація"></nav>'), "Primary navigation has an accessible label");
-assert.ok(js.includes("navItems.map") && js.includes("nav-label-full") && js.includes("nav-label-compact") && js.includes('aria-current="'), "Role navigation renders accessible full and compact labels");
+assert.ok(js.includes("const primary=navItems.filter") && js.includes("nav-label-full") && js.includes("nav-label-compact") && js.includes('aria-current="'), "Role navigation renders accessible full and compact labels");
 assert.ok(css.includes("#nav .nav-item") && css.includes("@media(max-width:600px)") && css.includes("justify-content:space-between"), "Shared navigation has balanced desktop and compact mobile layouts");
 assert.ok(css.includes("@media(max-width:350px)") && css.includes("safe-area-inset-bottom"), "Navigation supports narrow phones and device safe areas");
 
