@@ -323,7 +323,7 @@ assert.ok(adminModule.includes("['archive','Архів спеціалістів'
 assert.ok(adminModule.includes('data-a="review-delete"') && actionsModule.includes("api('/admin/review/delete'"), "Admin review panel supports permanent deletion");
 assert.ok(actionsModule.includes("api('/admin/specialist/archive'") && actionsModule.includes("S.at==='archive'") && actionsModule.includes("Перемістити спеціаліста"), "Delete action moves specialists to the archive and permanent deletion is available only inside it");
 assert.ok(adminModule.includes("function viewAdmin()"), "Admin panel view is present");
-assert.ok(js.includes("...(isAdmin()?[['admin','Адмін','Адмін']]:[])"), "Admin navigation is role-gated");
+assert.ok(js.includes("admin:[['admin'") && navigationActionsModule.includes("admin:['admin']"), "Admin navigation is role-gated");
 for (const route of ["/admin/overview", "/admin/specialist", "/admin/service", "/admin/role", "/admin/audit"]) {
   assert.ok((route==="/admin/audit"?adminModule:actionsModule).includes(route), `Expected admin API flow: ${route}`);
 }
