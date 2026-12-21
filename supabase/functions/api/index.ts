@@ -589,9 +589,13 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     case "POST /admin/partner/invitations": {
       need(user, ["admin"]);
       const profileId = uuid(body.profile_id);
-      const targetEmail = str(body.email, 254, "Email запрошеної людини", true)!.trim().toLowerCase();
       const inviteRole = body.invite_role === "owner" ? "owner" : "member";
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) throw bad("Вкажіть коректний email людини");
+      const targetEmail = body.email == null || body.email === "" ? null : str(body.email, 254, "Email запрошеної людини", true)!.trim().toLowerCase();
+      const targetPhone = body.phone == null || body.phone === "" ? null : normalizePhone(String(body.phone));
+      if ((!targetEmail && !targetPhone) || (targetEmail && targetPhone)) throw bad("Вкажіть або email, або підтверджений номер телефону");
+      if (targetEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) throw bad("Вкажіть коректний email людини");
+      if (body.phone && !targetPhone) throw bad("Вкажіть коректний номер телефону");
+      if (inviteRole === "owner" && targetPhone) throw bad("Для запрошення нового власника за телефоном використайте дію «Запросити нового власника»");
       const { data: profile, error: profileError } = await sb.from("partner_profiles")
         .select("id,display_name,status,owner_user_id,partner_type").eq("id", profileId).maybeSingle();
       if (profileError) throw dbError(profileError);
@@ -603,16 +607,23 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
       const tokenHash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
       const { data: invitation, error: inviteError } = await sb.from("partner_invitations").insert({
-        partner_profile_id: profileId, invited_by_user_id: user.id, invite_method: "link",
+        partner_profile_id: profileId, invited_by_user_id: user.id, invite_method: targetPhone ? "phone" : "link",
         token_hash: tokenHash,
-        ...(inviteRole === "owner" ? { admin_target_email: targetEmail } : { target_email_normalized: targetEmail }),
+        ...(targetPhone ? { target_phone_normalized: targetPhone } : inviteRole === "owner" ? { admin_target_email: targetEmail } : { target_email_normalized: targetEmail }),
         expires_at: new Date(Date.now() + 7 * 86400000).toISOString(),
       }).select("id,partner_profile_id,invite_method,status,expires_at,created_at").single();
       if (inviteError) throw dbError(inviteError);
       const inviteUrl = "https://masaj-pt.pages.dev/#partner_invite=" + token;
-      const { data: targetUser, error: targetError } = await sb.from("users")
-        .select("id,telegram_id").eq("email", targetEmail).maybeSingle();
-      if (targetError) throw dbError(targetError);
+      let targetUser: Any = null;
+      if (targetPhone) {
+        const { data: rows, error: targetError } = await sb.from("users").select("id,telegram_id,phone").not("phone", "is", null).limit(2000);
+        if (targetError) throw dbError(targetError);
+        targetUser = (rows ?? []).find((x: Any) => normalizePhone(String(x.phone)) === targetPhone) ?? null;
+      } else {
+        const { data, error: targetError } = await sb.from("users").select("id,telegram_id").eq("email", targetEmail).maybeSingle();
+        if (targetError) throw dbError(targetError);
+        targetUser = data;
+      }
       let notificationCreated = false, telegramSent = false;
       if (targetUser?.id) {
         const { error: notificationError } = await sb.from("user_notifications").insert({
@@ -635,7 +646,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
           telegramSent = sent?.ok === true;
         }
       }
-      await audit(user.telegram_id ?? null, "admin_partner_invitation_created", invitation.id, { partner_profile_id: profileId, target_email: targetEmail, invite_role: inviteRole, target_account_found: !!targetUser?.id, telegram_sent: telegramSent });
+      await audit(user.telegram_id ?? null, "admin_partner_invitation_created", invitation.id, { partner_profile_id: profileId, target_email: targetEmail, target_phone: targetPhone, invite_role: inviteRole, target_account_found: !!targetUser?.id, telegram_sent: telegramSent });
       return { invitation, invite_role: inviteRole, invite_url: inviteUrl, target_account_found: !!targetUser?.id, notification_created: notificationCreated, telegram_sent: telegramSent };
     }
 
