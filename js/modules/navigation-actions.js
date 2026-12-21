@@ -1,7 +1,7 @@
 (function(root){
   function createNavigationActions(deps){
     const {S,tg,$,run,say,render,discoverNearbySettlements,stopChatPolling,loadMine,loadCab,loadAdmin,isAdmin,rejectModal,loadPublicReviews,openRescheduleRequestModal,openChat,fetchStaffAppointments,spId,api,loadDays,loadPatientProfile}=deps;
-    const handled=new Set(["legal-open","legal-back","tab","admin-menu-open","admin-menu-close","atab","reviews-page","partner-review","mode","spec","svc","back-spec","back-service","month","spec-scroll","date","slot","chat-open","ct"]);
+    const handled=new Set(["legal-open","legal-back","tab","more","admin-menu-open","admin-menu-close","atab","reviews-page","partner-review","mode","spec","svc","back-spec","back-service","month","spec-scroll","date","slot","chat-open","ct"]);
     function handle(a,d,el){
       if(!handled.has(a))return false;
       if (a==='legal-open') {
