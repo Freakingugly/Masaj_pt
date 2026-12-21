@@ -706,6 +706,7 @@ assert.ok(apiSource.includes("salonServiceRows") && apiSource.includes("salonSer
 assert.ok(partnerModule.includes("data-salon-service-form") && partnerModule.includes("edit-salon-service") && partnerModule.includes("archive-salon-service"), "Salon partner cabinet supports adding, editing, assigning and hiding its own services");
 assert.ok(partnerModule.includes("Особисті послуги та ціни спеціалістів не змінюються"), "Salon service editor clearly preserves specialists' personal service catalogs and prices");
 assert.ok(js.includes("S.svc.salon_profile_id") && js.includes("salon_profile_id:S.svc.salon_profile_id") && navigationActionsModule.includes("salon_profile_id:service.salon_profile_id"), "Salon context is passed through day availability, time slots and final appointment creation");
+assert.ok(js.includes("salonSelected:null,salonBooking:false"), "Successful salon booking clears salon selection so the next booking starts from the main catalog");
 assert.ok(css.includes(".partner-salon-services") && css.includes("@media(max-width:560px){.partner-salon-services"), "Salon service management has responsive mobile styles");
 
 console.log("Partner referral and owner/manager permission regression checks passed.");
