@@ -175,9 +175,12 @@ async function startAuthenticatedApp(){
   try{
     const [me,cat]=await Promise.all([api('/me'),api('/catalog')]);
     S.me=me;S.cat=cat;
-    await loadPublicReviews(1).catch(error=>{S.publicReviews=[];console.warn('public reviews unavailable',error)});
-    await notificationArea.load().catch(error=>console.warn('notifications unavailable',error));let savedPartnerInvite=false;try{savedPartnerInvite=!!localStorage.getItem('masaj_partner_invite_pending')}catch(error){}const hasPartnerInvite=new URLSearchParams(window.location.hash.slice(1)).has('partner_invite')||savedPartnerInvite,openParams=new URLSearchParams(window.location.search),openPartnerCabinet=openParams.get('open')==='partners'||openParams.has('invitation');if(hasPartnerInvite||openPartnerCabinet){S.tab='partners';await partnerArea.load();}else if(me.user.role==='partner'){await partnerArea.load();}else if(me.user.role==='moderator'){S.tab='moderation';await partnerArea.loadReview();}S.f.name=me.user.full_name||'';if(me.user.phone)S.f.phone=mask(me.user.phone);
+    let savedPartnerInvite=false;try{savedPartnerInvite=!!localStorage.getItem('masaj_partner_invite_pending')}catch(error){}const hasPartnerInvite=new URLSearchParams(window.location.hash.slice(1)).has('partner_invite')||savedPartnerInvite,openParams=new URLSearchParams(window.location.search),openPartnerCabinet=openParams.get('open')==='partners'||openParams.has('invitation');if(hasPartnerInvite||openPartnerCabinet){S.tab='partners';await partnerArea.load();}else if(me.user.role==='partner'){await partnerArea.load();}else if(me.user.role==='moderator'){S.tab='moderation';await partnerArea.loadReview();}S.f.name=me.user.full_name||'';if(me.user.phone)S.f.phone=mask(me.user.phone);
     S.authMessage='';render();
+    // Optional panels must not delay first paint after authentication.
+    loadPublicReviews(1).then(()=>{if(S.tab==='home')render();}).catch(error=>{S.publicReviews=[];console.warn('public reviews unavailable',error)});
+    const previousUnread=S.notificationUnread||0;
+    notificationArea.load().then(()=>{if((S.notificationUnread||0)!==previousUnread)render();}).catch(error=>console.warn('notifications unavailable',error));
   }catch(e){
     S.me=null;S.cat=null;
     if(!hasTelegram&&String(e.message||'').includes("Обліковий запис ще не повʼязаний із профілем Masaj.pt")){S.browserNeedsProfile=true;S.authMessage='';render();return;}
