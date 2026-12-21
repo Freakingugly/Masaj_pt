@@ -3357,12 +3357,28 @@ async function runScheduledReminders() {
     const field = mins >= 1435 && mins <= 1445 && !row.reminder_24h_sent_at ? "reminder_24h_sent_at" : mins >= 115 && mins <= 125 && !row.reminder_2h_sent_at ? "reminder_2h_sent_at" : null;
     if (!field) continue;
     const L = await loadAppointment(row.id);
-    if (!L?.patient?.telegram_id) continue;
+    if (!L?.patient?.id) continue;
     const lead = field === "reminder_24h_sent_at" ? "Завтра" : "Нагадуємо: за 2 години";
-    const message = "⏰ " + lead + " у вас запис на масаж.\n" + appointmentBody(L);
-    const patientResult = await tg("sendMessage", { chat_id: L.patient.telegram_id, text: message, parse_mode: "HTML" });
-    if (!patientResult?.ok) continue;
-    if (L.specialistUser?.telegram_id > 0) await tg("sendMessage", { chat_id: L.specialistUser.telegram_id, text: "⏰ Нагадування про запис.\n" + appointmentBody(L), parse_mode: "HTML" });
+    const when = `${fmtDate(L.a.appointment_date)} о ${hhmm(L.a.start_time)}`;
+    const patientMessage = `⏰ ${lead} у вас запис на масаж ${when}. ${L.service?.title ?? "Послуга"} · ${L.specialist?.display_name ?? "Спеціаліст"}.`;
+    const patientNoticeId = await createInAppNotification({
+      recipient_user_id: L.patient.id, notification_type: field === "reminder_24h_sent_at" ? "appointment_reminder_24h" : "appointment_reminder_2h",
+      title: field === "reminder_24h_sent_at" ? "Нагадування про запис на завтра" : "Нагадування про запис через 2 години",
+      body: patientMessage, data: { appointment_id: row.id },
+      dedupe_key: "appointment-reminder:" + row.id + ":" + field + ":patient",
+    });
+    await sendTrackedTelegramNotification(patientNoticeId, L.patient.id, patientMessage);
+    if (L.specialistUser?.id) {
+      const specialistMessage = `⏰ Нагадування про запис ${when}. ${L.service?.title ?? "Послуга"} · ${L.patient?.full_name ?? "Пацієнт"}.`;
+      const specialistNoticeId = await createInAppNotification({
+        recipient_user_id: L.specialistUser.id, notification_type: field === "reminder_24h_sent_at" ? "appointment_reminder_24h" : "appointment_reminder_2h",
+        title: field === "reminder_24h_sent_at" ? "Нагадування про запис на завтра" : "Нагадування про запис через 2 години",
+        body: specialistMessage, data: { appointment_id: row.id },
+        dedupe_key: "appointment-reminder:" + row.id + ":" + field + ":specialist",
+      });
+      await sendTrackedTelegramNotification(specialistNoticeId, L.specialistUser.id, specialistMessage);
+    }
+    if (!patientNoticeId) continue;
     const { error: updateError } = await sb.from("appointments").update({ [field]: new Date().toISOString() }).eq("id", row.id).is(field, null);
     if (updateError) console.error("reminder timestamp update", row.id, updateError); else sent++;
   }
