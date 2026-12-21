@@ -1174,3 +1174,24 @@ label{font-weight:700}
 .training-enroll-button{width:100%;margin-top:8px}
 .training-enroll-button:disabled{opacity:.45}
 @media(max-width:560px){.training-center-panel{padding:14px}.training-form-grid{grid-template-columns:1fr}.training-course-top{flex-direction:column}.training-enrollment-row{flex-direction:column}.training-enrollment-actions{justify-content:flex-start}.training-public-course{padding:13px;gap:8px}.training-public-course h4{font-size:14px}.training-public-course>strong{font-size:13px}.training-session-option{padding:11px}}
+
+
+.partner-salon-services{display:grid;gap:13px;margin-top:16px;padding:15px;border:1px solid var(--line);border-radius:16px;background:rgba(255,255,255,.025)}
+.partner-salon-services-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.partner-salon-services-head h4{margin:0;font:800 16px Manrope,sans-serif}
+.partner-salon-services-head p{margin:5px 0 0;font-size:12px}
+.partner-salon-service-count{white-space:nowrap;padding:6px 9px;border:1px solid var(--line);border-radius:999px;font-size:11px;color:var(--muted)}
+.partner-salon-service-form{display:grid;gap:9px;padding:13px;border:1px solid var(--line);border-radius:13px;background:rgba(255,255,255,.025)}
+.partner-salon-service-form h5{margin:0;font:800 14px Manrope,sans-serif}
+.partner-salon-service-form>label,.partner-salon-service-fields label{display:grid;gap:5px;font-size:12px;color:var(--muted)}
+.partner-salon-service-form input:not([type=checkbox]),.partner-salon-service-form textarea{width:100%;min-width:0;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--text);padding:10px 11px;font:inherit}
+.partner-salon-service-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.partner-salon-specialists{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:10px;border:1px solid var(--line);border-radius:11px}
+.partner-salon-specialists legend{padding:0 5px;font-size:12px;color:var(--muted)}
+.partner-salon-specialist-option{display:flex;align-items:center;gap:7px;padding:7px 9px;border:1px solid var(--line);border-radius:9px;font-size:12px}
+.partner-salon-specialist-option input{accent-color:var(--accent)}
+.partner-salon-service-list{display:grid;gap:8px}
+.partner-salon-service-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 12px;border:1px solid var(--line);border-radius:12px}
+.partner-salon-service-row>div:first-child{display:grid;gap:4px;min-width:0}
+.partner-salon-service-row small{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+@media(max-width:560px){.partner-salon-services{padding:11px}.partner-salon-services-head{flex-direction:column}.partner-salon-service-fields{grid-template-columns:1fr}.partner-salon-service-row{align-items:flex-start;flex-direction:column}.partner-salon-service-row>.row{width:100%}.partner-salon-service-row .chip{flex:1;min-width:0}}

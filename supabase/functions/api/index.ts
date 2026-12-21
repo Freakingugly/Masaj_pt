@@ -175,6 +175,9 @@ async function enforceApiRateLimits(user: Any, method: string, path: string) {
     "/partner/invitations/revoke": { bucket: "partner-invite-revoke", limit: 20, seconds: 3600 },
     "/partner/team/role": { bucket: "partner-team-role", limit: 20, seconds: 3600 },
     "/partner/team/remove": { bucket: "partner-team-remove", limit: 20, seconds: 3600 },
+    "/partner/salon/services": { bucket: "partner-salon-services-read", limit: 60, seconds: 60 },
+    "/partner/salon/service": { bucket: "partner-salon-service-write", limit: 30, seconds: 3600 },
+    "/partner/salon/service/delete": { bucket: "partner-salon-service-delete", limit: 20, seconds: 3600 },
   };
   const rule = rules[path];
   if (rule) await enforceRateLimit(user, rule.bucket, rule.limit, rule.seconds);
@@ -224,15 +227,43 @@ function slotsFor(date: string, data: Any, step: number, dur: number): string[] 
   return [...out].sort();
 }
 
-async function loadPair(user: Any, specialistId: unknown, serviceId: unknown) {
-  const [sp, sv, link, priorCharge] = await Promise.all([
-    sb.from("specialists").select("*").eq("id", uuid(specialistId)).eq("is_active", true).maybeSingle(),
-    sb.from("services").select("*").eq("id", uuid(serviceId)).eq("is_active", true).maybeSingle(),
-    sb.from("specialist_services").select("specialist_id,is_active,custom_price,custom_duration_minutes,custom_title,custom_description,equipment_fee,equipment_fee_title")
-      .eq("specialist_id", uuid(specialistId)).eq("service_id", uuid(serviceId)).eq("is_active", true).maybeSingle(),
-    sb.from("patient_service_equipment_charges").select("service_id").eq("patient_user_id", user.id).eq("specialist_id", uuid(specialistId)).eq("service_id", uuid(serviceId)).maybeSingle(),
+async function loadPair(user: Any, specialistId: unknown, serviceId: unknown, salonProfileId?: unknown) {
+  const specialistUuid = uuid(specialistId), serviceUuid = uuid(serviceId);
+  const [sp, sv] = await Promise.all([
+    sb.from("specialists").select("*").eq("id", specialistUuid).eq("is_active", true).maybeSingle(),
+    sb.from("services").select("*").eq("id", serviceUuid).eq("is_active", true).maybeSingle(),
   ]);
   if (!sp.data || !sv.data) throw new HttpError(404, "Спеціаліста або послугу не знайдено");
+  if (salonProfileId) {
+    const profileId = uuid(salonProfileId);
+    const [profile, team, assignment] = await Promise.all([
+      sb.from("partner_profiles").select("id,partner_type,status,is_public").eq("id", profileId)
+        .eq("partner_type", "salon_spa_studio").eq("status", "approved").eq("is_public", true).maybeSingle(),
+      sb.from("partner_team_specialists").select("specialist_id").eq("partner_profile_id", profileId)
+        .eq("specialist_id", specialistUuid).eq("status", "active").maybeSingle(),
+      sb.from("partner_salon_service_specialists").select("custom_price,custom_duration_minutes,is_active")
+        .eq("partner_profile_id", profileId).eq("service_id", serviceUuid).eq("specialist_id", specialistUuid).eq("is_active", true).maybeSingle(),
+    ]);
+    if (profile.error) throw dbError(profile.error);
+    if (team.error) throw dbError(team.error);
+    if (assignment.error) throw dbError(assignment.error);
+    if (!profile.data || !team.data || !assignment.data) throw bad("Цей спеціаліст не надає обрану послугу в цьому салоні");
+    const { data: salonService, error: salonServiceError } = await sb.from("partner_salon_services")
+      .select("service_id").eq("partner_profile_id", profileId).eq("service_id", serviceUuid).eq("is_active", true).maybeSingle();
+    if (salonServiceError) throw dbError(salonServiceError);
+    if (!salonService) throw bad("Послуга більше не доступна в цьому салоні");
+    return { specialist: sp.data, service: { ...sv.data,
+      price: assignment.data.custom_price ?? sv.data.price,
+      duration_minutes: assignment.data.custom_duration_minutes ?? sv.data.duration_minutes,
+      equipment_fee: 0, equipment_fee_title: "Індивідуальний інвентар" } };
+  }
+  const [link, priorCharge] = await Promise.all([
+    sb.from("specialist_services").select("specialist_id,is_active,custom_price,custom_duration_minutes,custom_title,custom_description,equipment_fee,equipment_fee_title")
+      .eq("specialist_id", specialistUuid).eq("service_id", serviceUuid).eq("is_active", true).maybeSingle(),
+    sb.from("patient_service_equipment_charges").select("service_id").eq("patient_user_id", user.id).eq("specialist_id", specialistUuid).eq("service_id", serviceUuid).maybeSingle(),
+  ]);
+  if (link.error) throw dbError(link.error);
+  if (priorCharge.error) throw dbError(priorCharge.error);
   if (!link.data) throw bad("Цей спеціаліст тимчасово не приймає записи на цю послугу");
   return { specialist: sp.data, service: { ...sv.data, title: link.data.custom_title ?? sv.data.title,
     description: link.data.custom_description ?? sv.data.description,
@@ -305,6 +336,26 @@ async function partnerManagedSpecialistIds(user: Any): Promise<string[]> {
     .select("specialist_id").in("partner_profile_id", allowedProfiles).eq("status", "active");
   if (linkError) throw dbError(linkError);
   return [...new Set((links ?? []).map((x: Any) => x.specialist_id))];
+}
+async function requireSalonManager(user: Any, profileId: string): Promise<Any> {
+  need(user, ["partner"]);
+  const { data, error } = await sb.from("partner_members")
+    .select("member_role,status,partner_profiles(partner_type,status)")
+    .eq("partner_profile_id", profileId).eq("user_id", user.id).eq("status", "active").maybeSingle();
+  if (error) throw dbError(error);
+  const profile = (data as Any)?.partner_profiles;
+  if (!data || !["owner", "manager"].includes(data.member_role) || profile?.partner_type !== "salon_spa_studio")
+    throw new HttpError(403, "Керувати послугами салону можуть лише власник або менеджер цього салону");
+  return { ...data, profile };
+}
+async function validateSalonSpecialists(profileId: string, ids: string[]): Promise<void> {
+  if (!ids.length) return;
+  const { data, error } = await sb.from("partner_team_specialists")
+    .select("specialist_id,specialists!inner(id,is_active)")
+    .eq("partner_profile_id", profileId).eq("status", "active").in("specialist_id", ids);
+  if (error) throw dbError(error);
+  const valid = new Set((data ?? []).filter((row: Any) => row.specialists?.is_active).map((row: Any) => row.specialist_id));
+  if (valid.size !== ids.length) throw new HttpError(409, "Можна призначати послугу лише спеціалістам з активною згодою на участь у команді салону");
 }
 async function canManagePartnerSpecialist(user: Any, specialistId: string): Promise<boolean> {
   const ids = await partnerManagedSpecialistIds(user);
@@ -1027,6 +1078,121 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       return { ok: true, profile: data };
     }
 
+    case "GET /partner/salon/services": {
+      const profileId = uuid(q.get("profile_id"));
+      await requireSalonManager(user, profileId);
+      const [serviceRows, assignmentRows, teamRows] = await Promise.all([
+        sb.from("partner_salon_services").select("partner_profile_id,service_id,is_active,services(id,title,description,duration_minutes,price,is_active)")
+          .eq("partner_profile_id", profileId).order("created_at", { ascending: false }),
+        sb.from("partner_salon_service_specialists").select("service_id,specialist_id,custom_price,custom_duration_minutes,is_active,specialists(id,display_name,photo_url,is_active)")
+          .eq("partner_profile_id", profileId).eq("is_active", true),
+        sb.from("partner_team_specialists").select("specialist_id,specialists(id,display_name,photo_url,is_active)")
+          .eq("partner_profile_id", profileId).eq("status", "active"),
+      ]);
+      for (const result of [serviceRows, assignmentRows, teamRows]) if (result.error) throw dbError(result.error);
+      const assignments = new Map<string, Any[]>();
+      for (const row of assignmentRows.data ?? []) {
+        if (!row.specialists?.is_active) continue;
+        const rows = assignments.get(row.service_id) ?? [];
+        rows.push({ id: row.specialist_id, display_name: row.specialists.display_name, photo_url: row.specialists.photo_url,
+          price: row.custom_price ?? null, duration_minutes: row.custom_duration_minutes ?? null });
+        assignments.set(row.service_id, rows);
+      }
+      const team = (teamRows.data ?? []).filter((row: Any) => row.specialists?.is_active).map((row: Any) => ({
+        id: row.specialist_id, display_name: row.specialists.display_name, photo_url: row.specialists.photo_url,
+      }));
+      return { profile_id: profileId, team, services: (serviceRows.data ?? []).filter((row: Any) => row.services).map((row: Any) => ({
+        id: row.service_id, title: row.services.title, description: row.services.description,
+        duration_minutes: row.services.duration_minutes, price: row.services.price,
+        is_active: row.is_active && row.services.is_active, specialists: assignments.get(row.service_id) ?? [],
+      })) };
+    }
+
+    case "POST /partner/salon/service": {
+      const profileId = uuid(body.profile_id);
+      await requireSalonManager(user, profileId);
+      const title = str(body.title, 120, "Назва послуги", true)!;
+      const description = str(body.description, 1000, "Опис");
+      const duration = intIn(body.duration_minutes, 5, 480, "Тривалість");
+      const price = Number(body.price);
+      if (!Number.isFinite(price) || price < 0 || price > 1000000) throw bad("Некоректна ціна послуги");
+      const ids = [...new Set((Array.isArray(body.specialist_ids) ? body.specialist_ids : []).map((value: unknown) => uuid(value)))];
+      if (ids.length > 50) throw bad("До однієї послуги можна призначити не більше 50 спеціалістів");
+      await validateSalonSpecialists(profileId, ids);
+      const serviceId = body.service_id ? uuid(body.service_id) : null;
+      if (!serviceId) {
+        const { data: service, error: serviceError } = await sb.from("services")
+          .insert({ title, description, duration_minutes: duration, price, is_active: true }).select("id").single();
+        if (serviceError) throw dbError(serviceError);
+        const { error: catalogError } = await sb.from("partner_salon_services")
+          .insert({ partner_profile_id: profileId, service_id: service.id, created_by_user_id: user.id, is_active: true });
+        if (catalogError) {
+          await sb.from("services").delete().eq("id", service.id);
+          throw dbError(catalogError);
+        }
+        if (ids.length) {
+          const { error: assignmentError } = await sb.from("partner_salon_service_specialists").insert(ids.map((specialistId: string) => ({
+            partner_profile_id: profileId, service_id: service.id, specialist_id: specialistId, is_active: true,
+          })));
+          if (assignmentError) {
+            await sb.from("partner_salon_services").delete().eq("partner_profile_id", profileId).eq("service_id", service.id);
+            await sb.from("services").delete().eq("id", service.id);
+            throw dbError(assignmentError);
+          }
+        }
+        await audit(user.telegram_id ?? null, "partner_salon_service_created", service.id, { profile_id: profileId, title, assigned_specialists: ids.length });
+        return { ok: true, service_id: service.id };
+      }
+      const { data: catalogRow, error: catalogCheckError } = await sb.from("partner_salon_services")
+        .select("service_id").eq("partner_profile_id", profileId).eq("service_id", serviceId).maybeSingle();
+      if (catalogCheckError) throw dbError(catalogCheckError);
+      if (!catalogRow) throw new HttpError(404, "Послугу цього салону не знайдено");
+      const { error: serviceUpdateError } = await sb.from("services")
+        .update({ title, description, duration_minutes: duration, price, is_active: true }).eq("id", serviceId);
+      if (serviceUpdateError) throw dbError(serviceUpdateError);
+      const { error: catalogUpdateError } = await sb.from("partner_salon_services")
+        .update({ is_active: true, updated_at: new Date().toISOString() }).eq("partner_profile_id", profileId).eq("service_id", serviceId);
+      if (catalogUpdateError) throw dbError(catalogUpdateError);
+      if (Array.isArray(body.specialist_ids)) {
+        const { data: existing, error: existingError } = await sb.from("partner_salon_service_specialists")
+          .select("specialist_id").eq("partner_profile_id", profileId).eq("service_id", serviceId);
+        if (existingError) throw dbError(existingError);
+        if (ids.length) {
+          const { error: upsertError } = await sb.from("partner_salon_service_specialists").upsert(ids.map((specialistId: string) => ({
+            partner_profile_id: profileId, service_id: serviceId, specialist_id: specialistId, is_active: true,
+          })), { onConflict: "partner_profile_id,service_id,specialist_id" });
+          if (upsertError) throw dbError(upsertError);
+        }
+        const removeIds = (existing ?? []).map((row: Any) => row.specialist_id).filter((id: string) => !ids.includes(id));
+        if (removeIds.length) {
+          const { error: removeError } = await sb.from("partner_salon_service_specialists").delete()
+            .eq("partner_profile_id", profileId).eq("service_id", serviceId).in("specialist_id", removeIds);
+          if (removeError) throw dbError(removeError);
+        }
+      }
+      await audit(user.telegram_id ?? null, "partner_salon_service_updated", serviceId, { profile_id: profileId, title, assigned_specialists: ids.length });
+      return { ok: true, service_id: serviceId };
+    }
+
+    case "POST /partner/salon/service/delete": {
+      const profileId = uuid(body.profile_id), serviceId = uuid(body.service_id);
+      await requireSalonManager(user, profileId);
+      const { data: row, error: rowError } = await sb.from("partner_salon_services")
+        .select("service_id").eq("partner_profile_id", profileId).eq("service_id", serviceId).maybeSingle();
+      if (rowError) throw dbError(rowError);
+      if (!row) throw new HttpError(404, "Послугу цього салону не знайдено");
+      const { error: catalogError } = await sb.from("partner_salon_services")
+        .update({ is_active: false, updated_at: new Date().toISOString() }).eq("partner_profile_id", profileId).eq("service_id", serviceId);
+      if (catalogError) throw dbError(catalogError);
+      const { error: serviceError } = await sb.from("services").update({ is_active: false }).eq("id", serviceId);
+      if (serviceError) throw dbError(serviceError);
+      const { error: assignmentError } = await sb.from("partner_salon_service_specialists")
+        .update({ is_active: false }).eq("partner_profile_id", profileId).eq("service_id", serviceId);
+      if (assignmentError) throw dbError(assignmentError);
+      await audit(user.telegram_id ?? null, "partner_salon_service_archived", serviceId, { profile_id: profileId });
+      return { ok: true };
+    }
+
     case "GET /partner/invitations": {
       const now = new Date().toISOString();
       const sentResult = await sb.from("partner_invitations")
@@ -1533,7 +1699,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "GET /catalog": {
-      const [sp, sv, ss, reviewRows, chargedRows, salonRows, teamRows, centerRows, courseRows, instructorRows, sessionRows, enrollmentRows] = await Promise.all([
+      const [sp, sv, ss, reviewRows, chargedRows, salonRows, teamRows, salonServiceRows, salonServiceSpecialistRows, centerRows, courseRows, instructorRows, sessionRows, enrollmentRows] = await Promise.all([
         sb.from("specialists").select("id,display_name,bio,experience_years,photo_url,credentials,credentials_media,location_settings").eq("is_active", true).order("display_name"),
         sb.from("services").select("id,title,description,duration_minutes,price").eq("is_active", true).order("title"),
         sb.from("specialist_services").select("specialist_id,service_id,is_active,custom_price,custom_duration_minutes,custom_title,custom_description,equipment_fee,equipment_fee_title").eq("is_active", true),
@@ -1541,6 +1707,8 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         sb.from("patient_service_equipment_charges").select("specialist_id,service_id").eq("patient_user_id", user.id),
         sb.from("partner_profiles").select("id,display_name,description,location,location_settings,phone,website,public_slug").eq("partner_type","salon_spa_studio").eq("status","approved").eq("is_public",true).order("display_name"),
         sb.from("partner_team_specialists").select("partner_profile_id,specialist_id").eq("status","active"),
+        sb.from("partner_salon_services").select("partner_profile_id,service_id,is_active,services(id,title,description,duration_minutes,price,is_active)").eq("is_active",true),
+        sb.from("partner_salon_service_specialists").select("partner_profile_id,service_id,specialist_id,custom_price,custom_duration_minutes,is_active").eq("is_active",true),
         sb.from("partner_profiles").select("id,display_name,description,location,location_settings,phone,website,public_slug").eq("partner_type","training_center").eq("status","approved").eq("is_public",true).order("display_name"),
         sb.from("training_courses").select("id,partner_profile_id,instructor_id,title,description,curriculum,duration_label,price").eq("status","published").order("title"),
         sb.from("training_center_instructors").select("id,partner_profile_id,full_name,bio,credentials").eq("is_active",true),
@@ -1587,7 +1755,24 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
             serviceMap.set(option.id, entry);
           }
         }
-        return { ...profile, service_options: [...serviceMap.values()].sort((a: Any,b: Any) => a.title.localeCompare(b.title,"uk")) };
+        for (const catalogRow of (salonServiceRows.data ?? []).filter((row: Any) => row.partner_profile_id === profile.id && row.services?.is_active)) {
+          const base = catalogRow.services as Any;
+          const entry = serviceMap.get(catalogRow.service_id) ?? { ...base, specialists: [] };
+          entry.salon_profile_id = profile.id;
+          entry.booking_mode = "salon";
+          for (const assignment of (salonServiceSpecialistRows.data ?? []).filter((row: Any) => row.partner_profile_id === profile.id && row.service_id === catalogRow.service_id)) {
+            if (!teamIds.has(assignment.specialist_id)) continue;
+            const specialist = specialistById.get(assignment.specialist_id) as Any;
+            if (!specialist || entry.specialists.some((person: Any) => person.id === specialist.id)) continue;
+            entry.specialists.push({
+              id: specialist.id, display_name: specialist.display_name, photo_url: specialist.photo_url,
+              price: assignment.custom_price ?? base.price, duration_minutes: assignment.custom_duration_minutes ?? base.duration_minutes,
+              equipment_fee: 0, equipment_fee_title: "Індивідуальний інвентар",
+            });
+          }
+          serviceMap.set(catalogRow.service_id, entry);
+        }
+        return { ...profile, service_options: [...serviceMap.values()].filter((service: Any) => service.specialists.length > 0).sort((a: Any,b: Any) => a.title.localeCompare(b.title,"uk")) };
       }).filter((profile: Any) => profile.service_options.length > 0);
       const centerById = new Map((centerRows.data ?? []).map((center: Any) => [center.id, { ...center, courses: [] as Any[] }]));
       const instructorsById = new Map((instructorRows.data ?? []).map((instructor: Any) => [instructor.id, instructor]));
@@ -1611,7 +1796,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     case "GET /slots": {
       const date = q.get("date");
       if (!isDate(date)) throw bad("Некоректна дата");
-      const { specialist, service } = await loadPair(user, q.get("specialist_id"), q.get("service_id"));
+      const { specialist, service } = await loadPair(user, q.get("specialist_id"), q.get("service_id"), q.get("salon_profile_id"));
       const data = await loadAvailability(specialist.id, date, date);
       return { date, slots: slotsFor(date, data, specialist.slot_step_minutes || 30, service.duration_minutes) };
     }
@@ -1619,7 +1804,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     case "GET /days": {
       const month = q.get("month"); // YYYY-MM
       if (!month || !/^\d{4}-\d{2}$/.test(month)) throw bad("Некоректний місяць");
-      const { specialist, service } = await loadPair(user, q.get("specialist_id"), q.get("service_id"));
+      const { specialist, service } = await loadPair(user, q.get("specialist_id"), q.get("service_id"), q.get("salon_profile_id"));
       const now = kyivNow();
       let from = month + "-01";
       const last = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10);
@@ -1644,7 +1829,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const phone = normalizePhone(str(body.phone, 30, "Телефон", true)!);
       if (!phone) throw bad("Некоректний номер телефону");
       const comment = str(body.comment, 500, "Побажання");
-      const { specialist, service } = await loadPair(user, body.specialist_id, body.service_id);
+      const { specialist, service } = await loadPair(user, body.specialist_id, body.service_id, body.salon_profile_id);
 
       const { count: pend } = await sb.from("appointments").select("id", { count: "exact", head: true })
         .eq("patient_user_id", user.id).eq("status", "pending");

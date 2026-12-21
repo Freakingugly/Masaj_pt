@@ -30,10 +30,11 @@ const trainingCenterMigration = await readFile(new URL("../supabase/migrations/2
 const trainingInstructorInviteMigration = await readFile(new URL("../supabase/migrations/20261221094037_training_center_instructor_invites.sql", import.meta.url), "utf8");
 const atomicTrainingEnrollmentMigration = await readFile(new URL("../supabase/migrations/20261221095210_atomic_training_course_enrollment.sql", import.meta.url), "utf8");
 const trainingCenterIndexMigration = await readFile(new URL("../supabase/migrations/20261221095418_training_center_foreign_key_indexes.sql", import.meta.url), "utf8");
+const salonServiceMigration = await readFile(new URL("../supabase/migrations/20261221120621_salon_owned_service_catalog.sql", import.meta.url), "utf8");
 const partnerOwnerClaimMigration = await readFile(new URL("../supabase/migrations/20261218140000_promote_owner_role_after_claim.sql", import.meta.url), "utf8");
 const browserAuthSource = await readFile(new URL("../supabase/functions/api/browser-auth.ts", import.meta.url), "utf8");
 const telegramBotSource = await readFile(new URL("../supabase/functions/telegram-bot/index.ts", import.meta.url), "utf8");
-assert.match(apiSource, /async function loadPair\(user: Any, specialistId: unknown, serviceId: unknown\)/, "loadPair receives the authenticated user for patient-specific equipment fees");
+assert.match(apiSource, /async function loadPair\(user: Any, specialistId: unknown, serviceId: unknown, salonProfileId\?: unknown\)/, "loadPair supports both personal specialist services and validated salon-owned services");
 assert.equal((apiSource.match(/await loadPair\(user,/g) || []).length, 3, "all availability and booking routes pass the authenticated user to loadPair");
 const apiShared = await readFile(new URL("../supabase/functions/api/shared.ts", import.meta.url), "utf8");
 const scheduleGuardsSource = await readFile(new URL("../supabase/functions/api/schedule-guards.mjs", import.meta.url), "utf8");
@@ -82,7 +83,7 @@ assert.ok(js.includes('id="browser-profile-onboarding"') && js.includes("api('/a
 assert.ok(js.includes("masaj_partner_invite_pending") && js.includes("openPartnerCabinet"), "Saved partner invitations automatically reopen the partner cabinet after browser onboarding");
 assert.ok(js.includes('data-auth-action="logout"') && js.includes("action==='logout'"), "Browser profile onboarding lets users sign out safely");
 assert.ok(js.includes("S.tab==='notifications'?notificationArea.view()") && js.includes("notificationArea.bind()") && js.includes("nav-badge"), "App renders notification center and unread count badge");
-assert.ok(html.includes("styles.css?v=20261221.09") && html.includes("patient-area.js?v=20261221.01") && html.includes("partner-area.js?v=20261221.10") && html.includes("navigation-actions.js?v=20261221.08") && html.includes("app.js?v=20261221.10") && html.includes("admin-area.js?v=20261218.08") && html.includes("admin-actions.js?v=20261218.07"), "Updated static assets use new cache-busting versions so browsers load the latest UI");
+assert.ok(html.includes("styles.css?v=20261221.10") && html.includes("patient-area.js?v=20261221.01") && html.includes("partner-area.js?v=20261221.11") && html.includes("navigation-actions.js?v=20261221.09") && html.includes("app.js?v=20261221.12") && html.includes("admin-area.js?v=20261218.08") && html.includes("admin-actions.js?v=20261218.07"), "Updated static assets use new cache-busting versions so browsers load the latest UI");
 assert.ok(js.includes("refreshVisibleNotifications") && js.includes("setInterval(refreshVisibleNotifications,8000)"), "Unread notification badge refreshes while the app remains open");
 assert.ok(js.includes("await notificationArea.load()") && js.includes("else if(me.user.role==='partner'){await partnerArea.load();}") && js.includes("S.authMessage='';render();"), "Role-dependent data is loaded before the authenticated app is first rendered");
 assert.ok(js.includes("const [me,cat]=await Promise.all([api('/me'),api('/catalog')])") && js.indexOf("S.authMessage='';render();") < js.indexOf("loadPublicReviews(1).then"), "Authenticated UI renders before optional public reviews and notification requests complete");
@@ -695,6 +696,19 @@ assert.ok(css.includes(".partner-overview-stats") && css.includes(".partner-sect
 assert.ok(informationModule.includes("13. Правила партнерської програми") && informationModule.includes("17. Запрошення та реферальні посилання") && informationModule.includes("18. Дані клієнтів і відповідальність партнера"), "User agreement includes partner program rules, invitation/referral limitations and customer-data responsibilities");
 assert.ok(partnerModule.includes("const hasLocationFields=!!form.querySelector('[name=region]')") && partnerModule.includes("if(hasLocationFields)values.location_settings=") && partnerModule.includes("else delete values.location_settings"), "Partner profile saves send location settings only for salon and training-center forms, so specialist and brand profiles are not rejected");
 assert.ok(apiSource.includes('if (body.location_settings !== undefined && !["salon_spa_studio", "training_center"].includes(partnerType))'), "Server continues to restrict location settings to partner types that support structured locations");
+
+assert.ok(salonServiceMigration.includes("create table if not exists public.partner_salon_services") && salonServiceMigration.includes("partner_salon_service_specialists") && salonServiceMigration.includes("custom_price") && salonServiceMigration.includes("custom_duration_minutes"), "Salon-owned service catalog and optional per-specialist price/duration overrides have dedicated tables");
+assert.ok(salonServiceMigration.includes("enable row level security") && salonServiceMigration.includes("revoke all"), "Salon service tables are protected by RLS and are not directly exposed to client roles");
+assert.ok(apiSource.includes('case "GET /partner/salon/services"') && apiSource.includes('case "POST /partner/salon/service"') && apiSource.includes('case "POST /partner/salon/service/delete"'), "Salon owners and managers have read, create, update and archive service endpoints");
+assert.ok(apiSource.includes("requireSalonManager") && apiSource.includes("validateSalonSpecialists") && apiSource.includes("partner_team_specialists"), "Salon service management is restricted to its owner/manager and specialists who accepted team membership");
+assert.ok(apiSource.includes("partner_salon_service_specialists") && apiSource.includes("salonProfileId") && apiSource.includes("Цей спеціаліст не надає обрану послугу в цьому салоні"), "Availability and appointment creation validate that the selected specialist is assigned to the salon-owned service");
+assert.ok(apiSource.includes("salonServiceRows") && apiSource.includes("salonServiceSpecialistRows") && apiSource.includes('booking_mode = "salon"'), "Public catalog includes salon-owned services separately from specialists' personal services");
+assert.ok(partnerModule.includes("data-salon-service-form") && partnerModule.includes("edit-salon-service") && partnerModule.includes("archive-salon-service"), "Salon partner cabinet supports adding, editing, assigning and hiding its own services");
+assert.ok(partnerModule.includes("Особисті послуги та ціни спеціалістів не змінюються"), "Salon service editor clearly preserves specialists' personal service catalogs and prices");
+assert.ok(js.includes("S.svc.salon_profile_id") && js.includes("salon_profile_id:S.svc.salon_profile_id") && navigationActionsModule.includes("salon_profile_id:service.salon_profile_id"), "Salon context is passed through day availability, time slots and final appointment creation");
+assert.ok(js.includes("salonSelected:null,salonBooking:false"), "Successful salon booking clears salon selection so the next booking starts from the main catalog");
+assert.ok(css.includes(".partner-salon-services") && css.includes("@media(max-width:560px){.partner-salon-services"), "Salon service management has responsive mobile styles");
+
 console.log("Partner referral and owner/manager permission regression checks passed.");
 
 // Deferred admin-created partner ownership: referral exists before registration and Telegram contact is required to claim.
@@ -720,14 +734,14 @@ assert.ok(patientModule.includes("(p.phone?'':'<div class=") && patientModule.in
 
 
 assert.ok(html.includes('telegram-web-app.js" defer') && html.includes('supabase-js@2" defer') && html.includes('tus.min.js" defer'), "Third-party scripts are deferred so they do not block HTML parsing");
-assert.ok(html.includes('app.js?v=20261221.10'), "Optimized startup code uses a fresh cache version so browsers load the updated script");
+assert.ok(html.includes('app.js?v=20261221.12'), "Optimized startup code uses a fresh cache version so browsers load the updated script");
 
 assert.equal((fkIndexMigration.match(/create index if not exists/g) || []).length, 12, "All 12 foreign-key indexes reported missing by Supabase Performance Advisor are tracked in migration history");
 
 assert.ok(apiSource.includes('partner_profiles").select("id,display_name,description,location,location_settings,phone,website,public_slug') && apiSource.includes('partner_team_specialists").select("partner_profile_id,specialist_id").eq("status","active"'), "Public catalog includes approved public salons and active specialist team links");
 assert.ok(apiSource.includes('return { specialists, services: visibleServices, salons, trainingCenters }') && apiSource.includes('service_options: [...serviceMap.values()]'), "Salon catalog groups active team services with eligible specialists and prices");
 assert.ok(bookingViewsModule.includes('data-a="salon-service"') && bookingViewsModule.includes('data-a="salon-spec"') && bookingViewsModule.includes('Послуги салону'), "Salon booking lets a client select a salon service and then an eligible specialist");
-assert.ok(navigationActionsModule.includes("if (a==='salon-service')") && navigationActionsModule.includes("if (a==='salon-spec')") && navigationActionsModule.includes("S.svc=specialist.service_options.find"), "Salon booking uses the selected specialist-specific service for availability and appointment creation");
+assert.ok(navigationActionsModule.includes("if (a==='salon-service')") && navigationActionsModule.includes("if (a==='salon-spec')") && navigationActionsModule.includes("specialist.service_options.find(x=>x.id===service.id)") && navigationActionsModule.includes("service?.salon_profile_id"), "Salon booking uses the selected specialist-specific service for availability and appointment creation");
 assert.ok(js.includes("S.salonBooking&&!S.spec") && js.includes("(!S.salonBooking||!!S.spec)"), "Salon booking cannot advance to calendar until an eligible specialist is selected");
 
 assert.ok(trainingCenterMigration.includes("create table if not exists public.training_courses") && trainingCenterMigration.includes("training_course_sessions") && trainingCenterMigration.includes("training_course_enrollments"), "Training center courses, class groups and learner applications have dedicated database tables");
