@@ -616,9 +616,9 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const inviteUrl = "https://masaj-pt.pages.dev/#partner_invite=" + token;
       let targetUser: Any = null;
       if (targetPhone) {
-        const { data: rows, error: targetError } = await sb.from("users").select("id,telegram_id,phone").not("phone", "is", null).limit(2000);
+        const { data, error: targetError } = await sb.from("users").select("id,telegram_id,phone").eq("phone", targetPhone).maybeSingle();
         if (targetError) throw dbError(targetError);
-        targetUser = (rows ?? []).find((x: Any) => normalizePhone(String(x.phone)) === targetPhone) ?? null;
+        targetUser = data;
       } else {
         const { data, error: targetError } = await sb.from("users").select("id,telegram_id").eq("email", targetEmail).maybeSingle();
         if (targetError) throw dbError(targetError);
@@ -965,7 +965,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         if (!/^[a-f0-9]{64}$/i.test(token)) throw bad("Посилання запрошення некоректне");
         const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
         const hash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
-        query = query.eq("invite_method", "link").eq("token_hash", hash);
+        query = query.in("invite_method", ["link", "phone"]).eq("token_hash", hash);
       } else query = query.eq("id", invitationId);
       const { data: invitation, error } = await query.maybeSingle();
       if (error) throw dbError(error);
