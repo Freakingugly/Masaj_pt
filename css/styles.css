@@ -826,3 +826,149 @@ nav button.on{color:#1b281d}
  #nav .nav-label-compact{display:inline}
 }
 @media(min-width:601px){#nav .nav-more-menu{right:0}}
+
+
+/* Role profile refresh — warm emerald, jade and champagne */
+:root{
+ --profile-accent:#d7b66f;
+ --profile-jade:#55c6a0;
+ --profile-jade-soft:rgba(85,198,160,.13);
+ --profile-border:rgba(215,182,111,.24);
+}
+#app{padding-bottom:12px}
+.card{border-radius:22px;transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease}
+.card:focus-within{border-color:rgba(85,198,160,.48)}
+.btn{
+ min-height:48px;padding:12px 18px;border-radius:15px;font-weight:800;
+ letter-spacing:-.01em;box-shadow:0 8px 22px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.28);
+ transition:transform .18s ease,filter .18s ease,box-shadow .18s ease
+}
+.btn.g,.btn.btn-secondary{
+ background:linear-gradient(145deg,rgba(36,83,62,.96),rgba(19,54,40,.98));
+ border-color:rgba(85,198,160,.3);color:#dff7eb;box-shadow:inset 0 1px 0 rgba(255,255,255,.06)
+}
+.btn.r,.btn.danger{background:linear-gradient(145deg,#a94f4c,#743b39);border-color:rgba(255,174,155,.35);color:#fff}
+.btn.primary{background:linear-gradient(135deg,#e9d49b 0%,#c49b54 100%);border-color:#f0dca9;color:#1b2c20}
+.chip,.cal button,.calendar-nav{
+ min-height:38px;border-radius:12px;padding:8px 13px;font-weight:750;
+ transition:background .18s ease,border-color .18s ease,transform .18s ease
+}
+input,textarea,select{border-radius:13px;min-height:44px}
+textarea{min-height:92px}
+label{font-weight:700}
+.section-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.section-head h3{margin:0 0 5px}
+.patient-own-profile{
+ position:relative;isolation:isolate;overflow:hidden;
+ padding:clamp(18px,4vw,28px);border-radius:26px;
+ border:1px solid rgba(215,182,111,.32);
+ background:linear-gradient(145deg,rgba(28,76,53,.98),rgba(9,31,23,.98) 62%,rgba(15,43,34,.98));
+ box-shadow:0 20px 55px rgba(0,0,0,.28)
+}
+.patient-own-profile:before{
+ content:"";position:absolute;z-index:-1;right:-54px;top:-88px;width:240px;height:240px;border-radius:50%;
+ background:radial-gradient(circle,rgba(215,182,111,.22),rgba(85,198,160,.08) 48%,transparent 72%)
+}
+.patient-own-profile-head{gap:16px;margin-bottom:24px}
+.patient-avatar{
+ width:68px;height:68px;border-radius:22px;
+ background:linear-gradient(145deg,#e9d49b,#b98d48);color:#1b2c20;
+ box-shadow:0 10px 24px rgba(0,0,0,.25);font-size:30px
+}
+.patient-own-profile-head h2{font-size:clamp(21px,5vw,27px);font-weight:850}
+.patient-own-profile-head small{color:#c4d8ca}
+.patient-profile-stats{gap:11px;margin:18px 0 20px}
+.patient-profile-stat{
+ min-height:112px;justify-content:center;padding:16px;border-radius:18px;
+ border:1px solid rgba(215,182,111,.2);
+ background:linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.025))
+}
+.patient-profile-stat small{color:#b9cbbb}
+.patient-profile-stat b{font-size:clamp(17px,4vw,21px);color:#f4e5bf}
+.patient-profile-stars{color:#f0ca73}
+.patient-profile-contacts{gap:10px}
+.patient-profile-contacts>div{
+ flex:1 1 190px;min-width:0;padding:13px 15px;border-radius:15px;
+ border:1px solid rgba(85,198,160,.2);background:rgba(5,23,16,.38)
+}
+.patient-profile-contacts b{overflow-wrap:anywhere;color:#f1eee2}
+.patient-own-profile>.hint{margin-top:16px;color:#b9cbbb}
+.patient-own-profile .profile-contact-actions{margin-top:12px}
+.specialist-profile-editor{
+ padding:clamp(16px,3vw,25px);gap:14px;border-radius:25px;
+ border-color:rgba(85,198,160,.28);
+ background:linear-gradient(155deg,rgba(25,67,48,.98),rgba(10,31,23,.98) 58%,rgba(22,49,39,.98))
+}
+.specialist-profile-editor>.section-head{padding:4px 2px 12px;border-bottom:1px solid rgba(215,182,111,.18)}
+.specialist-profile-editor>.section-head h3{font-size:21px;color:#f4e5bf}
+.specialist-profile-editor>.section-head small{color:#bed0c3}
+.profile-photo-editor{
+ flex-wrap:wrap;border-radius:19px;border-color:rgba(215,182,111,.24);
+ background:linear-gradient(120deg,rgba(215,182,111,.09),rgba(85,198,160,.07))
+}
+.profile-photo-editor>img,.profile-photo-placeholder{border-radius:17px;box-shadow:0 8px 22px rgba(0,0,0,.24)}
+.profile-photo-placeholder{background:linear-gradient(145deg,#315c43,#183b2b);color:#e6cc8d}
+.specialist-profile-editor>label{margin-top:3px;color:#e3d7b8}
+.specialist-profile-editor>input,.specialist-profile-editor>textarea,
+.specialist-profile-editor>select{width:100%}
+.specialist-location-editor{
+ padding:17px;border-radius:19px;border-color:rgba(85,198,160,.24);
+ background:linear-gradient(145deg,rgba(14,43,31,.98),rgba(9,28,21,.98))
+}
+.specialist-location-editor h3{margin:0 0 6px;color:#e8d6a8}
+.specialist-profile-editor>.btn{margin-top:5px}
+.staff-tabs{padding:6px;border-radius:17px}
+.staff-tabs button{border-radius:12px;min-height:42px}
+.partner-page{gap:14px}
+.partner-page>header{
+ position:relative;overflow:hidden;padding:23px 21px;border-radius:24px;
+ border:1px solid rgba(215,182,111,.3);
+ background:radial-gradient(circle at 90% 0%,rgba(215,182,111,.2),transparent 42%),linear-gradient(135deg,#1c4b34,#0c2419 78%);
+ box-shadow:0 16px 38px rgba(0,0,0,.22)
+}
+.partner-page>header small{color:#e3c77f;font-weight:800;letter-spacing:.16em}
+.partner-page>header h2{margin:8px 0;font-size:clamp(24px,5vw,31px)}
+.partner-page>header p{color:#c5d7c9}
+.partner-page>.card{padding:19px;border-radius:21px}
+.partner-page>.card>h3{margin:0 0 7px;color:#f0dfb7}
+.partner-application-cta{
+ padding:19px;border-radius:20px;border:1px solid rgba(85,198,160,.28);
+ background:linear-gradient(135deg,rgba(37,91,63,.85),rgba(13,43,30,.95))
+}
+.partner-application-cta p{margin-bottom:8px;color:#e5eadc;font-weight:750}
+.partner-profile-row{padding:14px 2px}
+.partner-profile-row>b,.partner-profile-row>div>b{color:#f1e4c5}
+.partner-profile-edit,.partner-invite-form{
+ display:grid;gap:10px;padding:17px;border-radius:18px;
+ border:1px solid rgba(85,198,160,.22);background:rgba(5,24,16,.3)
+}
+.partner-team-list{border-radius:18px;border-color:rgba(215,182,111,.22);background:rgba(8,30,20,.5)}
+.partner-referral-card{border-radius:17px;border:1px solid rgba(215,182,111,.22);background:rgba(215,182,111,.06);padding:15px}
+.admin-toolbar,.admin-form{border-radius:21px}
+.admin-stats{gap:11px}
+.admin-stats .card{border-radius:18px;background:linear-gradient(145deg,rgba(34,82,58,.92),rgba(13,37,26,.98))}
+.admin-stats b{font-size:clamp(22px,4vw,28px);color:#f0d58f}
+.admin-form{padding:20px}
+.patient-profile-dialog{border-radius:26px;background:linear-gradient(145deg,#1c4b34,#0a2117);border-color:rgba(215,182,111,.3)}
+@media(hover:hover) and (pointer:fine){
+ .btn:hover{transform:translateY(-2px);filter:brightness(1.07);box-shadow:0 12px 26px rgba(0,0,0,.28)}
+ .chip:hover{transform:translateY(-1px);border-color:rgba(85,198,160,.5)}
+ .card:hover{border-color:rgba(215,182,111,.34)}
+}
+@media(max-width:560px){
+ .patient-profile-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .patient-profile-stat:first-child{grid-column:1/-1;min-height:84px}
+ .patient-own-profile-head{align-items:center}
+ .partner-page>header{padding:19px 17px}
+ .specialist-profile-editor{padding:15px}
+ .specialist-location-editor{padding:13px}
+ .btn{min-height:46px}
+}
+@media(max-width:360px){
+ .patient-profile-stats{grid-template-columns:1fr}
+ .patient-profile-stat:first-child{grid-column:auto}
+ .profile-photo-editor>img,.profile-photo-placeholder{width:76px;height:94px}
+}
+@media(prefers-reduced-motion:reduce){
+ .btn,.chip,.card{transition:none}
+}
