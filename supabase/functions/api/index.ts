@@ -1699,7 +1699,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "GET /catalog": {
-      const [sp, sv, ss, reviewRows, chargedRows, salonRows, teamRows, centerRows, courseRows, instructorRows, sessionRows, enrollmentRows] = await Promise.all([
+      const [sp, sv, ss, reviewRows, chargedRows, salonRows, teamRows, salonServiceRows, salonServiceSpecialistRows, centerRows, courseRows, instructorRows, sessionRows, enrollmentRows] = await Promise.all([
         sb.from("specialists").select("id,display_name,bio,experience_years,photo_url,credentials,credentials_media,location_settings").eq("is_active", true).order("display_name"),
         sb.from("services").select("id,title,description,duration_minutes,price").eq("is_active", true).order("title"),
         sb.from("specialist_services").select("specialist_id,service_id,is_active,custom_price,custom_duration_minutes,custom_title,custom_description,equipment_fee,equipment_fee_title").eq("is_active", true),
@@ -1707,6 +1707,8 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         sb.from("patient_service_equipment_charges").select("specialist_id,service_id").eq("patient_user_id", user.id),
         sb.from("partner_profiles").select("id,display_name,description,location,location_settings,phone,website,public_slug").eq("partner_type","salon_spa_studio").eq("status","approved").eq("is_public",true).order("display_name"),
         sb.from("partner_team_specialists").select("partner_profile_id,specialist_id").eq("status","active"),
+        sb.from("partner_salon_services").select("partner_profile_id,service_id,is_active,services(id,title,description,duration_minutes,price,is_active)").eq("is_active",true),
+        sb.from("partner_salon_service_specialists").select("partner_profile_id,service_id,specialist_id,custom_price,custom_duration_minutes,is_active").eq("is_active",true),
         sb.from("partner_profiles").select("id,display_name,description,location,location_settings,phone,website,public_slug").eq("partner_type","training_center").eq("status","approved").eq("is_public",true).order("display_name"),
         sb.from("training_courses").select("id,partner_profile_id,instructor_id,title,description,curriculum,duration_label,price").eq("status","published").order("title"),
         sb.from("training_center_instructors").select("id,partner_profile_id,full_name,bio,credentials").eq("is_active",true),
@@ -1753,7 +1755,24 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
             serviceMap.set(option.id, entry);
           }
         }
-        return { ...profile, service_options: [...serviceMap.values()].sort((a: Any,b: Any) => a.title.localeCompare(b.title,"uk")) };
+        for (const catalogRow of (salonServiceRows.data ?? []).filter((row: Any) => row.partner_profile_id === profile.id && row.services?.is_active)) {
+          const base = catalogRow.services as Any;
+          const entry = serviceMap.get(catalogRow.service_id) ?? { ...base, specialists: [] };
+          entry.salon_profile_id = profile.id;
+          entry.booking_mode = "salon";
+          for (const assignment of (salonServiceSpecialistRows.data ?? []).filter((row: Any) => row.partner_profile_id === profile.id && row.service_id === catalogRow.service_id)) {
+            if (!teamIds.has(assignment.specialist_id)) continue;
+            const specialist = specialistById.get(assignment.specialist_id) as Any;
+            if (!specialist || entry.specialists.some((person: Any) => person.id === specialist.id)) continue;
+            entry.specialists.push({
+              id: specialist.id, display_name: specialist.display_name, photo_url: specialist.photo_url,
+              price: assignment.custom_price ?? base.price, duration_minutes: assignment.custom_duration_minutes ?? base.duration_minutes,
+              equipment_fee: 0, equipment_fee_title: "Індивідуальний інвентар",
+            });
+          }
+          serviceMap.set(catalogRow.service_id, entry);
+        }
+        return { ...profile, service_options: [...serviceMap.values()].filter((service: Any) => service.specialists.length > 0).sort((a: Any,b: Any) => a.title.localeCompare(b.title,"uk")) };
       }).filter((profile: Any) => profile.service_options.length > 0);
       const centerById = new Map((centerRows.data ?? []).map((center: Any) => [center.id, { ...center, courses: [] as Any[] }]));
       const instructorsById = new Map((instructorRows.data ?? []).map((instructor: Any) => [instructor.id, instructor]));
