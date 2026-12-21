@@ -28,6 +28,7 @@ const apiSource = await readFile(new URL("../supabase/functions/api/index.ts", i
 const fkIndexMigration = await readFile(new URL("../supabase/migrations/20261221083642_add_missing_foreign_key_indexes.sql", import.meta.url), "utf8");
 const trainingCenterMigration = await readFile(new URL("../supabase/migrations/20261221094004_training_center_courses.sql", import.meta.url), "utf8");
 const trainingInstructorInviteMigration = await readFile(new URL("../supabase/migrations/20261221094037_training_center_instructor_invites.sql", import.meta.url), "utf8");
+const atomicTrainingEnrollmentMigration = await readFile(new URL("../supabase/migrations/20261221095210_atomic_training_course_enrollment.sql", import.meta.url), "utf8");
 const partnerOwnerClaimMigration = await readFile(new URL("../supabase/migrations/20261218140000_promote_owner_role_after_claim.sql", import.meta.url), "utf8");
 const browserAuthSource = await readFile(new URL("../supabase/functions/api/browser-auth.ts", import.meta.url), "utf8");
 const telegramBotSource = await readFile(new URL("../supabase/functions/telegram-bot/index.ts", import.meta.url), "utf8");
@@ -734,3 +735,6 @@ assert.ok(partnerModule.includes("data-training-action=\"edit-instructor\"") && 
 assert.ok(partnerModule.includes("data-training-action=\"certificate\"") && apiSource.includes("certificate_issued_at"), "Training center can track issued learner certificates");
 
 assert.ok(partnerModule.includes("kyivIso=value=>") && partnerModule.includes("timeZone:'Europe/Kyiv'"), "Training group times are saved and edited in the Kyiv time zone regardless of device time zone");
+
+assert.ok(atomicTrainingEnrollmentMigration.includes("for update") && atomicTrainingEnrollmentMigration.includes("No available places") && atomicTrainingEnrollmentMigration.includes("to service_role"), "Training group seat reservation is atomic and the database function is service-role-only");
+assert.ok(apiSource.includes('rpc("reserve_training_course_enrollment"'), "Enrollment requests use the atomic seat reservation function to prevent group overbooking");
