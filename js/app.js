@@ -121,10 +121,10 @@ function render(){
   const keep=document.activeElement&&document.activeElement.id;
   const hero='';
   const prog=S.tab=='book'?`<div class="prog">${[1,2,3,4].map(i=>`<i class="${i<=S.step?'on':''}"></i>`).join('')}</div>`:'';
-  const pageContent=S.tab==='legal'?viewLegal():S.tab==='notifications'?notificationArea.view():S.tab==='partners'?partnerArea.view():S.tab==='moderation'?partnerArea.reviewView():hero+prog+(S.tab=='book'?[viewStep1,viewStep2,viewStep3,viewStep4][S.step-1]():S.tab=='mine'?viewMine():S.tab=='profile'?viewPatientProfile():S.tab=='admin'?viewAdmin():S.tab=='support'?viewSupport():viewCab());
+  const pageContent=S.tab==='legal'?viewLegal():S.tab==='notifications'?notificationArea.view():S.tab==='partners'?partnerArea.view():S.tab==='training'?partnerArea.trainingView():S.tab==='moderation'?partnerArea.reviewView():hero+prog+(S.tab=='book'?[viewStep1,viewStep2,viewStep3,viewStep4][S.step-1]():S.tab=='mine'?viewMine():S.tab=='profile'?viewPatientProfile():S.tab=='admin'?viewAdmin():S.tab=='support'?viewSupport():viewCab());
   $('#app').innerHTML=S.chatId?viewChat():pageContent+(S.tab==='legal'?'':legalFooter()+authLinkPanel());
   bindAuthUi();
-  if(S.tab==='partners')partnerArea.bind();
+  if(S.tab==='partners'||S.tab==='training')partnerArea.bind();
   if(S.tab==='notifications')notificationArea.bind();
   if(S.tab!='book')$('#app').style.paddingTop='16px';else $('#app').style.paddingTop='';
   const role=S.me.user.role;
@@ -137,6 +137,7 @@ function render(){
   };
   let navItems=(allNav[role]||allNav.patient).filter(([key])=>key!=='cab'||role!=='partner'||isStaff());
   if(role==='partner'&&isStaff()&&!navItems.some(([key])=>key==='cab'))navItems.push(['cab','Кабінет спеціаліста','Кабінет','▦']);
+  if((S.partnerProfiles||[]).some(x=>{const p=x.partner_profiles;return (Array.isArray(p)?p[0]:p)?.partner_type==='training_center';}))navItems.push(['training','Кабінет навчального центру','Навчання','▤']);
   const primary=navItems.filter(([key])=>['book','mine','partners','notifications','cab','admin','moderation'].includes(key)).slice(0,4);
   const moreItems=navItems.filter(([key])=>!primary.some(item=>item[0]===key));
   const moreActive=moreItems.some(([key])=>S.tab===key);
