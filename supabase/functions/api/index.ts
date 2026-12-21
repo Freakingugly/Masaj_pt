@@ -870,7 +870,11 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const patch = { starts_at:startsAt,ends_at:endsAt,location:str(body.location,300,"Місце проведення"),delivery_mode:mode,capacity,status:"scheduled",updated_at:new Date().toISOString() };
       let session;
       if (body.session_id) {
-        const { data, error } = await sb.from("training_course_sessions").update(patch).eq("id",uuid(body.session_id)).eq("course_id",courseId).select("*").single();
+        const sessionId = uuid(body.session_id);
+        const { count, error: enrolledError } = await sb.from("training_course_enrollments").select("id",{count:"exact",head:true}).eq("session_id",sessionId).in("status",["new","approved"]);
+        if (enrolledError) throw dbError(enrolledError);
+        if (capacity < (count ?? 0)) throw new HttpError(409,"Не можна зменшити кількість місць нижче вже поданих або підтверджених заявок");
+        const { data, error } = await sb.from("training_course_sessions").update(patch).eq("id",sessionId).eq("course_id",courseId).select("*").single();
         if (error) throw dbError(error);
         session = data;
       } else {
