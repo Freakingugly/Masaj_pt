@@ -1084,3 +1084,30 @@ label{font-weight:700}
  .partner-section-nav{grid-template-columns:minmax(0,1fr)}
  .partner-section-nav a{align-items:center}
 }
+
+/* Public salon booking directory */
+.salon-directory{margin:30px 0 22px;display:grid;gap:14px}
+.salon-directory-heading h2,.salon-services h2{font:800 23px Manrope,sans-serif;margin:5px 0}
+.salon-directory-heading p{color:var(--muted);font-size:13px}
+.salon-card-list,.salon-services,.salon-specialist-list{display:grid;gap:11px}
+.salon-card{display:flex;align-items:center;gap:14px;padding:17px;border:1px solid rgba(191,205,222,.18);border-radius:18px;background:linear-gradient(145deg,rgba(31,48,69,.95),rgba(17,27,42,.98));cursor:pointer;min-width:0}
+.salon-card-main{flex:1;min-width:0}
+.salon-card-mark,.salon-detail .eyebrow{font-size:10px;letter-spacing:.13em;color:#b9c9dc;font-weight:800}
+.salon-card h3{font:800 18px Manrope,sans-serif;margin:5px 0}
+.salon-card p{font-size:13px;color:var(--muted);margin-top:5px}
+.salon-card-meta{display:flex;gap:14px;flex-wrap:wrap;margin-top:12px;color:#cbd7e5;font-size:11px}
+.salon-card-arrow{font-size:25px;color:#dbe7f5}
+.salon-back-link{border:0;background:transparent;color:#cbd8e8;padding:8px 0;margin:0 0 10px;font-weight:700;cursor:pointer}
+.salon-detail{margin:8px 0 22px}
+.salon-detail h1{font:800 26px Manrope,sans-serif;margin:4px 0}
+.salon-detail p{color:var(--muted);font-size:13px}
+.salon-services{margin-bottom:26px}
+.salon-service-choice{cursor:pointer}
+.salon-specialist-choice{display:flex;align-items:center;gap:12px;padding:13px;border:1px solid var(--line);border-radius:15px;background:var(--surface);cursor:pointer;min-width:0}
+.salon-specialist-choice.selected{border-color:#b8c9dc;background:var(--surface-2)}
+.salon-specialist-choice img,.salon-specialist-choice .mini-avatar{width:46px;height:46px;object-fit:cover;border-radius:50%;flex:0 0 auto}
+.salon-specialist-choice>span:nth-child(2){display:grid;gap:4px;min-width:0;flex:1}
+.salon-specialist-choice small{color:var(--muted);font-size:12px}
+.salon-specialist-choice strong{white-space:nowrap}
+.salon-specialist-choice i{font-style:normal;color:#dbe7f5}
+@media(max-width:520px){.salon-card{padding:14px;gap:9px}.salon-card h3{font-size:16px}.salon-specialist-choice{gap:9px;padding:11px}.salon-specialist-choice strong{font-size:13px}}
