@@ -97,21 +97,26 @@ export async function sendTrackedTelegramNotification(
   recipientUserId: string,
   message: string,
   replyMarkup?: Record<string, unknown>,
+  telegramIdOverride?: number | string | null,
 ): Promise<boolean> {
   if (!notificationId) return false;
-  const { data: recipient, error: recipientError } = await sb.from("users")
-    .select("telegram_id").eq("id", recipientUserId).maybeSingle();
-  if (recipientError) {
-    await recordNotificationDelivery(notificationId, "telegram", "failed", { errorMessage: recipientError.message });
-    return false;
+  let telegramId: number | string | null = telegramIdOverride ?? null;
+  if (telegramId == null) {
+    const { data: recipient, error: recipientError } = await sb.from("users")
+      .select("telegram_id").eq("id", recipientUserId).maybeSingle();
+    if (recipientError) {
+      await recordNotificationDelivery(notificationId, "telegram", "failed", { errorMessage: recipientError.message });
+      return false;
+    }
+    telegramId = recipient?.telegram_id ?? null;
   }
-  if (!recipient?.telegram_id) {
+  if (!telegramId) {
     await recordNotificationDelivery(notificationId, "telegram", "skipped", { errorMessage: "Telegram account is not linked" });
     return false;
   }
   await recordNotificationDelivery(notificationId, "telegram", "queued");
   const result = await tg("sendMessage", {
-    chat_id: String(recipient.telegram_id), text: message,
+    chat_id: String(telegramId), text: message,
     ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
   });
   if (result?.ok === true) {
