@@ -852,9 +852,9 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const { data: course, error: courseError } = await sb.from("training_courses").select("id").eq("id",courseId).eq("partner_profile_id",profileId).maybeSingle();
       if (courseError) throw dbError(courseError);
       if (!course) throw new HttpError(404,"Курс не знайдено");
-      const startsAt = new Date(String(body.starts_at ?? "")).toISOString();
-      const endsAt = new Date(String(body.ends_at ?? "")).toISOString();
-      if (!Number.isFinite(Date.parse(startsAt)) || !Number.isFinite(Date.parse(endsAt)) || new Date(endsAt) <= new Date(startsAt)) throw bad("Перевірте дати та час групи");
+      const startsDate = new Date(String(body.starts_at ?? "")), endsDate = new Date(String(body.ends_at ?? ""));
+      if (!Number.isFinite(startsDate.getTime()) || !Number.isFinite(endsDate.getTime()) || endsDate <= startsDate) throw bad("Перевірте дати та час групи");
+      const startsAt = startsDate.toISOString(), endsAt = endsDate.toISOString();
       const capacity = Number(body.capacity ?? 10);
       if (!Number.isInteger(capacity) || capacity < 1 || capacity > 1000) throw bad("Некоректна кількість місць");
       const mode = body.delivery_mode === "online" || body.delivery_mode === "hybrid" ? body.delivery_mode : "offline";
@@ -1566,7 +1566,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       for (const course of courseRows.data ?? []) {
         const center = centerById.get(course.partner_profile_id) as Any;
         if (!center) continue;
-        center.courses.push({ ...course, instructor: course.instructor_id ? instructorsById.get(course.instructor_id) ?? null : null, sessions: sessionsByCourse.get(course.id) ?? [] });
+        center.courses.push({ ...course, center_name:center.display_name, center_location:center.location, instructor: course.instructor_id ? instructorsById.get(course.instructor_id) ?? null : null, sessions: sessionsByCourse.get(course.id) ?? [] });
       }
       const trainingCenters = [...centerById.values()].map((center: Any) => ({ ...center, courses: center.courses.filter((course: Any) => course.sessions.length > 0) })).filter((center: Any) => center.courses.length > 0);
       return { specialists, services: visibleServices, salons, trainingCenters };
