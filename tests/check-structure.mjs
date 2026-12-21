@@ -51,6 +51,8 @@ for (const [moduleName, source] of [["patient", patientActionsModule], ["special
 const partnerRenderedActions = new Set([...partnerModule.matchAll(/data-partner-action=["']([^"']+)["']/g)].map(match => match[1]));
 const partnerHandledActions = new Set([...partnerModule.matchAll(/action\s*===?\s*["']([^"']+)["']/g)].map(match => match[1]));
 assert.deepEqual([...partnerRenderedActions].filter(action => !partnerHandledActions.has(action)), [], "Every rendered partner action has a click handler");
+assert.ok(partnerModule.includes("Promise.allSettled") && partnerModule.includes("partnerLoadErrors"), "Partner data loading is resilient: one failed panel request cannot block the whole signed-in app");
+assert.ok(partnerModule.includes("data-partner-action=\"reload\"") && partnerModule.includes("action==='reload'") && partnerModule.includes("retry-team"), "Partner cabinet exposes working retry actions when a panel or team request fails");
 const renderedAuthActions = new Set([...js.matchAll(/data-auth-action=["']([^"']+)["']/g)].map(match => match[1]));
 const handledAuthActions = new Set([...js.matchAll(/action\s*===?\s*["']([^"']+)["']/g)].map(match => match[1]));
 assert.deepEqual([...renderedAuthActions].filter(action => !handledAuthActions.has(action)), [], "Every rendered browser and Telegram authentication action has a handler");
