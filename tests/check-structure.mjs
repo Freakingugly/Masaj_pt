@@ -711,3 +711,9 @@ assert.ok(html.includes('telegram-web-app.js" defer') && html.includes('supabase
 assert.ok(html.includes('app.js?v=20261221.07'), "Optimized startup code uses a fresh cache version so browsers load the updated script");
 
 assert.equal((fkIndexMigration.match(/create index if not exists/g) || []).length, 12, "All 12 foreign-key indexes reported missing by Supabase Performance Advisor are tracked in migration history");
+
+assert.ok(apiSource.includes('partner_profiles").select("id,display_name,description,location,phone,website,public_slug') && apiSource.includes('partner_team_specialists").select("partner_profile_id,specialist_id").eq("status","active"'), "Public catalog includes approved public salons and active specialist team links");
+assert.ok(apiSource.includes('return { specialists, services: visibleServices, salons }') && apiSource.includes('service_options: [...serviceMap.values()]'), "Salon catalog groups active team services with eligible specialists and prices");
+assert.ok(bookingViews.includes('data-a="salon-service"') && bookingViews.includes('data-a="salon-spec"') && bookingViews.includes('Послуги салону'), "Salon booking lets a client select a salon service and then an eligible specialist");
+assert.ok(navigationActions.includes("if (a==='salon-service')") && navigationActions.includes("if (a==='salon-spec')") && navigationActions.includes("S.svc=specialist.service_options.find"), "Salon booking uses the selected specialist-specific service for availability and appointment creation");
+assert.ok(appSource.includes("S.salonBooking&&!S.spec") && appSource.includes("(!S.salonBooking||!!S.spec)"), "Salon booking cannot advance to calendar until an eligible specialist is selected");
