@@ -272,7 +272,7 @@ async function unreadChatCounts(appointmentIds: string[], userId: string): Promi
 async function chatAppointment(user: Any, id: string): Promise<Any> {
   const L = await loadAppointment(id);
   if (!L) throw new HttpError(404, "Запис не знайдено");
-  const patientAccess = ["patient", "partner"].includes(user.role) && L.a.patient_user_id === user.id;
+  const patientAccess = ["patient", "partner", "specialist"].includes(user.role) && L.a.patient_user_id === user.id;
   const specialistAccess = user.role === "specialist" && L.specialist?.user_id === user.id;
   const partnerManagerAccess = await canManagePartnerSpecialist(user, L.a.specialist_id);
   const adminAccess = user.role === "admin";
