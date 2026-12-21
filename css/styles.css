@@ -1111,3 +1111,66 @@ label{font-weight:700}
 .salon-specialist-choice strong{white-space:nowrap}
 .salon-specialist-choice i{font-style:normal;color:#dbe7f5}
 @media(max-width:520px){.salon-card{padding:14px;gap:9px}.salon-card h3{font-size:16px}.salon-specialist-choice{gap:9px;padding:11px}.salon-specialist-choice strong{font-size:13px}}
+
+/* Dedicated training-center workspace and public course catalog */
+.training-center-panel{margin:20px 0;padding:20px;border:1px solid rgba(178,198,221,.2);border-radius:22px;background:linear-gradient(145deg,rgba(25,39,57,.94),rgba(15,25,39,.98));gap:18px}
+.training-center-header{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;flex-wrap:wrap}
+.training-center-header h3{font:800 22px Manrope,sans-serif;margin:5px 0}
+.training-center-header p,.training-directory-title p,.training-directory-heading p{color:var(--muted);font-size:13px}
+.training-center-stats{display:flex;gap:8px;flex-wrap:wrap}
+.training-center-stats span{display:grid;gap:3px;min-width:65px;padding:10px 12px;border:1px solid var(--line);border-radius:13px;background:rgba(255,255,255,.035);text-align:center}
+.training-center-stats b{font-size:18px}.training-center-stats small{font-size:10px;color:var(--muted)}
+.training-center-section{display:grid;gap:12px;padding-top:16px;border-top:1px solid var(--line)}
+.training-center-section h4{font:800 16px Manrope,sans-serif;margin:0}
+.training-form{display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:15px;background:rgba(255,255,255,.025)}
+.training-form input,.training-form textarea,.training-form select{width:100%;min-width:0;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--text);padding:11px 12px;font:inherit}
+.training-form label{display:grid;gap:6px;font-size:12px;color:var(--muted)}
+.training-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.training-instructor-list{display:grid;gap:8px}
+.training-instructor-row,.training-session-row,.training-enrollment-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 12px;border:1px solid var(--line);border-radius:12px}
+.training-instructor-row>div,.training-enrollment-row>div:first-child,.training-session-row>span{display:grid;gap:4px;min-width:0}
+.training-instructor-row small,.training-instructor-row p,.training-session-row small,.training-enrollment-row small{font-size:11px;color:var(--muted)}
+.training-course-card{display:grid;gap:12px;padding:15px;border:1px solid var(--line);border-radius:16px;background:rgba(255,255,255,.025)}
+.training-course-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.training-course-top h5{font:800 17px Manrope,sans-serif;margin:8px 0 4px}
+.training-course-top small{font-size:12px;color:var(--muted)}
+.training-course-card>p{font-size:13px;color:var(--muted)}
+.training-course-card details summary{cursor:pointer;font-size:13px;font-weight:700}
+.training-course-card details p{white-space:pre-wrap;font-size:13px;color:var(--muted)}
+.training-course-actions,.training-enrollment-actions{display:flex;gap:7px;flex-wrap:wrap}
+.training-sessions,.training-enrollments{display:grid;gap:8px;padding-top:10px;border-top:1px solid var(--line)}
+.training-sessions>b,.training-enrollments>b{font-size:13px}
+.training-enrollment-row{align-items:flex-start}
+.training-enrollment-row .st{display:inline-block;margin-top:5px}
+.training-enrollment-actions{justify-content:flex-end;align-items:center}
+.training-instructor-note{padding:12px;border-radius:12px;background:rgba(255,255,255,.04);color:var(--muted);font-size:13px}
+.training-directory{display:grid;gap:18px;margin:34px 0}
+.training-directory-title h2{font:800 24px Manrope,sans-serif;margin:5px 0}
+.training-public-center{display:grid;gap:12px}
+.training-directory-heading h3{font:800 18px Manrope,sans-serif;margin:4px 0}
+.training-public-course-list{display:grid;gap:9px}
+.training-public-course{display:flex;align-items:center;gap:14px;padding:16px;border:1px solid rgba(191,205,222,.18);border-radius:16px;background:linear-gradient(145deg,rgba(31,48,69,.95),rgba(17,27,42,.98));cursor:pointer}
+.training-public-course>div{flex:1;min-width:0}
+.training-public-course h4{font:800 16px Manrope,sans-serif;margin:5px 0}
+.training-public-course p{font-size:12px;color:var(--muted)}
+.training-public-course>strong{white-space:nowrap}
+.training-public-label{font-size:9px;letter-spacing:.13em;color:#c4d3e4;font-weight:800}
+.training-course-detail{margin:8px 0 18px}
+.training-course-detail h1{font:800 26px Manrope,sans-serif;margin:4px 0}
+.training-course-detail>p{color:var(--muted);font-size:13px}
+.training-course-detail-meta{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.training-course-detail details{padding:12px 0}
+.training-course-detail details summary{cursor:pointer;font-weight:700}
+.training-course-detail details p{white-space:pre-wrap;font-size:13px;color:var(--muted)}
+.training-public-instructor{display:grid;gap:5px;padding:13px;border-radius:13px;background:rgba(255,255,255,.04)}
+.training-public-instructor small,.training-public-instructor p{font-size:12px;color:var(--muted)}
+.training-public-sessions{display:grid;gap:10px;margin-bottom:24px}
+.training-public-sessions h2{font:800 19px Manrope,sans-serif}
+.training-session-option{display:flex;align-items:center;justify-content:space-between;gap:14px;text-align:left;padding:13px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--text);cursor:pointer}
+.training-session-option.selected{border-color:#c4d3e4;background:var(--surface-2)}
+.training-session-option:disabled{opacity:.45;cursor:not-allowed}
+.training-session-option span{display:grid;gap:4px}
+.training-session-option small{font-size:11px;color:var(--muted)}
+.training-enroll-button{width:100%;margin-top:8px}
+.training-enroll-button:disabled{opacity:.45}
+@media(max-width:560px){.training-center-panel{padding:14px}.training-form-grid{grid-template-columns:1fr}.training-course-top{flex-direction:column}.training-enrollment-row{flex-direction:column}.training-enrollment-actions{justify-content:flex-start}.training-public-course{padding:13px;gap:8px}.training-public-course h4{font-size:14px}.training-public-course>strong{font-size:13px}.training-session-option{padding:11px}}
