@@ -716,8 +716,11 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const { data: courses, error: courseError } = await courseQuery;
       if (courseError) throw dbError(courseError);
       const courseIds = (courses ?? []).map((course: Any) => course.id);
+      const instructorQuery = canManage
+        ? sb.from("training_center_instructors").select("id,full_name,bio,credentials,phone,user_id,is_active,invite_status,invite_expires_at").eq("partner_profile_id",profileId).order("created_at")
+        : sb.from("training_center_instructors").select("id,full_name,bio,credentials,is_active").eq("id",instructor!.id);
       const [instructorRows, sessionRows, enrollmentRows] = await Promise.all([
-        sb.from("training_center_instructors").select("id,full_name,bio,credentials,phone,user_id,is_active,invite_status,invite_expires_at").eq("partner_profile_id",profileId).order("created_at"),
+        instructorQuery,
         courseIds.length ? sb.from("training_course_sessions").select("id,course_id,starts_at,ends_at,location,delivery_mode,capacity,status").in("course_id",courseIds).order("starts_at") : Promise.resolve({data:[],error:null}),
         courseIds.length ? sb.from("training_course_enrollments").select("id,course_id,session_id,user_id,full_name,phone,status,certificate_status,certificate_number,certificate_issued_at,admin_note,created_at").in("course_id",courseIds).order("created_at",{ascending:false}).limit(500) : Promise.resolve({data:[],error:null}),
       ]);
@@ -881,7 +884,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     case "POST /partner/training/enrollment/review": {
       const enrollmentId = uuid(body.enrollment_id), decision = str(body.status,20,"Статус заявки",true)!;
       if (!["approved","rejected"].includes(decision)) throw bad("Оберіть схвалити або відхилити заявку");
-      const { data: enrollment, error: enrollmentError } = await sb.from("training_course_enrollments").select("id,course_id,session_id,status").eq("id",enrollmentId).maybeSingle();
+      const { data: enrollment, error: enrollmentError } = await sb.from("training_course_enrollments").select("id,course_id,session_id,user_id,status").eq("id",enrollmentId).maybeSingle();
       if (enrollmentError) throw dbError(enrollmentError);
       if (!enrollment) throw new HttpError(404,"Заявку на курс не знайдено");
       const { data: course, error: courseError } = await sb.from("training_courses").select("id,partner_profile_id,instructor_id").eq("id",enrollment.course_id).maybeSingle();
