@@ -215,18 +215,19 @@ async function refreshVisibleAppointments(){
 const appointmentPollTimer=setInterval(refreshVisibleAppointments,8000);
 let notificationPollBusy=false;
 async function refreshVisibleNotifications(){
-  if(notificationPollBusy||document.visibilityState!=='visible'||!S.me||S.tab==='notifications')return;
+  if(notificationPollBusy||document.visibilityState!=='visible'||!S.me)return;
   notificationPollBusy=true;
   const previous=S.notificationUnread||0;
+  const previousRows=JSON.stringify(S.notifications||[]);
   try{
     await notificationArea.load();
-    if((S.notificationUnread||0)!==previous)render();
+    if(S.tab==='notifications'||(S.notificationUnread||0)!==previous||JSON.stringify(S.notifications||[])!==previousRows)render();
   }catch(error){console.warn('notification refresh',error)}
   finally{notificationPollBusy=false;}
 }
-const notificationPollTimer=setInterval(refreshVisibleNotifications,30000);
+const notificationPollTimer=setInterval(refreshVisibleNotifications,8000);
 
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshVisibleAppointments()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){refreshVisibleAppointments();refreshVisibleNotifications()}});
 
 (async function init(){
   if(window.location.hash.includes('type=recovery')){render();return}

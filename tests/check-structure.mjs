@@ -66,6 +66,9 @@ assert.deepEqual([...renderedNotificationActions].filter(action => !handledNotif
 
 assert.ok(notificationModule.includes('data-notification-action="read-all"') && notificationModule.includes('data-notification-action="read"') && notificationModule.includes("open-invite"), "Notification center renders mark-read and safe invitation-opening controls");
 assert.ok(apiSource.includes('case "GET /notifications"') && apiSource.includes('eq("recipient_user_id", user.id)') && apiSource.includes('case "POST /notifications/read"'), "Notification API lists and marks read only the authenticated user's notifications");
+assert.ok(apiSource.includes('notification_type: "appointment_reschedule_requested"') && apiSource.includes('dedupeKey = "appointment-reschedule-request:"') && apiSource.includes('appointment reschedule Telegram notification failed'), "Reschedule requests create an immediate deduplicated in-app alert and attempt Telegram delivery to the other participant");
+assert.ok(apiSource.includes('notification_type: "appointment_reschedule_rejected"') && apiSource.includes('appointment reschedule rejection Telegram notification failed'), "Rejected reschedule proposals notify the original requester in-app and through Telegram");
+assert.ok(apiSource.includes('notification_type: "appointment_reschedule_accepted"') && apiSource.includes('appointment reschedule acceptance Telegram notification failed'), "Accepted reschedule proposals notify both appointment participants in-app and through Telegram");
 assert.ok(apiSource.includes('path === "/auth/bootstrap"') && apiSource.includes('verifyConfirmedAuthUser(') && apiSource.includes('auth_user_id: authUser.id') && apiSource.includes('role: "patient"'), "Confirmed browser users can create a patient profile without a Telegram account");
 assert.ok(apiSource.includes('enforceRateLimit({ id: authUser.id, role: "patient" }, "auth-bootstrap", 5, 3600)'), "Browser profile bootstrap is rate-limited before any profile write");
 assert.ok(apiSource.includes('normalizePhone(String(row.phone)) === phone') && apiSource.includes('emailOwner'), "Browser profile bootstrap prevents duplicate profiles by verified email and normalized phone");
@@ -73,8 +76,8 @@ assert.ok(js.includes('id="browser-profile-onboarding"') && js.includes("api('/a
 assert.ok(js.includes("masaj_partner_invite_pending") && js.includes("openPartnerCabinet"), "Saved partner invitations automatically reopen the partner cabinet after browser onboarding");
 assert.ok(js.includes('data-auth-action="logout"') && js.includes("action==='logout'"), "Browser profile onboarding lets users sign out safely");
 assert.ok(js.includes("S.tab==='notifications'?notificationArea.view()") && js.includes("notificationArea.bind()") && js.includes("nav-badge"), "App renders notification center and unread count badge");
-assert.ok(html.includes("styles.css?v=20261221.04") && html.includes("patient-area.js?v=20261221.01") && html.includes("partner-area.js?v=20261221.01") && html.includes("navigation-actions.js?v=20261221.05") && html.includes("app.js?v=20261221.06") && html.includes("admin-area.js?v=20261218.08") && html.includes("admin-actions.js?v=20261218.07"), "Updated static assets use new cache-busting versions so browsers load the latest UI");
-assert.ok(js.includes("refreshVisibleNotifications") && js.includes("setInterval(refreshVisibleNotifications,30000)"), "Unread notification badge refreshes while the app remains open");
+assert.ok(html.includes("styles.css?v=20261221.04") && html.includes("patient-area.js?v=20261221.01") && html.includes("partner-area.js?v=20261221.01") && html.includes("navigation-actions.js?v=20261221.05") && html.includes("app.js?v=20261221.07") && html.includes("admin-area.js?v=20261218.08") && html.includes("admin-actions.js?v=20261218.07"), "Updated static assets use new cache-busting versions so browsers load the latest UI");
+assert.ok(js.includes("refreshVisibleNotifications") && js.includes("setInterval(refreshVisibleNotifications,8000)"), "Unread notification badge refreshes while the app remains open");
 assert.ok(js.includes("await notificationArea.load()") && js.includes("else if(me.user.role==='partner'){await partnerArea.load();}") && js.includes("S.authMessage='';render();"), "Role-dependent data is loaded before the authenticated app is first rendered");
 assert.ok(js.includes("const [me,cat]=await Promise.all([api('/me'),api('/catalog')])") && js.indexOf("S.authMessage='';render();") < js.indexOf("loadPublicReviews(1).then"), "Authenticated UI renders before optional public reviews and notification requests complete");
 assert.ok(navigationActionsModule.includes('"more"') && navigationActionsModule.includes("if (a==='more')") && navigationActionsModule.includes("S.moreMenuOpen=false"), "More menu opens through the delegated action handler and closes when a destination is selected");
@@ -697,6 +700,6 @@ assert.ok(patientModule.includes("(p.phone?'':'<div class=") && patientModule.in
 
 
 assert.ok(html.includes('telegram-web-app.js" defer') && html.includes('supabase-js@2" defer') && html.includes('tus.min.js" defer'), "Third-party scripts are deferred so they do not block HTML parsing");
-assert.ok(html.includes('app.js?v=20261221.06'), "Optimized startup code uses a fresh cache version so browsers load the updated script");
+assert.ok(html.includes('app.js?v=20261221.07'), "Optimized startup code uses a fresh cache version so browsers load the updated script");
 
 assert.equal((fkIndexMigration.match(/create index if not exists/g) || []).length, 12, "All 12 foreign-key indexes reported missing by Supabase Performance Advisor are tracked in migration history");
