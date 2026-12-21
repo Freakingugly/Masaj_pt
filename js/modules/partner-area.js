@@ -48,8 +48,12 @@
     function teamView(entry){
       const profile=partnerProfileOf(entry),id=entry.partner_profile_id,role=entry.member_role,opened=openTeams.has(id),team=teams.get(id),teamEnabled=profile.partner_type==='salon_spa_studio';
       const teamCount=(team?.specialists||[]).filter(x=>['pending','active'].includes(x.status)).length;
-      const teamActionLabel=teamEnabled?(opened?'Сховати керування командою':(['owner','manager'].includes(role)&&teamCount===0?'Створити команду':(['owner','manager'].includes(role)?'Керувати командою':'Переглянути команду'))):(opened?'Сховати реферальну програму':'Відкрити реферальну програму');
-      let html='<section class="partner-team-block">'+(teamEnabled?'<div class="partner-team-cta"><div><b>Команда салону / SPA</b><small>'+(teamCount?'У команді або очікують підтвердження: '+teamCount:'Додайте першого спеціаліста, щоб сформувати команду.')+'</small></div>':'')+'<button type="button" class="btn primary" data-partner-action="toggle-team" data-profile="'+esc(id)+'">'+teamActionLabel+'</button>'+(teamEnabled?'</div>':'');
+      const otherMembers=(team?.members||[]).filter(member=>member.user_id!==S.me?.user?.id).length;
+      const pendingInvites=(team?.invitations||[]).length;
+      const teamCreated=!!team&&!team.error&&(otherMembers>0||teamCount>0||pendingInvites>0);
+      const teamActionLabel=teamEnabled?(opened?'Згорнути команду':(['owner','manager'].includes(role)&&teamCreated?'До команди':(['owner','manager'].includes(role)?'Створити команду':'До команди'))):(opened?'Сховати реферальну програму':'Відкрити реферальну програму');
+      const teamSummary=teamCreated?'Команда сформована'+(teamCount?' · спеціалістів: '+teamCount:'')+(otherMembers?' · учасників: '+otherMembers:'')+(pendingInvites?' · запрошень очікують: '+pendingInvites:''):'Додайте першого спеціаліста або запросіть учасника, щоб сформувати команду.';
+      let html='<section class="partner-team-block">'+(teamEnabled?'<div class="partner-team-cta"><div><b>Команда салону / SPA</b><small>'+teamSummary+'</small></div>':'')+'<button type="button" class="btn primary" data-partner-action="toggle-team" data-profile="'+esc(id)+'">'+teamActionLabel+'</button>'+(teamEnabled?'</div>':'');
       if(!opened)return html+'</section>';
       if(!team)return html+'<p class="muted">Команда ще не завантажена.</p></section>';
       if(team.error)return html+'<p class="muted">Не вдалося завантажити команду. Перевірте з’єднання та спробуйте ще раз.</p><button type="button" class="chip" data-partner-action="retry-team" data-profile="'+esc(id)+'">Повторити завантаження</button></section>';
