@@ -2061,10 +2061,17 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         .select("id,appointment_id,sender_user_id,body,created_at,read_at").single();
       if (error) throw dbError(error);
       const patientSending = L.a.patient_user_id === user.id;
-      const recipientTelegram = patientSending ? L.specialistUser?.telegram_id : L.patient?.telegram_id;
-      if (recipientTelegram && recipientTelegram > 0) {
+      const recipientUserId = patientSending ? L.specialistUser?.id : L.patient?.id;
+      if (recipientUserId) {
         const recipientPlace = patientSending ? "Кабінет → Заявки" : "Мої записи";
-        await tg("sendMessage", { chat_id: recipientTelegram, text: `💬 Нове повідомлення щодо запису на ${fmtDate(L.a.appointment_date)} о ${hhmm(L.a.start_time)}. Відкрийте Massaj.reestr → ${recipientPlace} → Чат.` });
+        const chatBody = `Нове повідомлення щодо запису на ${fmtDate(L.a.appointment_date)} о ${hhmm(L.a.start_time)}. Відкрийте ${recipientPlace} → Чат.`;
+        const chatNoticeId = await createInAppNotification({
+          recipient_user_id: recipientUserId, notification_type: "appointment_chat_message",
+          title: "Нове повідомлення в чаті запису", body: chatBody,
+          data: { appointment_id: appointmentId, message_id: data.id },
+          dedupe_key: "appointment-chat-message:" + data.id,
+        });
+        await sendTrackedTelegramNotification(chatNoticeId, recipientUserId, "💬 " + chatBody);
       }
       await audit(user.telegram_id, "appointment_chat_message_sent", appointmentId, { message_length: message.length });
       return { message: { ...data, sender_name: user.full_name || (patientSending ? "Пацієнт" : "Спеціаліст"), mine: true } };
@@ -2378,12 +2385,18 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         if (error) throw dbError(error);
         if (!data) throw new HttpError(409, "Заявку вже оброблено");
         await audit(user.telegram_id ?? null, decision === "confirm" ? "partner_team_appointment_confirmed" : "partner_team_appointment_rejected", appointmentId, { specialist_id: loaded.a.specialist_id, reason });
-        const patientTelegram = loaded.patient?.telegram_id;
-        if (patientTelegram) {
+        if (loaded.patient?.id) {
           const when = `${fmtDate(data.appointment_date)} о ${hhmm(data.start_time)}`;
-          await tg("sendMessage", { chat_id: patientTelegram, parse_mode: "HTML",
-            text: decision === "confirm" ? `✅ <b>Ваш запис підтверджено!</b>\nЧекаємо на вас ${when}.\n💆 ${esc(loaded.service?.title)} · ${esc(loaded.specialist?.display_name)}`
-              : `❌ На жаль, ваш запис на ${when} відхилено.` + (reason ? `\nПричина: ${esc(reason)}` : "") });
+          const noticeTitle = decision === "confirm" ? "Запис підтверджено" : "Запис відхилено";
+          const noticeBody = decision === "confirm"
+            ? `Ваш запис підтверджено! Чекаємо на вас ${when}. ${loaded.service?.title ?? ""} · ${loaded.specialist?.display_name ?? ""}`
+            : `На жаль, ваш запис на ${when} відхилено.` + (reason ? ` Причина: ${reason}` : "");
+          const noticeId = await createInAppNotification({
+            recipient_user_id: loaded.patient.id, notification_type: decision === "confirm" ? "appointment_confirmed" : "appointment_rejected",
+            title: noticeTitle, body: noticeBody, data: { appointment_id: appointmentId, status },
+            dedupe_key: "appointment-decision:" + appointmentId + ":" + status,
+          });
+          await sendTrackedTelegramNotification(noticeId, loaded.patient.id, (decision === "confirm" ? "✅ " : "❌ ") + noticeBody);
         }
         return { ok: true };
       }
