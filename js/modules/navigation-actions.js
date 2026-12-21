@@ -89,7 +89,7 @@
       if (a=='date') {
         const todayParts=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Kyiv',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()),todayMap=Object.fromEntries(todayParts.map(x=>[x.type,x.value])),todayKey=todayMap.year+'-'+todayMap.month+'-'+todayMap.day;
         if(d.v<todayKey){say('Минулі дати недоступні для запису. Оберіть сьогоднішній або майбутній день.');return true;}
-        run(async()=>{S.date=d.v;S.slot=null;S.slots=(await api(`/slots?specialist_id=${S.spec.id}&service_id=${S.svc.id}&date=${d.v}`)).slots});
+        run(async()=>{S.date=d.v;S.slot=null;const salonQuery=S.svc.salon_profile_id?`&salon_profile_id=${encodeURIComponent(S.svc.salon_profile_id)}`:'';S.slots=(await api(`/slots?specialist_id=${S.spec.id}&service_id=${S.svc.id}&date=${d.v}${salonQuery}`)).slots});
         return true;
       }
       if (a=='slot') {
