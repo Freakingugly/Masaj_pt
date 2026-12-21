@@ -420,7 +420,7 @@ assert.ok(apiSource.includes('case "GET /staff/profile"') && apiSource.includes(
 assert.ok(apiSource.includes('case "POST /staff/profile/media-delete"') && apiSource.includes("credentials_media"), "Specialists can manage certificate and diploma files");
 assert.ok(specialistModule.includes("profile-photo-file") && specialistModule.includes("profile-certificate-files") && specialistModule.includes("profile-save"), "Specialist cabinet includes profile editor and uploads");
 assert.ok(css.includes(".specialist-profile-editor") && css.includes(".profile-document-row"), "Specialist profile editor and document list are styled");
-assert.ok(css.includes(".patient-own-profile:before") && css.includes(".patient-profile-stat") && css.includes(".profile-jade"), "Patient profile uses the refreshed layered profile card and accent system");
+assert.ok(css.includes(".patient-own-profile:before") && css.includes(".patient-profile-stat") && css.includes("--profile-jade"), "Patient profile uses the refreshed layered profile card and accent system");
 assert.ok(css.includes(".partner-page>header") && css.includes(".partner-application-cta") && css.includes(".partner-profile-edit"), "Partner cabinet sections and application actions use the refreshed visual system");
 assert.ok(css.includes(".specialist-location-editor") && css.includes(".profile-photo-editor") && css.includes(".btn.primary"), "Specialist profile editor, photo panel, and primary actions have dedicated responsive styling");
 assert.ok(css.includes("@media(max-width:560px)") && css.includes("prefers-reduced-motion:reduce"), "Profile refresh includes mobile layouts and reduced-motion support");
