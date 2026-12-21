@@ -1469,7 +1469,8 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (targetUser?.id && notificationId) {
         telegramSent = await sendTrackedTelegramNotification(notificationId, targetUser.id,
           "Вас запросили до партнерської команди «" + profile.display_name + "». Відкрийте партнерський кабінет, щоб переглянути та прийняти запрошення.",
-          { inline_keyboard: [[{ text: "Відкрити партнерський кабінет", web_app: { url: "https://masaj-pt.pages.dev/?open=partners" } }]] });
+          { inline_keyboard: [[{ text: "Відкрити партнерський кабінет", web_app: { url: "https://masaj-pt.pages.dev/?open=partners" } }]] },
+          method === "telegram" ? values.target_telegram_id : null);
       } else if (telegramTarget) {
         const sent = await tg("sendMessage", {
           chat_id: String(telegramTarget),
