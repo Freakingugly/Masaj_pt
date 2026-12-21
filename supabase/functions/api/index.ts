@@ -178,6 +178,9 @@ async function enforceApiRateLimits(user: Any, method: string, path: string) {
     "/partner/salon/services": { bucket: "partner-salon-services-read", limit: 60, seconds: 60 },
     "/partner/salon/service": { bucket: "partner-salon-service-write", limit: 30, seconds: 3600 },
     "/partner/salon/service/delete": { bucket: "partner-salon-service-delete", limit: 20, seconds: 3600 },
+    "/partner/brand/products": { bucket: "partner-brand-products-read", limit: 60, seconds: 60 },
+    "/partner/brand/product": { bucket: "partner-brand-product-write", limit: 30, seconds: 3600 },
+    "/partner/brand/product/delete": { bucket: "partner-brand-product-delete", limit: 20, seconds: 3600 },
   };
   const rule = rules[path];
   if (rule) await enforceRateLimit(user, rule.bucket, rule.limit, rule.seconds);
@@ -346,6 +349,17 @@ async function requireSalonManager(user: Any, profileId: string): Promise<Any> {
   const profile = (data as Any)?.partner_profiles;
   if (!data || !["owner", "manager"].includes(data.member_role) || profile?.partner_type !== "salon_spa_studio")
     throw new HttpError(403, "Керувати послугами салону можуть лише власник або менеджер цього салону");
+  return { ...data, profile };
+}
+async function requireBrandManager(user: Any, profileId: string): Promise<Any> {
+  need(user, ["partner"]);
+  const { data, error } = await sb.from("partner_members")
+    .select("member_role,status,partner_profiles(partner_type,status)")
+    .eq("partner_profile_id", profileId).eq("user_id", user.id).eq("status", "active").maybeSingle();
+  if (error) throw dbError(error);
+  const profile = (data as Any)?.partner_profiles;
+  if (!data || !["owner", "manager"].includes(data.member_role) || profile?.partner_type !== "brand_supplier")
+    throw new HttpError(403, "Керувати каталогом можуть лише власник або менеджер цього бренду");
   return { ...data, profile };
 }
 async function validateSalonSpecialists(profileId: string, ids: string[]): Promise<void> {
@@ -1001,6 +1015,67 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (center?.owner_user_id) await sb.from("user_notifications").insert({recipient_user_id:center.owner_user_id,notification_type:"training_enrollment_new",title:"Нова заявка на навчання",body:"Надійшла нова заявка на курс «"+course.title+"». Перегляньте її в кабінеті навчального центру.",data:{enrollment_id:data.id,course_id:courseId},dedupe_key:"training-enrollment:"+data.id});
       await audit(user.telegram_id ?? null,"training_course_enrollment_created",data.id,{course_id:courseId,session_id:sessionId});
       return { enrollment:data };
+    }
+
+    case "GET /partner/brand/products": {
+      const profileId = uuid(q.get("profile_id"));
+      await requireBrandManager(user, profileId);
+      const { data, error } = await sb.from("partner_brand_products")
+        .select("id,partner_profile_id,name,description,category,price,currency,image_url,product_url,availability,is_active,created_at,updated_at")
+        .eq("partner_profile_id", profileId).order("created_at", { ascending: false }).limit(200);
+      if (error) throw dbError(error);
+      return { profile_id: profileId, products: data ?? [] };
+    }
+
+    case "POST /partner/brand/product": {
+      const profileId = uuid(body.profile_id);
+      await requireBrandManager(user, profileId);
+      const name = str(body.name, 160, "Назва товару", true)!;
+      if (name.length < 2) throw bad("Назва товару має містити щонайменше 2 символи");
+      const description = str(body.description, 1500, "Опис");
+      const category = str(body.category, 100, "Категорія");
+      const price = Number(body.price ?? 0);
+      if (!Number.isFinite(price) || price < 0 || price > 100000000) throw bad("Некоректна ціна товару");
+      const currency = str(body.currency ?? "UAH", 3, "Валюта", true)!;
+      if (!["UAH", "EUR", "USD"].includes(currency)) throw bad("Оберіть UAH, EUR або USD");
+      const imageUrl = str(body.image_url, 1000, "Посилання на фото");
+      const productUrl = str(body.product_url, 1000, "Посилання на товар");
+      for (const [value, label] of [[imageUrl, "Фото"], [productUrl, "Товар"]] as const) {
+        if (value && !/^https?:\/\//i.test(value)) throw bad(`Посилання «${label}» має починатися з https:// або http://`);
+      }
+      const availability = str(body.availability ?? "in_stock", 30, "Наявність", true)!;
+      if (!["in_stock", "on_order", "out_of_stock"].includes(availability)) throw bad("Оберіть коректний статус наявності");
+      const productId = body.product_id ? uuid(body.product_id) : null;
+      const payload = { name, description, category, price, currency, image_url: imageUrl, product_url: productUrl, availability, is_active: true, updated_at: new Date().toISOString() };
+      if (productId) {
+        const { data: existing, error: existingError } = await sb.from("partner_brand_products")
+          .select("id").eq("id", productId).eq("partner_profile_id", profileId).maybeSingle();
+        if (existingError) throw dbError(existingError);
+        if (!existing) throw new HttpError(404, "Товар цього бренду не знайдено");
+        const { error } = await sb.from("partner_brand_products").update(payload).eq("id", productId).eq("partner_profile_id", profileId);
+        if (error) throw dbError(error);
+        await audit(user.telegram_id ?? null, "partner_brand_product_updated", productId, { profile_id: profileId, name });
+        return { ok: true, product_id: productId };
+      }
+      const { data, error } = await sb.from("partner_brand_products")
+        .insert({ ...payload, partner_profile_id: profileId, created_by_user_id: user.id }).select("id").single();
+      if (error) throw dbError(error);
+      await audit(user.telegram_id ?? null, "partner_brand_product_created", data.id, { profile_id: profileId, name });
+      return { ok: true, product_id: data.id };
+    }
+
+    case "POST /partner/brand/product/delete": {
+      const profileId = uuid(body.profile_id), productId = uuid(body.product_id);
+      await requireBrandManager(user, profileId);
+      const { data, error: findError } = await sb.from("partner_brand_products")
+        .select("id").eq("id", productId).eq("partner_profile_id", profileId).maybeSingle();
+      if (findError) throw dbError(findError);
+      if (!data) throw new HttpError(404, "Товар цього бренду не знайдено");
+      const { error } = await sb.from("partner_brand_products")
+        .update({ is_active: false, updated_at: new Date().toISOString() }).eq("id", productId).eq("partner_profile_id", profileId);
+      if (error) throw dbError(error);
+      await audit(user.telegram_id ?? null, "partner_brand_product_archived", productId, { profile_id: profileId });
+      return { ok: true };
     }
 
     case "GET /partner/directory": {
