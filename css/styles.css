@@ -1229,3 +1229,11 @@ label{font-weight:700}
 .partner-brand-product-row>div:nth-child(2){display:grid;gap:4px;flex:1;min-width:0}
 .partner-brand-product-row small{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
 @media(max-width:560px){.partner-brand-products{padding:11px}.partner-brand-products-head{flex-direction:column}.partner-brand-product-fields{grid-template-columns:1fr}.partner-brand-product-row{align-items:flex-start;flex-wrap:wrap}.partner-brand-product-row>div:nth-child(2){min-width:calc(100% - 70px)}.partner-brand-product-row>.row{width:100%}.partner-brand-product-row .chip{flex:1;min-width:0}.brand-product-grid{grid-template-columns:1fr}.brand-product-card>img{width:64px;height:64px;flex-basis:64px}}
+
+
+.notification-deliveries{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.notification-delivery{display:inline-flex;align-items:center;padding:4px 8px;border:1px solid var(--line);border-radius:999px;font-size:10px;color:var(--muted);background:rgba(255,255,255,.025)}
+.notification-delivery.sent{border-color:rgba(90,190,130,.28);color:#8ed6ad}
+.notification-delivery.failed{border-color:rgba(230,120,100,.35);color:#f0a18f}
+.notification-delivery.skipped{color:var(--muted)}
+.notification-delivery.queued{color:var(--accent)}
