@@ -26,7 +26,7 @@ async function submit(){
     if(hasTelegram)await Promise.race([new Promise(r=>tg.requestWriteAccess?tg.requestWriteAccess(()=>r()):r()),new Promise(r=>setTimeout(r,4000))]);
     await api('/appointments',{specialist_id:S.spec.id,service_id:S.svc.id,...(S.svc.salon_profile_id?{salon_profile_id:S.svc.salon_profile_id}:{}),date:S.date,start_time:S.slot,full_name:S.f.name,phone:S.f.phone,comment:S.f.comment});
     if(hasTelegram&&tg.HapticFeedback)tg.HapticFeedback.notificationOccurred('success');
-    Object.assign(S,{step:1,spec:null,svc:null,date:null,slot:null,days:[],slots:[],tab:'mine',mine:null});
+    Object.assign(S,{step:1,spec:null,svc:null,salonSelected:null,salonBooking:false,date:null,slot:null,days:[],slots:[],tab:'mine',mine:null});
     say('Заявку надіслано майстру. Ми повідомимо, щойно її підтвердять.');
     loadMine();
   }catch(e){if(hasTelegram&&tg.HapticFeedback)tg.HapticFeedback.notificationOccurred('error');say(e.message)}
