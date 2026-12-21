@@ -160,10 +160,10 @@
       }
       if (a==='admin-partner-invite') {
         if(S.me?.user?.role!=='admin'){say('Ця дія доступна лише адміністратору.');return true;}
-        const email=typeof root.prompt==='function'?root.prompt('Введіть email людини, яку потрібно запросити учасником команди:'):'';
-        if(!email)return true;
+        const phone=typeof root.prompt==='function'?root.prompt('Введіть номер телефону, підтверджений у Telegram, людини, яку потрібно запросити до команди:'):'';
+        if(!phone)return true;
         run(async()=>{
-          const result=await api('/admin/partner/invitations',{profile_id:d.id,email:email.trim(),invite_role:'member'});
+          const result=await api('/admin/partner/invitations',{profile_id:d.id,phone:phone.trim(),invite_role:'member'});
           let copied=false;
           try{if(root.navigator?.clipboard?.writeText){await root.navigator.clipboard.writeText(result.invite_url);copied=true;}}catch(e){}
           if(!copied&&typeof root.prompt==='function')root.prompt('Скопіюйте персональне посилання та передайте його людині. Воно діє 7 днів:',result.invite_url);
@@ -174,10 +174,10 @@
       if (a==='admin-partner-owner-invite') {
         if(S.me?.user?.role!=='admin'){say('Ця дія доступна лише адміністратору.');return true;}
         if(typeof root.confirm==='function'&&!root.confirm('Після прийняття запрошення поточний власник втратить право власності, а запрошена людина стане новим власником профілю. Продовжити?'))return true;
-        const email=typeof root.prompt==='function'?root.prompt('Введіть email майбутнього власника:'):'';
-        if(!email)return true;
+        const phone=typeof root.prompt==='function'?root.prompt('Введіть номер телефону майбутнього власника. Людина має підтвердити саме цей номер у Telegram:'):'';
+        if(!phone)return true;
         run(async()=>{
-          const result=await api('/admin/partner/invitations',{profile_id:d.id,email:email.trim(),invite_role:'owner'});
+          const result=await api('/admin/partner/owner-invitations',{profile_id:d.id,phone:phone.trim()});
           let copied=false;
           try{if(root.navigator?.clipboard?.writeText){await root.navigator.clipboard.writeText(result.invite_url);copied=true;}}catch(e){}
           if(!copied&&typeof root.prompt==='function')root.prompt('Скопіюйте посилання для майбутнього власника. Воно діє 7 днів:',result.invite_url);
