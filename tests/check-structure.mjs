@@ -84,7 +84,7 @@ assert.ok(js.includes('id="browser-profile-onboarding"') && js.includes("api('/a
 assert.ok(js.includes("masaj_partner_invite_pending") && js.includes("openPartnerCabinet"), "Saved partner invitations automatically reopen the partner cabinet after browser onboarding");
 assert.ok(js.includes('data-auth-action="logout"') && js.includes("action==='logout'"), "Browser profile onboarding lets users sign out safely");
 assert.ok(js.includes("S.tab==='notifications'?notificationArea.view()") && js.includes("notificationArea.bind()") && js.includes("nav-badge"), "App renders notification center and unread count badge");
-assert.ok(html.includes("styles.css?v=20261221.11") && html.includes("patient-area.js?v=20261221.01") && html.includes("partner-area.js?v=20261221.12") && html.includes("navigation-actions.js?v=20261221.09") && html.includes("app.js?v=20261221.12") && html.includes("admin-area.js?v=20261218.08") && html.includes("admin-actions.js?v=20261218.07"), "Updated static assets use new cache-busting versions so browsers load the latest UI");
+assert.ok(html.includes("styles.css?v=20261221.12") && html.includes("patient-area.js?v=20261221.01") && html.includes("partner-area.js?v=20261221.12") && html.includes("navigation-actions.js?v=20261221.09") && html.includes("app.js?v=20261221.12") && html.includes("notification-area.js?v=20261218.02") && html.includes("admin-area.js?v=20261218.08") && html.includes("admin-actions.js?v=20261218.07"), "Updated static assets use new cache-busting versions so browsers load the latest UI");
 assert.ok(js.includes("refreshVisibleNotifications") && js.includes("setInterval(refreshVisibleNotifications,8000)"), "Unread notification badge refreshes while the app remains open");
 assert.ok(js.includes("await notificationArea.load()") && js.includes("else if(me.user.role==='partner'){await partnerArea.load();}") && js.includes("S.authMessage='';render();"), "Role-dependent data is loaded before the authenticated app is first rendered");
 assert.ok(js.includes("const [me,cat]=await Promise.all([api('/me'),api('/catalog')])") && js.indexOf("S.authMessage='';render();") < js.indexOf("loadPublicReviews(1).then"), "Authenticated UI renders before optional public reviews and notification requests complete");
@@ -719,6 +719,13 @@ assert.ok(apiSource.includes("brandRows") && apiSource.includes("brandProductRow
 assert.ok(partnerModule.includes("data-brand-product-form") && partnerModule.includes("edit-brand-product") && partnerModule.includes("archive-brand-product"), "Brand supplier cabinet supports product creation, editing and hiding");
 assert.ok(bookingViewsModule.includes("brand-supplier-directory") && bookingViewsModule.includes("Переглянути товар") && bookingViewsModule.includes("brandSuppliers"), "Public booking catalog displays brand products and links to the supplier's product page");
 assert.ok(css.includes(".partner-brand-products") && css.includes(".brand-supplier-directory") && css.includes("@media(max-width:560px){.partner-brand-products"), "Brand product catalogue is responsive on mobile");
+
+
+assert.ok(apiShared.includes("recordNotificationDelivery") && apiShared.includes("createInAppNotification") && apiShared.includes("sendTrackedTelegramNotification"), "Shared notification helpers record in-app and Telegram delivery attempts, successes, failures and skipped channels");
+assert.ok(apiSource.includes('case "GET /notifications"') && apiSource.includes('from("notification_deliveries")') && apiSource.includes("deliveries:"), "Notification API returns per-channel delivery statuses to the signed-in user");
+assert.ok(apiSource.includes("createInAppNotification") && apiSource.includes("sendTrackedTelegramNotification") && apiSource.includes("appointment_reminder_24h") && apiSource.includes("appointment_chat_message"), "Partner, training, booking, chat and reminder events create tracked in-app and Telegram notifications");
+assert.ok(notificationModule.includes("deliveryHtml") && notificationModule.includes("Telegram: надіслано") && notificationModule.includes("Telegram: не підключено"), "Notification center displays whether Telegram delivery was sent, failed or skipped");
+assert.ok(css.includes(".notification-deliveries") && css.includes(".notification-delivery.failed") && css.includes(".notification-delivery.sent"), "Notification delivery status labels have distinct readable styles");
 
 console.log("Partner referral and owner/manager permission regression checks passed.");
 
