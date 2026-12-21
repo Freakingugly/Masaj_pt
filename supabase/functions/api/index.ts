@@ -892,7 +892,16 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         }
       }
       const inviteUrl = targetUser?.id ? null : "https://masaj-pt.pages.dev/#training_invite=" + token;
-      if (targetUser?.telegram_id && inviteUrl) await tg("sendMessage",{chat_id:String(targetUser.telegram_id),text:"Навчальний центр запросив вас як викладача. Відкрийте посилання, щоб підтвердити участь:\n"+inviteUrl});
+      if (targetUser?.id) {
+        const instructorNoticeId = await createInAppNotification({
+          recipient_user_id: targetUser.id, notification_type: "training_instructor_added",
+          title: "Вас додано до навчального центру",
+          body: "Навчальний центр призначив вас викладачем. Відкрийте кабінет, щоб переглянути курси та групи.",
+          data: { instructor_id: instructor.id, partner_profile_id: profileId },
+          dedupe_key: "training-instructor-added:" + instructor.id,
+        });
+        await sendTrackedTelegramNotification(instructorNoticeId, targetUser.id, "Вас додано викладачем до навчального центру на Masaj.pt. Відкрийте кабінет, щоб переглянути свої курси та групи.");
+      }
       await audit(user.telegram_id ?? null,"training_instructor_saved",instructor.id,{profile_id:profileId,linked_user:!!targetUser?.id});
       return { instructor, invite_url:inviteUrl, linked_account:!!targetUser?.id };
     }
@@ -983,7 +992,10 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const patch = { status:decision, admin_note:str(body.admin_note,2000,"Коментар"), certificate_status:issueCertificate?"issued":"not_issued", certificate_number:issueCertificate?(certificateNumber || ("MASAJ-"+new Date().getFullYear()+"-"+enrollmentId.slice(0,8).toUpperCase())):null, certificate_issued_at:issueCertificate?new Date().toISOString():null, updated_at:new Date().toISOString() };
       const { data, error } = await sb.from("training_course_enrollments").update(patch).eq("id",enrollmentId).select("*").single();
       if (error) throw dbError(error);
-      await sb.from("user_notifications").insert({recipient_user_id:enrollment.user_id,notification_type:"training_enrollment_"+decision,title:decision==="approved"?"Вас зараховано на навчання":"Заявку на навчання відхилено",body:decision==="approved"?"Навчальний центр підтвердив вашу участь у курсі.":"Навчальний центр оновив статус вашої заявки.",data:{enrollment_id:enrollmentId,course_id:course.id,certificate_issued:issueCertificate},dedupe_key:"training-enrollment-review:"+enrollmentId+":"+decision+":"+String(issueCertificate)});
+      const enrollmentTitle = decision==="approved"?"Вас зараховано на навчання":"Заявку на навчання відхилено";
+      const enrollmentBody = decision==="approved"?"Навчальний центр підтвердив вашу участь у курсі.":"Навчальний центр оновив статус вашої заявки.";
+      const enrollmentNoticeId = await createInAppNotification({recipient_user_id:enrollment.user_id,notification_type:"training_enrollment_"+decision,title:enrollmentTitle,body:enrollmentBody,data:{enrollment_id:enrollmentId,course_id:course.id,certificate_issued:issueCertificate},dedupe_key:"training-enrollment-review:"+enrollmentId+":"+decision+":"+String(issueCertificate)});
+      await sendTrackedTelegramNotification(enrollmentNoticeId, enrollment.user_id, enrollmentTitle + ". " + enrollmentBody);
       await audit(user.telegram_id ?? null,"training_enrollment_"+decision,enrollmentId,{course_id:course.id,certificate_issued:issueCertificate});
       return { enrollment:data };
     }
@@ -1017,7 +1029,10 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const data = Array.isArray(reserved) ? reserved[0] : reserved;
       if (!data?.id) throw new HttpError(409,"Не вдалося зарезервувати місце в групі");
       const center = Array.isArray(course.partner_profiles) ? course.partner_profiles[0] : course.partner_profiles;
-      if (center?.owner_user_id) await sb.from("user_notifications").insert({recipient_user_id:center.owner_user_id,notification_type:"training_enrollment_new",title:"Нова заявка на навчання",body:"Надійшла нова заявка на курс «"+course.title+"». Перегляньте її в кабінеті навчального центру.",data:{enrollment_id:data.id,course_id:courseId},dedupe_key:"training-enrollment:"+data.id});
+      if (center?.owner_user_id) {
+        const ownerNoticeId = await createInAppNotification({recipient_user_id:center.owner_user_id,notification_type:"training_enrollment_new",title:"Нова заявка на навчання",body:"Надійшла нова заявка на курс «"+course.title+"». Перегляньте її в кабінеті навчального центру.",data:{enrollment_id:data.id,course_id:courseId},dedupe_key:"training-enrollment:"+data.id});
+        await sendTrackedTelegramNotification(ownerNoticeId, center.owner_user_id, "Нова заявка на навчання: курс «"+course.title+"». Перегляньте її в кабінеті навчального центру.");
+      }
       await audit(user.telegram_id ?? null,"training_course_enrollment_created",data.id,{course_id:courseId,session_id:sessionId});
       return { enrollment:data };
     }
@@ -1603,23 +1618,16 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         status: "pending", responded_at: null,
       }, { onConflict: "partner_profile_id,specialist_id" }).select("id,status").single();
       if (linkError) throw dbError(linkError);
-      const { error: notificationError } = await sb.from("user_notifications").insert({
+      const teamInviteNoticeId = await createInAppNotification({
         recipient_user_id: found.data.id, notification_type: "partner_team_specialist_invite",
         title: "Запрошення до команди салону",
         body: "«" + profile.display_name + "» запрошує вас приєднатися як спеціаліста. Профіль буде прив’язаний лише після вашої згоди.",
         data: { team_link_id: link.id, partner_profile_id: profileId },
         dedupe_key: "partner-team-specialist:" + link.id,
       });
-      if (notificationError) console.error("partner team specialist notification failed", notificationError);
-      let telegramSent = false;
-      if (found.data.telegram_id) {
-        const sent = await tg("sendMessage", {
-          chat_id: String(found.data.telegram_id),
-          text: "Вас запросили до команди «" + profile.display_name + "» на Masaj.pt. Відкрийте партнерський кабінет, щоб підтвердити або відхилити приєднання. Профіль не буде прив’язано без вашої згоди.",
-          reply_markup: { inline_keyboard: [[{ text: "Переглянути запрошення", web_app: { url: "https://masaj-pt.pages.dev/?open=partners" } }]] },
-        });
-        telegramSent = sent?.ok === true;
-      }
+      const telegramSent = await sendTrackedTelegramNotification(teamInviteNoticeId, found.data.id,
+        "Вас запросили до команди «" + profile.display_name + "» на Masaj.pt. Відкрийте партнерський кабінет, щоб підтвердити або відхилити приєднання. Профіль не буде прив’язано без вашої згоди.",
+        { inline_keyboard: [[{ text: "Переглянути запрошення", web_app: { url: "https://masaj-pt.pages.dev/?open=partners" } }]] });
       await audit(user.telegram_id ?? null, "partner_team_specialist_invited", link.id, { partner_profile_id: profileId, specialist_id: specialist.id });
       return { ok: true, invitation: link, specialist_name: specialist.display_name, telegram_sent: telegramSent };
     }
