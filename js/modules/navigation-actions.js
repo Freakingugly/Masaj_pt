@@ -1,7 +1,7 @@
 (function(root){
   function createNavigationActions(deps){
     const {S,tg,$,run,say,render,discoverNearbySettlements,stopChatPolling,loadMine,loadCab,loadAdmin,isAdmin,rejectModal,loadPublicReviews,openRescheduleRequestModal,openChat,fetchStaffAppointments,spId,api,loadDays,loadPatientProfile}=deps;
-    const handled=new Set(["legal-open","legal-back","tab","admin-menu-open","admin-menu-close","atab","reviews-page","partner-review","mode","spec","svc","back-spec","back-service","month","spec-scroll","date","slot","chat-open","ct"]);
+    const handled=new Set(["legal-open","legal-back","tab","more","admin-menu-open","admin-menu-close","atab","reviews-page","partner-review","mode","spec","svc","back-spec","back-service","month","spec-scroll","date","slot","chat-open","ct"]);
     function handle(a,d,el){
       if(!handled.has(a))return false;
       if (a==='legal-open') {
@@ -12,8 +12,10 @@
         {S.tab=S.legalReturn&&S.legalReturn!=='legal'?S.legalReturn:'book';render()}
         return true;
       }
+      if (a==='more') { S.moreMenuOpen=!S.moreMenuOpen;render();return true; }
       if (a=='tab') {
-        const allowed={notifications:['patient','specialist','admin','moderator','partner'],book:['patient','partner','specialist','admin'],mine:['patient','partner','specialist','admin'],profile:['patient','partner'],partners:['patient','specialist','admin','moderator','partner'],moderation:['admin','moderator'],cab:['specialist','admin','partner'],support:['patient','specialist','admin','moderator','partner'],admin:['admin']};if(!allowed[d.v]||!allowed[d.v].includes(S.me?.user?.role)||(d.v==='cab'&&S.me?.user?.role==='partner'&&!(S.partnerTeamSpecialists||[]).length)){say('Ця вкладка недоступна для вашої ролі або у вас ще немає приєднаних спеціалістів.');return true;}
+        S.moreMenuOpen=false;
+        const allowed={notifications:['patient','specialist','admin','moderator','partner'],book:['patient','partner','specialist','admin'],mine:['patient','partner','specialist','admin'],profile:['patient','partner'],partners:['patient','specialist','admin','moderator','partner'],moderation:['admin','moderator'],cab:['specialist','admin','partner'],support:['patient','specialist','admin','moderator','partner'],legal:['patient','specialist','admin','moderator','partner'],admin:['admin']};if(!allowed[d.v]||!allowed[d.v].includes(S.me?.user?.role)||(d.v==='cab'&&S.me?.user?.role==='partner'&&!(S.partnerTeamSpecialists||[]).length)){say('Ця вкладка недоступна для вашої ролі або у вас ще немає приєднаних спеціалістів.');return true;}
         {if(S.chatId){S.chatId=null;S.chatData=null;stopChatPolling()}S.tab=d.v;if(S.tab==='notifications')run(async()=>{await root.MasajNotificationAreaInstance.load();render()});else if(S.tab=='mine')loadMine();else if(S.tab==='profile')run(async()=>{S.patientProfile=null;await loadPatientProfile()});else if(S.tab==='partners')run(async()=>{await root.MasajPartnerAreaInstance.load();render()});else if(S.tab==='moderation')run(async()=>{await root.MasajPartnerAreaInstance.loadReview();render()});else if(S.tab=='cab')loadCab();else if(S.tab=='support'){if(S.me.user.role==='moderator'){run(async()=>{S.adminSupport=(await api('/admin/support'+(S.supportFilter!=='all'?'?status='+S.supportFilter:''))).tickets;render()})}else{S.supportTickets=null;run(async()=>{S.supportTickets=(await api('/support/tickets')).tickets})}}else if(S.tab=='admin'){S.at='overview';S.editSpec=undefined;S.editSvc=undefined;loadAdmin()}else render()}
         return true;
       }

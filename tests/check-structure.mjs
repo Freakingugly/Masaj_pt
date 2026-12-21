@@ -67,15 +67,17 @@ assert.ok(js.includes('id="browser-profile-onboarding"') && js.includes("api('/a
 assert.ok(js.includes("masaj_partner_invite_pending") && js.includes("openPartnerCabinet"), "Saved partner invitations automatically reopen the partner cabinet after browser onboarding");
 assert.ok(js.includes('data-auth-action="logout"') && js.includes("action==='logout'"), "Browser profile onboarding lets users sign out safely");
 assert.ok(js.includes("S.tab==='notifications'?notificationArea.view()") && js.includes("notificationArea.bind()") && js.includes("nav-badge"), "App renders notification center and unread count badge");
-assert.ok(html.includes("styles.css?v=20261218.03") && html.includes("patient-area.js?v=20261221.01") && html.includes("partner-area.js?v=20261221.01") && html.includes("navigation-actions.js?v=20261218.04") && html.includes("app.js?v=20261221.03") && html.includes("admin-area.js?v=20261218.08") && html.includes("admin-actions.js?v=20261218.07"), "Updated static assets use new cache-busting versions so browsers load the latest UI");
+assert.ok(html.includes("styles.css?v=20261221.04") && html.includes("patient-area.js?v=20261221.01") && html.includes("partner-area.js?v=20261221.01") && html.includes("navigation-actions.js?v=20261221.05") && html.includes("app.js?v=20261221.05") && html.includes("admin-area.js?v=20261218.08") && html.includes("admin-actions.js?v=20261218.07"), "Updated static assets use new cache-busting versions so browsers load the latest UI");
 assert.ok(js.includes("refreshVisibleNotifications") && js.includes("setInterval(refreshVisibleNotifications,30000)"), "Unread notification badge refreshes while the app remains open");
+assert.ok(js.includes("await notificationArea.load()") && js.includes("else if(me.user.role==='partner'){await partnerArea.load();}") && js.includes("S.authMessage='';render();"), "Role-dependent data is loaded before the authenticated app is first rendered");
+assert.ok(navigationActionsModule.includes('"more"') && navigationActionsModule.includes("if (a==='more')") && navigationActionsModule.includes("S.moreMenuOpen=false"), "More menu opens through the delegated action handler and closes when a destination is selected");
 assert.ok(navigationActionsModule.includes("notifications:['patient','specialist','admin','moderator','partner']") && navigationActionsModule.includes("MasajNotificationAreaInstance.load()"), "All signed-in roles can open and load their notification center");
 assert.ok(apiSource.includes('role: "partner"') && apiSource.includes('has_partner_access') && apiSource.includes('body.role === "partner"'), "Partner role is granted after active membership and can only be manually assigned to active partner members");
-assert.ok(adminModule.includes("u.role==='partner'||(u.role==='patient'&&u.has_partner_access)") && js.includes("'partner'].includes(role)") && navigationActionsModule.includes("partners:['patient','specialist','admin','moderator','partner']"), "Partner role receives the partner cabinet and admin role selector only exposes it to active members");
+assert.ok(adminModule.includes("u.role==='partner'||(u.role==='patient'&&u.has_partner_access)") && js.includes("partner:[['book'") && navigationActionsModule.includes("partners:['patient','specialist','admin','moderator','partner']"), "Partner role receives the partner cabinet and admin role selector only exposes it to active members");
 assert.ok(navigationActionsModule.includes("profile:['patient','partner']") && navigationActionsModule.includes("moderation:['admin','moderator']") && navigationActionsModule.includes("admin:['admin']") && navigationActionsModule.includes("cab:['specialist','admin','partner']") && navigationActionsModule.includes("partnerTeamSpecialists"), "Navigation access matrix keeps patient profile, moderation and admin panel restricted while partner cabinet requires a linked team");
 assert.ok(apiSource.includes('case "GET /patient/profile": {') && apiSource.includes('need(user, ["patient", "partner"]);'), "Partner accounts retain access to their own patient profile and service history");
 assert.ok(navigationActionsModule.includes("S.me?.user?.role!=='admin'") && navigationActionsModule.includes("role==='specialist'?['req','cal','sch','services','profile','stats']:role==='admin'?['req','cal','sch','services']:role==='partner'&&(S.partnerTeamSpecialists||[]).length?['req','cal','sch','services']:[]"), "Admin sub-tabs and specialist/partner team cabinet sub-tabs are separately role-checked");
-assert.ok(js.includes("const role=S.me.user.role;const navItems=") && js.includes("['patient','partner','specialist','admin'].includes(role)") && js.includes("['admin','moderator'].includes(role)") && js.includes("isStaff()?") && js.includes("isAdmin()?"), "Visible main navigation is generated from the signed-in user's role and each role receives only its permitted tabs");
+assert.ok(js.includes("const role=S.me.user.role;") && js.includes("const allNav=") && js.includes("nav-more-menu") && js.includes("nav-more-trigger") && js.includes("const moreItems=") && navigationActionsModule.includes("if (a==='more')") && navigationActionsModule.includes('"more"'), "Visible main navigation is generated from the signed-in user's role and secondary destinations open from the More menu");
 
 
 
@@ -321,7 +323,7 @@ assert.ok(adminModule.includes("['archive','Архів спеціалістів'
 assert.ok(adminModule.includes('data-a="review-delete"') && actionsModule.includes("api('/admin/review/delete'"), "Admin review panel supports permanent deletion");
 assert.ok(actionsModule.includes("api('/admin/specialist/archive'") && actionsModule.includes("S.at==='archive'") && actionsModule.includes("Перемістити спеціаліста"), "Delete action moves specialists to the archive and permanent deletion is available only inside it");
 assert.ok(adminModule.includes("function viewAdmin()"), "Admin panel view is present");
-assert.ok(js.includes("...(isAdmin()?[['admin','Адмін','Адмін']]:[])"), "Admin navigation is role-gated");
+assert.ok(js.includes("admin:[['admin'") && navigationActionsModule.includes("admin:['admin']"), "Admin navigation is role-gated");
 for (const route of ["/admin/overview", "/admin/specialist", "/admin/service", "/admin/role", "/admin/audit"]) {
   assert.ok((route==="/admin/audit"?adminModule:actionsModule).includes(route), `Expected admin API flow: ${route}`);
 }
@@ -463,7 +465,7 @@ assert.ok(apiSource.includes('const STAFF = ["specialist", "admin"]') && !apiSou
 assert.ok(apiSource.includes('case "GET /admin/support": {\n      need(user, ["admin", "moderator"]);') && apiSource.includes('case "POST /admin/support/reply": {\n      need(user, ["admin", "moderator"]);'), "Moderator retains only support queue and reply permissions");
 assert.ok(apiShared.includes('if (actor.role === "admin") return true;') && !apiShared.includes('actor.role === "moderator"'), "Moderator cannot manage appointments through shared API helper");
 
-assert.ok(js.includes("partner'].includes(role)?") && navigationActionsModule.includes("book:['patient','partner','specialist','admin']") && navigationActionsModule.includes("mine:['patient','partner','specialist','admin']") && navigationActionsModule.includes("profile:['patient','partner']"), "Partners retain booking and appointment history navigation");
+assert.ok(js.includes("partner:[['book'") && navigationActionsModule.includes("book:['patient','partner','specialist','admin']") && navigationActionsModule.includes("mine:['patient','partner','specialist','admin']") && navigationActionsModule.includes("profile:['patient','partner']"), "Partners retain booking and appointment history navigation");
 assert.ok(js.includes("const isStaff=()=>S.me&&(['specialist','admin'].includes(S.me.user.role)||(S.me.user.role==='partner'&&(S.partnerTeamSpecialists||[]).length>0))") && informationModule.includes("S.me?.user?.role==='moderator'"), "Moderator UI hides specialist cabinet; partner cabinet appears only after a managed team is loaded");
 assert.ok(js.includes("else if(me.user.role==='partner'){await partnerArea.load();}"), "Partner team data is loaded on normal sign-in so eligible partner owners and managers see their specialist cabinet without first opening the Partners tab");
 
@@ -589,7 +591,7 @@ assert.ok(specialistModule.includes('data-a="geo-discover"') && specialistModule
 assert.ok(css.includes("#geo-discover-status"), "Nearby settlement search status is styled");
 
 assert.ok(html.includes('<nav id="nav" aria-label="Навігація"></nav>'), "Primary navigation has an accessible label");
-assert.ok(js.includes("navItems.map") && js.includes("nav-label-full") && js.includes("nav-label-compact") && js.includes('aria-current="'), "Role navigation renders accessible full and compact labels");
+assert.ok(js.includes("const primary=navItems.filter") && js.includes("nav-label-full") && js.includes("nav-label-compact") && js.includes('aria-current="'), "Role navigation renders accessible full and compact labels");
 assert.ok(css.includes("#nav .nav-item") && css.includes("@media(max-width:600px)") && css.includes("justify-content:space-between"), "Shared navigation has balanced desktop and compact mobile layouts");
 assert.ok(css.includes("@media(max-width:350px)") && css.includes("safe-area-inset-bottom"), "Navigation supports narrow phones and device safe areas");
 
