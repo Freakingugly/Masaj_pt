@@ -1,7 +1,7 @@
 (function(root){
   function createNavigationActions(deps){
     const {S,tg,$,run,say,render,discoverNearbySettlements,stopChatPolling,loadMine,loadCab,loadAdmin,isAdmin,rejectModal,loadPublicReviews,openRescheduleRequestModal,openChat,fetchStaffAppointments,spId,api,loadDays,loadPatientProfile}=deps;
-    const handled=new Set(["legal-open","legal-back","tab","more","admin-menu-open","admin-menu-close","atab","reviews-page","partner-review","mode","spec","svc","back-spec","back-service","salon","salon-back","salon-service","salon-spec","month","spec-scroll","date","slot","chat-open","ct"]);
+    const handled=new Set(["legal-open","legal-back","tab","more","admin-menu-open","admin-menu-close","atab","reviews-page","partner-review","mode","spec","svc","back-spec","back-service","salon","salon-back","salon-service","salon-spec","training-course","training-back","training-session","training-apply","month","spec-scroll","date","slot","chat-open","ct"]);
     function handle(a,d,el){
       if(!handled.has(a))return false;
       if (a==='legal-open') {
@@ -41,6 +41,19 @@
       if (a==='ct') {const role=S.me?.user?.role,allowed=role==='specialist'?['req','cal','sch','services','profile','stats']:role==='admin'?['req','cal','sch','services']:role==='partner'&&(S.partnerTeamSpecialists||[]).length?['req','cal','sch','services']:[];if(!allowed.length){say('Кабінет спеціаліста недоступний для вашої ролі.');return true;}if(!allowed.includes(d.v)){say('Цей розділ кабінету недоступний для вашої ролі.');return true;}}
       if (a=='mode') {
         {S.mode=d.v;render()}
+        return true;
+      }
+      if (a==='training-course') {
+        const course=(S.cat?.trainingCenters||[]).flatMap(center=>center.courses||[]).find(item=>item.id===d.id);
+        if(!course)return true;
+        S.trainingSelected=course;S.trainingSessionSelected=null;S.salonSelected=null;S.salonBooking=false;S.spec=null;S.svc=null;S.step=1;render();return true;
+      }
+      if (a==='training-back') { S.trainingSelected=null;S.trainingSessionSelected=null;S.step=1;render();return true; }
+      if (a==='training-session') { S.trainingSessionSelected=d.id;render();return true; }
+      if (a==='training-apply') {
+        if(!S.trainingSelected||!S.trainingSessionSelected){say('Оберіть групу, щоб подати заявку.');return true;}
+        if(!S.me?.user?.phone){say('Спочатку додайте та підтвердіть номер телефону у своєму профілі.');return true;}
+        run(async()=>{await api('/training/enroll',{course_id:S.trainingSelected.id,session_id:S.trainingSessionSelected});S.trainingSelected=null;S.trainingSessionSelected=null;say('Заявку на навчання надіслано. Очікуйте підтвердження від навчального центру.');});
         return true;
       }
       if (a==='salon') { S.salonSelected=(S.cat.salons||[]).find(x=>x.id===d.id)||null;S.salonBooking=false;S.spec=null;S.svc=null;S.step=1;render();return true; }
