@@ -10,25 +10,46 @@
     if(/^[a-f0-9]{64}$/i.test(inviteToken)){try{localStorage.setItem('masaj_partner_invite_pending',inviteToken);}catch(error){}}
     else inviteToken='';
     async function load(){
-      const [mine,profiles,invitations,specialistInvitations,directory]=await Promise.all([api('/partner/application'),api('/partner/profiles'),api('/partner/invitations'),api('/partner/team/specialist-invitations'),api('/partner/directory')]);
-      S.partnerApplications=mine.applications||[];S.partnerProfiles=profiles.profiles||[];
-      S.partnerInvitations=invitations||{sent:[],received:[]};S.partnerSpecialistInvitations=specialistInvitations.invitations||[];S.partnerDirectory=directory.profiles||[];
+      const names=['applications','profiles','invitations','specialistInvitations','directory'];
+      const requests=await Promise.allSettled([
+        api('/partner/application'),api('/partner/profiles'),api('/partner/invitations'),
+        api('/partner/team/specialist-invitations'),api('/partner/directory')
+      ]);
+      const values=requests.map((result,index)=>{
+        if(result.status==='fulfilled')return result.value;
+        console.warn('Partner data load failed:',names[index],result.reason);
+        return null;
+      });
+      S.partnerLoadErrors={};
+      requests.forEach((result,index)=>{if(result.status==='rejected')S.partnerLoadErrors[names[index]]=result.reason?.message||'Не вдалося завантажити дані';});
+      const [mine,profiles,invitations,specialistInvitations,directory]=values;
+      S.partnerApplications=mine?.applications||[];
+      S.partnerProfiles=profiles?.profiles||[];
+      S.partnerInvitations=invitations||{sent:[],received:[]};
+      S.partnerSpecialistInvitations=specialistInvitations?.invitations||[];
+      S.partnerDirectory=directory?.profiles||[];
       const managedProfiles=S.partnerProfiles.filter(x=>['owner','manager'].includes(x.member_role)&&x.partner_profiles?.partner_type==='salon_spa_studio');
-      const managedTeams=await Promise.all(managedProfiles.map(x=>loadTeam(x.partner_profile_id)));
-      S.partnerTeamSpecialists=managedTeams.flatMap((team,index)=>(team.specialists||[]).filter(link=>link.status==='active'&&link.specialist).map(link=>({
+      const managedTeams=await Promise.allSettled(managedProfiles.map(x=>loadTeam(x.partner_profile_id)));
+      managedTeams.forEach((result,index)=>{if(result.status==='rejected')S.partnerLoadErrors['team:'+managedProfiles[index].partner_profile_id]=result.reason?.message||'Не вдалося завантажити команду';});
+      S.partnerTeamSpecialists=managedTeams.flatMap((result,index)=>(result.status==='fulfilled'?result.value.specialists||[]:[]).filter(link=>link.status==='active'&&link.specialist).map(link=>({
         id:link.specialist_id,specialist_id:link.specialist_id,partner_profile_id:managedProfiles[index].partner_profile_id,
         partner_name:managedProfiles[index].partner_profiles?.display_name||'Салон',
         display_name:link.specialist.display_name||link.specialist.user?.full_name||'Спеціаліст',
         is_active:link.specialist.is_active
       })));
+      return {errors:{...S.partnerLoadErrors}};
     }
-    async function loadTeam(profileId){const data=await api('/partner/team?profile_id='+encodeURIComponent(profileId));teams.set(profileId,data);return data;}
+    async function loadTeam(profileId){
+      try{const data=await api('/partner/team?profile_id='+encodeURIComponent(profileId));teams.set(profileId,data);return data;}
+      catch(error){teams.set(profileId,{error:error?.message||'Не вдалося завантажити команду'});throw error;}
+    }
     async function loadReview(){const result=await api('/admin/partner-applications');S.partnerReviewApplications=result.applications||[];}
     function teamView(entry){
       const profile=entry.partner_profiles||{},id=entry.partner_profile_id,role=entry.member_role,opened=openTeams.has(id),team=teams.get(id),teamEnabled=profile.partner_type==='salon_spa_studio';
       let html='<section class="partner-team-block"><button type="button" class="btn g" data-partner-action="toggle-team" data-profile="'+esc(id)+'">'+(opened?'Сховати':'Відкрити')+(teamEnabled?' керування командою':' реферальну програму')+'</button>';
       if(!opened)return html+'</section>';
-      if(!team)return html+'<p class="muted">Завантаження…</p></section>';
+      if(!team)return html+'<p class="muted">Команда ще не завантажена.</p></section>';
+      if(team.error)return html+'<p class="muted">Не вдалося завантажити команду. Перевірте з’єднання та спробуйте ще раз.</p><button type="button" class="chip" data-partner-action="retry-team" data-profile="'+esc(id)+'">Повторити завантаження</button></section>';
       if(S.me?.user?.role==='admin'&&team.my_role==='owner'){
         const currentInvite=ownerInviteLinks.get(id);
         html+='<div class="partner-referral-card"><h4>Персональне запрошення власника</h4><p>Створіть одноразове запрошення для конкретної людини. Вона має підтвердити саме цей номер телефону в Telegram. Після прийняття право власності на профіль перейде до неї.</p><form data-owner-invite-form="'+esc(id)+'"><label>Номер телефону майбутнього власника</label><input name="phone" type="tel" maxlength="30" placeholder="+380…" required><button class="chip" type="submit">Створити персональне запрошення</button></form>'+(currentInvite?'<div class="partner-owner-invite-result"><label>Персональне посилання (одноразове)</label><input readonly id="partner-owner-invite-'+esc(id)+'" value="'+esc(currentInvite.url)+'"><button class="chip" type="button" data-partner-action="copy-owner-invite" data-profile="'+esc(id)+'">Скопіювати запрошення</button><small class="muted">Діє до '+fd(currentInvite.expires_at)+'. Після використання або створення нового запрошення це посилання перестане працювати.</small></div>':'')+'</div>';
@@ -69,6 +90,7 @@
     function view(){
       const apps=S.partnerApplications||[],profiles=S.partnerProfiles||[],inv=S.partnerInvitations||{sent:[],received:[]},pendingApp=apps.find(x=>['new','reviewing','needs_info'].includes(x.status));
       let html='<section class="partner-page"><header><small>MASAJ · ПАРТНЕРСТВО</small><h2>Партнерський кабінет</h2><p>Керуйте партнерськими профілями, командами та запрошеннями.</p></header>';
+      if(Object.keys(S.partnerLoadErrors||{}).length)html+='<div class="card col partner-load-warning" role="status"><b>Частину даних не вдалося завантажити</b><p class="muted">Сам вхід до кабінету не заблоковано. Перевірте інтернет-з’єднання та повторіть завантаження.</p><button class="chip" type="button" data-partner-action="reload">Оновити дані кабінету</button></div>';
       const directory=S.partnerDirectory||[];
       html+='<div class="card col partner-directory"><h3>Партнери Masaj.pt</h3><p class="muted">Партнери, які дозволили публічно показувати свій профіль.</p>'+(directory.length?directory.map(p=>{
         const typeLabel=types.find(t=>t[0]===p.partner_type)?.[1]||p.partner_type;
@@ -125,6 +147,8 @@
         button.disabled=true;
         try{
           if(action==='open-application'){const form=document.getElementById('partner-application-form');if(form){form.scrollIntoView({behavior:'smooth',block:'start'});form.querySelector('input,select,textarea')?.focus({preventScroll:true});}}
+          else if(action==='reload'){await load();render();}
+          else if(action==='retry-team'){await loadTeam(profileId);delete S.partnerLoadErrors?.['team:'+profileId];render();}
           else if(action==='toggle-team'){if(openTeams.has(profileId))openTeams.delete(profileId);else{openTeams.add(profileId);await loadTeam(profileId);}render();}
           else if(action==='accept-specialist-invite'||action==='decline-specialist-invite'){await api('/partner/team/specialists/respond',{id,decision:action==='accept-specialist-invite'?'accept':'decline'});await load();render();say(action==='accept-specialist-invite'?'Ви підтвердили приєднання до команди салону.':'Запрошення відхилено.');}
           else if(action==='remove-specialist'){if(!confirm('Від’єднати профіль спеціаліста від цієї команди? Його особистий профіль і записи залишаться без змін.'))return;await api('/partner/team/specialists/remove',{profile_id:profileId,specialist_id:button.dataset.specialist});await loadTeam(profileId);render();say('Спеціаліста від’єднано від команди.');}
