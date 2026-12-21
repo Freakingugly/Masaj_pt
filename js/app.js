@@ -4,7 +4,7 @@ const {normPlace,specialistPlaces,placeKey}=window.MasajLocation;
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const say=m=>hasTelegram&&tg.showAlert?tg.showAlert(m):alert(m);
 const hap=t=>tg&&tg.HapticFeedback&&tg.HapticFeedback.selectionChanged();
-const S={authPanelOpen:false,authMessage:'',tab:'book',step:1,mode:'spec',spec:null,svc:null,salonSelected:null,salonBooking:false,off:0,days:[],date:null,slots:[],slot:null,f:{name:'',phone:'+380',comment:''},ct:'req',profile:null,publicReviews:[],reviewPage:1,reviewPages:1,reviewTotal:0,supportTickets:[],adminSupport:[],supportFilter:'all',minePage:10,mineFilter:'planned',staffPage:10,staffFilter:'planned',mineHideHistory:false};
+const S={authPanelOpen:false,authMessage:'',tab:'book',step:1,mode:'spec',spec:null,svc:null,salonSelected:null,salonBooking:false,trainingSelected:null,trainingSessionSelected:null,off:0,days:[],date:null,slots:[],slot:null,f:{name:'',phone:'+380',comment:''},ct:'req',profile:null,publicReviews:[],reviewPage:1,reviewPages:1,reviewTotal:0,supportTickets:[],adminSupport:[],supportFilter:'all',minePage:10,mineFilter:'planned',staffPage:10,staffFilter:'planned',mineHideHistory:false};
 
 const api=window.MasajApi.createClient({baseUrl:API,getInitData:()=>tg?tg.initData:'',getAccessToken:()=>window.MasajAuth.getAccessToken()});
 const run=f=>f().catch(e=>say(e.message)).finally(render);
