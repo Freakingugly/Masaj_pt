@@ -217,13 +217,20 @@ export async function decideAppointment(actor: Any, id: string, decision: "confi
   L.a = data;
   await audit(actor.telegram_id, decision === "confirm" ? "appointment_confirmed" : "appointment_rejected", id, { reason: reason ?? null });
 
-  const pt = L.patient?.telegram_id;
-  if (pt && pt > 0) {
+  if (L.patient?.id) {
     const when = `${fmtDate(data.appointment_date)} о ${hhmm(data.start_time)}`;
-    const text = decision === "confirm"
-      ? `✅ <b>Ваш запис підтверджено!</b>\nЧекаємо на вас ${when}.\n💆 ${esc(L.service?.title)} · ${esc(L.specialist?.display_name)}`
-      : `❌ На жаль, ваш запис на ${when} відхилено.` + (reason ? `\nПричина: ${esc(reason)}` : "");
-    await tg("sendMessage", { chat_id: pt, text, parse_mode: "HTML" });
+    const notificationTitle = decision === "confirm" ? "Запис підтверджено" : "Запис відхилено";
+    const notificationBody = decision === "confirm"
+      ? `Ваш запис підтверджено! Чекаємо на вас ${when}. ${L.service?.title ?? ""} · ${L.specialist?.display_name ?? ""}`
+      : `На жаль, ваш запис на ${when} відхилено.` + (reason ? ` Причина: ${reason}` : "");
+    const notificationId = await createInAppNotification({
+      recipient_user_id: L.patient.id,
+      notification_type: decision === "confirm" ? "appointment_confirmed" : "appointment_rejected",
+      title: notificationTitle, body: notificationBody,
+      data: { appointment_id: id, status, appointment_date: data.appointment_date, start_time: hhmm(data.start_time) },
+      dedupe_key: "appointment-decision:" + id + ":" + status,
+    });
+    await sendTrackedTelegramNotification(notificationId, L.patient.id, (decision === "confirm" ? "✅ " : "❌ ") + notificationBody);
   }
   return { ok: true, L };
 }
