@@ -227,15 +227,43 @@ function slotsFor(date: string, data: Any, step: number, dur: number): string[] 
   return [...out].sort();
 }
 
-async function loadPair(user: Any, specialistId: unknown, serviceId: unknown) {
-  const [sp, sv, link, priorCharge] = await Promise.all([
-    sb.from("specialists").select("*").eq("id", uuid(specialistId)).eq("is_active", true).maybeSingle(),
-    sb.from("services").select("*").eq("id", uuid(serviceId)).eq("is_active", true).maybeSingle(),
-    sb.from("specialist_services").select("specialist_id,is_active,custom_price,custom_duration_minutes,custom_title,custom_description,equipment_fee,equipment_fee_title")
-      .eq("specialist_id", uuid(specialistId)).eq("service_id", uuid(serviceId)).eq("is_active", true).maybeSingle(),
-    sb.from("patient_service_equipment_charges").select("service_id").eq("patient_user_id", user.id).eq("specialist_id", uuid(specialistId)).eq("service_id", uuid(serviceId)).maybeSingle(),
+async function loadPair(user: Any, specialistId: unknown, serviceId: unknown, salonProfileId?: unknown) {
+  const specialistUuid = uuid(specialistId), serviceUuid = uuid(serviceId);
+  const [sp, sv] = await Promise.all([
+    sb.from("specialists").select("*").eq("id", specialistUuid).eq("is_active", true).maybeSingle(),
+    sb.from("services").select("*").eq("id", serviceUuid).eq("is_active", true).maybeSingle(),
   ]);
   if (!sp.data || !sv.data) throw new HttpError(404, "Спеціаліста або послугу не знайдено");
+  if (salonProfileId) {
+    const profileId = uuid(salonProfileId);
+    const [profile, team, assignment] = await Promise.all([
+      sb.from("partner_profiles").select("id,partner_type,status,is_public").eq("id", profileId)
+        .eq("partner_type", "salon_spa_studio").eq("status", "approved").eq("is_public", true).maybeSingle(),
+      sb.from("partner_team_specialists").select("specialist_id").eq("partner_profile_id", profileId)
+        .eq("specialist_id", specialistUuid).eq("status", "active").maybeSingle(),
+      sb.from("partner_salon_service_specialists").select("custom_price,custom_duration_minutes,is_active")
+        .eq("partner_profile_id", profileId).eq("service_id", serviceUuid).eq("specialist_id", specialistUuid).eq("is_active", true).maybeSingle(),
+    ]);
+    if (profile.error) throw dbError(profile.error);
+    if (team.error) throw dbError(team.error);
+    if (assignment.error) throw dbError(assignment.error);
+    if (!profile.data || !team.data || !assignment.data) throw bad("Цей спеціаліст не надає обрану послугу в цьому салоні");
+    const { data: salonService, error: salonServiceError } = await sb.from("partner_salon_services")
+      .select("service_id").eq("partner_profile_id", profileId).eq("service_id", serviceUuid).eq("is_active", true).maybeSingle();
+    if (salonServiceError) throw dbError(salonServiceError);
+    if (!salonService) throw bad("Послуга більше не доступна в цьому салоні");
+    return { specialist: sp.data, service: { ...sv.data,
+      price: assignment.data.custom_price ?? sv.data.price,
+      duration_minutes: assignment.data.custom_duration_minutes ?? sv.data.duration_minutes,
+      equipment_fee: 0, equipment_fee_title: "Індивідуальний інвентар" } };
+  }
+  const [link, priorCharge] = await Promise.all([
+    sb.from("specialist_services").select("specialist_id,is_active,custom_price,custom_duration_minutes,custom_title,custom_description,equipment_fee,equipment_fee_title")
+      .eq("specialist_id", specialistUuid).eq("service_id", serviceUuid).eq("is_active", true).maybeSingle(),
+    sb.from("patient_service_equipment_charges").select("service_id").eq("patient_user_id", user.id).eq("specialist_id", specialistUuid).eq("service_id", serviceUuid).maybeSingle(),
+  ]);
+  if (link.error) throw dbError(link.error);
+  if (priorCharge.error) throw dbError(priorCharge.error);
   if (!link.data) throw bad("Цей спеціаліст тимчасово не приймає записи на цю послугу");
   return { specialist: sp.data, service: { ...sv.data, title: link.data.custom_title ?? sv.data.title,
     description: link.data.custom_description ?? sv.data.description,
@@ -1749,7 +1777,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     case "GET /slots": {
       const date = q.get("date");
       if (!isDate(date)) throw bad("Некоректна дата");
-      const { specialist, service } = await loadPair(user, q.get("specialist_id"), q.get("service_id"));
+      const { specialist, service } = await loadPair(user, q.get("specialist_id"), q.get("service_id"), q.get("salon_profile_id"));
       const data = await loadAvailability(specialist.id, date, date);
       return { date, slots: slotsFor(date, data, specialist.slot_step_minutes || 30, service.duration_minutes) };
     }
@@ -1782,7 +1810,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const phone = normalizePhone(str(body.phone, 30, "Телефон", true)!);
       if (!phone) throw bad("Некоректний номер телефону");
       const comment = str(body.comment, 500, "Побажання");
-      const { specialist, service } = await loadPair(user, body.specialist_id, body.service_id);
+      const { specialist, service } = await loadPair(user, body.specialist_id, body.service_id, body.salon_profile_id);
 
       const { count: pend } = await sb.from("appointments").select("id", { count: "exact", head: true })
         .eq("patient_user_id", user.id).eq("status", "pending");
