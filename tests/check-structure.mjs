@@ -31,6 +31,7 @@ const trainingInstructorInviteMigration = await readFile(new URL("../supabase/mi
 const atomicTrainingEnrollmentMigration = await readFile(new URL("../supabase/migrations/20261221095210_atomic_training_course_enrollment.sql", import.meta.url), "utf8");
 const trainingCenterIndexMigration = await readFile(new URL("../supabase/migrations/20261221095418_training_center_foreign_key_indexes.sql", import.meta.url), "utf8");
 const salonServiceMigration = await readFile(new URL("../supabase/migrations/20261221120621_salon_owned_service_catalog.sql", import.meta.url), "utf8");
+const brandProductMigration = await readFile(new URL("../supabase/migrations/20261221121738_partner_brand_product_catalog.sql", import.meta.url), "utf8");
 const partnerOwnerClaimMigration = await readFile(new URL("../supabase/migrations/20261218140000_promote_owner_role_after_claim.sql", import.meta.url), "utf8");
 const browserAuthSource = await readFile(new URL("../supabase/functions/api/browser-auth.ts", import.meta.url), "utf8");
 const telegramBotSource = await readFile(new URL("../supabase/functions/telegram-bot/index.ts", import.meta.url), "utf8");
@@ -83,7 +84,7 @@ assert.ok(js.includes('id="browser-profile-onboarding"') && js.includes("api('/a
 assert.ok(js.includes("masaj_partner_invite_pending") && js.includes("openPartnerCabinet"), "Saved partner invitations automatically reopen the partner cabinet after browser onboarding");
 assert.ok(js.includes('data-auth-action="logout"') && js.includes("action==='logout'"), "Browser profile onboarding lets users sign out safely");
 assert.ok(js.includes("S.tab==='notifications'?notificationArea.view()") && js.includes("notificationArea.bind()") && js.includes("nav-badge"), "App renders notification center and unread count badge");
-assert.ok(html.includes("styles.css?v=20261221.10") && html.includes("patient-area.js?v=20261221.01") && html.includes("partner-area.js?v=20261221.11") && html.includes("navigation-actions.js?v=20261221.09") && html.includes("app.js?v=20261221.12") && html.includes("admin-area.js?v=20261218.08") && html.includes("admin-actions.js?v=20261218.07"), "Updated static assets use new cache-busting versions so browsers load the latest UI");
+assert.ok(html.includes("styles.css?v=20261221.11") && html.includes("patient-area.js?v=20261221.01") && html.includes("partner-area.js?v=20261221.12") && html.includes("navigation-actions.js?v=20261221.09") && html.includes("app.js?v=20261221.12") && html.includes("admin-area.js?v=20261218.08") && html.includes("admin-actions.js?v=20261218.07"), "Updated static assets use new cache-busting versions so browsers load the latest UI");
 assert.ok(js.includes("refreshVisibleNotifications") && js.includes("setInterval(refreshVisibleNotifications,8000)"), "Unread notification badge refreshes while the app remains open");
 assert.ok(js.includes("await notificationArea.load()") && js.includes("else if(me.user.role==='partner'){await partnerArea.load();}") && js.includes("S.authMessage='';render();"), "Role-dependent data is loaded before the authenticated app is first rendered");
 assert.ok(js.includes("const [me,cat]=await Promise.all([api('/me'),api('/catalog')])") && js.indexOf("S.authMessage='';render();") < js.indexOf("loadPublicReviews(1).then"), "Authenticated UI renders before optional public reviews and notification requests complete");
@@ -708,6 +709,16 @@ assert.ok(partnerModule.includes("Особисті послуги та ціни 
 assert.ok(js.includes("S.svc.salon_profile_id") && js.includes("salon_profile_id:S.svc.salon_profile_id") && navigationActionsModule.includes("salon_profile_id:service.salon_profile_id"), "Salon context is passed through day availability, time slots and final appointment creation");
 assert.ok(js.includes("salonSelected:null,salonBooking:false"), "Successful salon booking clears salon selection so the next booking starts from the main catalog");
 assert.ok(css.includes(".partner-salon-services") && css.includes("@media(max-width:560px){.partner-salon-services"), "Salon service management has responsive mobile styles");
+
+
+assert.ok(brandProductMigration.includes("create table if not exists public.partner_brand_products") && brandProductMigration.includes("availability") && brandProductMigration.includes("product_url"), "Brand suppliers have a dedicated product catalog with stock status and external product links");
+assert.ok(brandProductMigration.includes("enable row level security") && brandProductMigration.includes("revoke all"), "Brand product catalog is RLS-protected and not directly exposed to client roles");
+assert.ok(apiSource.includes('case "GET /partner/brand/products"') && apiSource.includes('case "POST /partner/brand/product"') && apiSource.includes('case "POST /partner/brand/product/delete"'), "Brand owners and managers can read, create, edit and archive products");
+assert.ok(apiSource.includes("requireBrandManager") && apiSource.includes("partner_brand_products") && apiSource.includes("product_url"), "Brand product endpoints enforce partner membership and validate external product links");
+assert.ok(apiSource.includes("brandRows") && apiSource.includes("brandProductRows") && apiSource.includes("brandSuppliers"), "Public catalog returns approved and consented brand suppliers with active products");
+assert.ok(partnerModule.includes("data-brand-product-form") && partnerModule.includes("edit-brand-product") && partnerModule.includes("archive-brand-product"), "Brand supplier cabinet supports product creation, editing and hiding");
+assert.ok(bookingViewsModule.includes("brand-supplier-directory") && bookingViewsModule.includes("Переглянути товар") && bookingViewsModule.includes("brandSuppliers"), "Public booking catalog displays brand products and links to the supplier's product page");
+assert.ok(css.includes(".partner-brand-products") && css.includes(".brand-supplier-directory") && css.includes("@media(max-width:560px){.partner-brand-products"), "Brand product catalogue is responsive on mobile");
 
 console.log("Partner referral and owner/manager permission regression checks passed.");
 
