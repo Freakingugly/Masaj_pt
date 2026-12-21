@@ -272,7 +272,7 @@ async function unreadChatCounts(appointmentIds: string[], userId: string): Promi
 async function chatAppointment(user: Any, id: string): Promise<Any> {
   const L = await loadAppointment(id);
   if (!L) throw new HttpError(404, "Запис не знайдено");
-  const patientAccess = user.role === "patient" && L.a.patient_user_id === user.id;
+  const patientAccess = ["patient", "partner"].includes(user.role) && L.a.patient_user_id === user.id;
   const specialistAccess = user.role === "specialist" && L.specialist?.user_id === user.id;
   const partnerManagerAccess = await canManagePartnerSpecialist(user, L.a.specialist_id);
   const adminAccess = user.role === "admin";
@@ -1415,7 +1415,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     case "POST /chat/delete": {
       const appointmentId = uuid(body.appointment_id);
       const L = await chatAppointment(user, appointmentId);
-      const ownsAsPatient = L.a.patient_user_id === user.id && ["patient","admin"].includes(user.role);
+      const ownsAsPatient = L.a.patient_user_id === user.id && ["patient","partner","admin"].includes(user.role);
       const ownsAsSpecialist = L.specialist?.user_id === user.id && ["specialist","admin"].includes(user.role);
       if (!ownsAsPatient && !ownsAsSpecialist) {
         throw new HttpError(403, "Немає доступу до цього чату");
