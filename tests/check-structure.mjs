@@ -76,7 +76,7 @@ assert.ok(js.includes('id="browser-profile-onboarding"') && js.includes("api('/a
 assert.ok(js.includes("masaj_partner_invite_pending") && js.includes("openPartnerCabinet"), "Saved partner invitations automatically reopen the partner cabinet after browser onboarding");
 assert.ok(js.includes('data-auth-action="logout"') && js.includes("action==='logout'"), "Browser profile onboarding lets users sign out safely");
 assert.ok(js.includes("S.tab==='notifications'?notificationArea.view()") && js.includes("notificationArea.bind()") && js.includes("nav-badge"), "App renders notification center and unread count badge");
-assert.ok(html.includes("styles.css?v=20261221.04") && html.includes("patient-area.js?v=20261221.01") && html.includes("partner-area.js?v=20261221.01") && html.includes("navigation-actions.js?v=20261221.05") && html.includes("app.js?v=20261221.07") && html.includes("admin-area.js?v=20261218.08") && html.includes("admin-actions.js?v=20261218.07"), "Updated static assets use new cache-busting versions so browsers load the latest UI");
+assert.ok(html.includes("styles.css?v=20261221.05") && html.includes("patient-area.js?v=20261221.01") && html.includes("partner-area.js?v=20261221.01") && html.includes("navigation-actions.js?v=20261221.05") && html.includes("app.js?v=20261221.07") && html.includes("admin-area.js?v=20261218.08") && html.includes("admin-actions.js?v=20261218.07"), "Updated static assets use new cache-busting versions so browsers load the latest UI");
 assert.ok(js.includes("refreshVisibleNotifications") && js.includes("setInterval(refreshVisibleNotifications,8000)"), "Unread notification badge refreshes while the app remains open");
 assert.ok(js.includes("await notificationArea.load()") && js.includes("else if(me.user.role==='partner'){await partnerArea.load();}") && js.includes("S.authMessage='';render();"), "Role-dependent data is loaded before the authenticated app is first rendered");
 assert.ok(js.includes("const [me,cat]=await Promise.all([api('/me'),api('/catalog')])") && js.indexOf("S.authMessage='';render();") < js.indexOf("loadPublicReviews(1).then"), "Authenticated UI renders before optional public reviews and notification requests complete");
@@ -420,6 +420,10 @@ assert.ok(apiSource.includes('case "GET /staff/profile"') && apiSource.includes(
 assert.ok(apiSource.includes('case "POST /staff/profile/media-delete"') && apiSource.includes("credentials_media"), "Specialists can manage certificate and diploma files");
 assert.ok(specialistModule.includes("profile-photo-file") && specialistModule.includes("profile-certificate-files") && specialistModule.includes("profile-save"), "Specialist cabinet includes profile editor and uploads");
 assert.ok(css.includes(".specialist-profile-editor") && css.includes(".profile-document-row"), "Specialist profile editor and document list are styled");
+assert.ok(css.includes(".patient-own-profile:before") && css.includes(".patient-profile-stat") && css.includes("--profile-jade"), "Patient profile uses the refreshed layered profile card and accent system");
+assert.ok(css.includes(".partner-page>header") && css.includes(".partner-application-cta") && css.includes(".partner-profile-edit"), "Partner cabinet sections and application actions use the refreshed visual system");
+assert.ok(css.includes(".specialist-location-editor") && css.includes(".profile-photo-editor") && css.includes(".btn.primary"), "Specialist profile editor, photo panel, and primary actions have dedicated responsive styling");
+assert.ok(css.includes("@media(max-width:560px)") && css.includes("prefers-reduced-motion:reduce"), "Profile refresh includes mobile layouts and reduced-motion support");
 
 
 const patientApi = apiSource;
