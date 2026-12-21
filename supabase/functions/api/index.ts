@@ -1774,7 +1774,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "GET /catalog": {
-      const [sp, sv, ss, reviewRows, chargedRows, salonRows, teamRows, salonServiceRows, salonServiceSpecialistRows, centerRows, courseRows, instructorRows, sessionRows, enrollmentRows] = await Promise.all([
+      const [sp, sv, ss, reviewRows, chargedRows, salonRows, teamRows, salonServiceRows, salonServiceSpecialistRows, brandRows, brandProductRows, centerRows, courseRows, instructorRows, sessionRows, enrollmentRows] = await Promise.all([
         sb.from("specialists").select("id,display_name,bio,experience_years,photo_url,credentials,credentials_media,location_settings").eq("is_active", true).order("display_name"),
         sb.from("services").select("id,title,description,duration_minutes,price").eq("is_active", true).order("title"),
         sb.from("specialist_services").select("specialist_id,service_id,is_active,custom_price,custom_duration_minutes,custom_title,custom_description,equipment_fee,equipment_fee_title").eq("is_active", true),
@@ -1784,6 +1784,8 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         sb.from("partner_team_specialists").select("partner_profile_id,specialist_id").eq("status","active"),
         sb.from("partner_salon_services").select("partner_profile_id,service_id,is_active,services(id,title,description,duration_minutes,price,is_active)").eq("is_active",true),
         sb.from("partner_salon_service_specialists").select("partner_profile_id,service_id,specialist_id,custom_price,custom_duration_minutes,is_active").eq("is_active",true),
+        sb.from("partner_profiles").select("id,display_name,description,phone,email,website,logo_url,public_slug").eq("partner_type","brand_supplier").eq("status","approved").eq("is_public",true).order("display_name"),
+        sb.from("partner_brand_products").select("id,partner_profile_id,name,description,category,price,currency,image_url,product_url,availability").eq("is_active",true).order("created_at",{ascending:false}),
         sb.from("partner_profiles").select("id,display_name,description,location,location_settings,phone,website,public_slug").eq("partner_type","training_center").eq("status","approved").eq("is_public",true).order("display_name"),
         sb.from("training_courses").select("id,partner_profile_id,instructor_id,title,description,curriculum,duration_label,price").eq("status","published").order("title"),
         sb.from("training_center_instructors").select("id,partner_profile_id,full_name,bio,credentials").eq("is_active",true),
@@ -1865,7 +1867,8 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         center.courses.push({ ...course, center_name:center.display_name, center_location:center.location, instructor: course.instructor_id ? instructorsById.get(course.instructor_id) ?? null : null, sessions: sessionsByCourse.get(course.id) ?? [] });
       }
       const trainingCenters = [...centerById.values()].map((center: Any) => ({ ...center, courses: center.courses.filter((course: Any) => course.sessions.length > 0) })).filter((center: Any) => center.courses.length > 0);
-      return { specialists, services: visibleServices, salons, trainingCenters };
+      const brandSuppliers = (brandRows.data ?? []).map((brand: Any) => ({ ...brand, products: (brandProductRows.data ?? []).filter((product: Any) => product.partner_profile_id === brand.id) }));
+      return { specialists, services: visibleServices, salons, trainingCenters, brandSuppliers };
     }
 
     case "GET /slots": {
