@@ -1270,12 +1270,14 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "GET /catalog": {
-      const [sp, sv, ss, reviewRows, chargedRows] = await Promise.all([
+      const [sp, sv, ss, reviewRows, chargedRows, salonRows, teamRows] = await Promise.all([
         sb.from("specialists").select("id,display_name,bio,experience_years,photo_url,credentials,credentials_media,location_settings").eq("is_active", true).order("display_name"),
         sb.from("services").select("id,title,description,duration_minutes,price").eq("is_active", true).order("title"),
         sb.from("specialist_services").select("specialist_id,service_id,is_active,custom_price,custom_duration_minutes,custom_title,custom_description,equipment_fee,equipment_fee_title").eq("is_active", true),
         sb.from("specialist_reviews").select("specialist_id,rating,comment,created_at").eq("is_published", true).order("created_at",{ascending:false}),
         sb.from("patient_service_equipment_charges").select("specialist_id,service_id").eq("patient_user_id", user.id),
+        sb.from("partner_profiles").select("id,display_name,description,location,phone,website,public_slug").eq("partner_type","salon_spa_studio").eq("status","approved").eq("is_public",true).order("display_name"),
+        sb.from("partner_team_specialists").select("partner_profile_id,specialist_id").eq("status","active"),
       ]);
       const activeSpecialistIds = new Set((sp.data ?? []).map((specialist: Any) => specialist.id));
       const activeLinks = (ss.data ?? []).filter((link: Any) => activeSpecialistIds.has(link.specialist_id));
@@ -1304,7 +1306,22 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
               equipment_fee_title: l.equipment_fee_title || "Індивідуальний інвентар" };
           }) };
       });
-      return { specialists, services: visibleServices };
+      const specialistById = new Map(specialists.map((item: Any) => [item.id, item]));
+      const salons = (salonRows.data ?? []).map((profile: Any) => {
+        const teamIds = new Set((teamRows.data ?? []).filter((link: Any) => link.partner_profile_id === profile.id).map((link: Any) => link.specialist_id));
+        const serviceMap = new Map<string, Any>();
+        for (const specialistId of teamIds) {
+          const specialist = specialistById.get(specialistId) as Any;
+          if (!specialist) continue;
+          for (const option of specialist.service_options ?? []) {
+            const entry = serviceMap.get(option.id) ?? { ...option, specialists: [] };
+            entry.specialists.push({ id: specialist.id, display_name: specialist.display_name, photo_url: specialist.photo_url, price: option.price, duration_minutes: option.duration_minutes, equipment_fee: option.equipment_fee, equipment_fee_title: option.equipment_fee_title });
+            serviceMap.set(option.id, entry);
+          }
+        }
+        return { ...profile, service_options: [...serviceMap.values()].sort((a: Any,b: Any) => a.title.localeCompare(b.title,"uk")) };
+      }).filter((profile: Any) => profile.service_options.length > 0);
+      return { specialists, services: visibleServices, salons };
     }
 
     case "GET /slots": {
