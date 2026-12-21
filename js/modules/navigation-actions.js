@@ -63,8 +63,8 @@
       }
       if (a==='salon') { S.salonSelected=(S.cat.salons||[]).find(x=>x.id===d.id)||null;S.salonBooking=false;S.spec=null;S.svc=null;S.step=1;render();return true; }
       if (a==='salon-back') { S.salonSelected=null;S.salonBooking=false;S.spec=null;S.svc=null;S.step=1;render();return true; }
-      if (a==='salon-service') { const service=S.salonSelected?.service_options?.find(x=>x.id===d.id);if(!service)return;S.svc={id:service.id,title:service.title,description:service.description,price:service.price,duration_minutes:service.duration_minutes,equipment_fee:0,equipment_fee_title:service.equipment_fee_title};S.spec=null;S.salonBooking=true;S.step=2;render();return true; }
-      if (a==='salon-spec') { const service=S.salonSelected?.service_options?.find(x=>x.id===S.svc?.id),person=service?.specialists?.find(x=>x.id===d.id),specialist=S.cat.specialists.find(x=>x.id===d.id);if(!person||!specialist)return;S.spec=specialist;S.svc=specialist.service_options.find(x=>x.id===service.id);render();return true; }
+      if (a==='salon-service') { const service=S.salonSelected?.service_options?.find(x=>x.id===d.id);if(!service)return;S.svc={id:service.id,title:service.title,description:service.description,price:service.price,duration_minutes:service.duration_minutes,equipment_fee:0,equipment_fee_title:service.equipment_fee_title,...(service.salon_profile_id?{salon_profile_id:service.salon_profile_id}:{})};S.spec=null;S.salonBooking=true;S.step=2;render();return true; }
+      if (a==='salon-spec') { const service=S.salonSelected?.service_options?.find(x=>x.id===S.svc?.id),person=service?.specialists?.find(x=>x.id===d.id),specialist=S.cat.specialists.find(x=>x.id===d.id);if(!person||!specialist)return;S.spec=specialist;S.svc=service?.salon_profile_id?{...service,price:person.price,duration_minutes:person.duration_minutes,equipment_fee:0,equipment_fee_title:'Індивідуальний інвентар'}:specialist.service_options.find(x=>x.id===service.id);render();return true; }
       if (a=='spec') {
         {const p=S.cat.specialists.find(x=>x.id==d.id);if(!p)return;S.spec=p;S.svc=null;S.step=2;render()}
         return true;
