@@ -1637,6 +1637,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         .select("id,status").eq("partner_profile_id", profileId).eq("specialist_id", specialist.id).maybeSingle();
       if (existingError) throw dbError(existingError);
       if (existing?.status === "active") throw new HttpError(409, "Цей спеціаліст уже у вашій команді");
+      if (existing?.status === "pending") throw new HttpError(409, "Запрошення цьому спеціалісту вже очікує відповіді. Скасуйте його перед повторним надсиланням.");
       const { data: link, error: linkError } = await sb.from("partner_team_specialists").upsert({
         partner_profile_id: profileId, specialist_id: specialist.id, invited_by_user_id: user.id,
         status: "pending", responded_at: null,
@@ -1647,13 +1648,34 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         title: "Запрошення до команди салону",
         body: "«" + profile.display_name + "» запрошує вас приєднатися як спеціаліста. Профіль буде прив’язаний лише після вашої згоди.",
         data: { team_link_id: link.id, partner_profile_id: profileId },
-        dedupe_key: "partner-team-specialist:" + link.id,
+        dedupe_key: "partner-team-specialist:" + link.id + ":" + crypto.randomUUID(),
       });
       const telegramSent = await sendTrackedTelegramNotification(teamInviteNoticeId, found.data.id,
         "Вас запросили до команди «" + profile.display_name + "» на Masaj.pt. Відкрийте партнерський кабінет, щоб підтвердити або відхилити приєднання. Профіль не буде прив’язано без вашої згоди.",
         { inline_keyboard: [[{ text: "Переглянути запрошення", web_app: { url: "https://masaj-pt.pages.dev/?open=partners" } }]] });
       await audit(user.telegram_id ?? null, "partner_team_specialist_invited", link.id, { partner_profile_id: profileId, specialist_id: specialist.id });
       return { ok: true, invitation: link, specialist_name: specialist.display_name, telegram_sent: telegramSent };
+    }
+
+    case "POST /partner/team/specialists/cancel-invite": {
+      const profileId = uuid(body.profile_id), linkId = uuid(body.id);
+      const { data: access, error: accessError } = await sb.from("partner_members")
+        .select("member_role,status").eq("partner_profile_id", profileId).eq("user_id", user.id).eq("status", "active").maybeSingle();
+      if (accessError) throw dbError(accessError);
+      if (!access || !["owner", "manager"].includes(access.member_role))
+        throw new HttpError(403, "Скасувати запрошення може лише власник або менеджер");
+      const { data: link, error: linkError } = await sb.from("partner_team_specialists")
+        .select("id,status").eq("id", linkId).eq("partner_profile_id", profileId).maybeSingle();
+      if (linkError) throw dbError(linkError);
+      if (!link || link.status !== "pending") throw new HttpError(409, "Запрошення вже не очікує відповіді");
+      const { data: cancelled, error: cancelError } = await sb.from("partner_team_specialists")
+        .update({ status: "removed", responded_at: new Date().toISOString() })
+        .eq("id", linkId).eq("partner_profile_id", profileId).eq("status", "pending")
+        .select("id").maybeSingle();
+      if (cancelError) throw dbError(cancelError);
+      if (!cancelled) throw new HttpError(409, "Запрошення вже прийнято, відхилено або скасовано");
+      await audit(user.telegram_id ?? null, "partner_team_specialist_invite_cancelled", linkId, { partner_profile_id: profileId });
+      return { ok: true };
     }
 
     case "POST /partner/team/specialists/respond": {
