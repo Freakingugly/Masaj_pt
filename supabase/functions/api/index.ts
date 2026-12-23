@@ -1315,7 +1315,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "GET /partner/team/specialist-invitations": {
-      if (user.role !== "specialist") return { invitations: [] };
+      if (!["specialist", "partner"].includes(user.role)) return { invitations: [] };
       const specialist = await mySpecialist(user);
       if (!specialist) return { invitations: [] };
       const { data, error } = await sb.from("partner_team_specialists")
@@ -1636,7 +1636,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "POST /partner/team/specialists/respond": {
-      need(user, ["specialist"]);
+      need(user, ["specialist", "partner"]);
       const linkId = uuid(body.id);
       const decision = body.decision === "accept" ? "active" : body.decision === "decline" ? "declined" : null;
       if (!decision) throw bad("Оберіть прийняти або відхилити запрошення");
