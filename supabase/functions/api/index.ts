@@ -2579,7 +2579,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "GET /staff/profile": {
-      need(user, ["specialist"]);
+      need(user, ["specialist", "partner"]);
       const sp = await mySpecialist(user);
       if (!sp) throw new HttpError(404, "Профіль спеціаліста не знайдено");
       const media = Array.isArray(sp.credentials_media) ? sp.credentials_media : [];
@@ -2587,7 +2587,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "POST /staff/profile/upload/sign": {
-      need(user, ["specialist"]);
+      need(user, ["specialist", "partner"]);
       const sp = await mySpecialist(user);
       if (!sp) throw new HttpError(404, "Профіль спеціаліста не знайдено");
       const kind = body.kind === "photo" ? "photo" : body.kind === "certificate" ? "certificate" : null;
@@ -2604,7 +2604,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "POST /staff/profile/upload/complete": {
-      need(user, ["specialist"]);
+      need(user, ["specialist", "partner"]);
       const sp = await mySpecialist(user);
       if (!sp) throw new HttpError(404, "Профіль спеціаліста не знайдено");
       const path = str(body.path, 500, "Шлях файлу", true)!;
@@ -2630,7 +2630,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       return { ok: true, url };
     }
     case "POST /staff/profile/upload": {
-      need(user, ["specialist"]);
+      need(user, ["specialist", "partner"]);
       const sp = await mySpecialist(user);
       if (!sp) throw new HttpError(404, "Профіль спеціаліста не знайдено");
       const kind = body.kind === "photo" ? "photo" : body.kind === "certificate" ? "certificate" : null;
@@ -2666,7 +2666,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "POST /staff/profile/media-delete": {
-      need(user, ["specialist"]);
+      need(user, ["specialist", "partner"]);
       const sp = await mySpecialist(user);
       if (!sp) throw new HttpError(404, "Профіль спеціаліста не знайдено");
       const path = str(body.path, 500, "Файл", true);
@@ -2683,7 +2683,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "POST /staff/profile": {
-      need(user, ["specialist"]);
+      need(user, ["specialist", "partner"]);
       const sp = await mySpecialist(user);
       if (!sp) throw new HttpError(404, "Профіль спеціаліста не знайдено");
       const patch: Any = {};
@@ -2718,7 +2718,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
 
     case "GET /staff/stats": {
       need(user, [...STAFF, "partner"]);
-      const sp = user.role === "specialist" ? await mySpecialist(user) : null;
+      const sp = ["specialist", "partner"].includes(user.role) ? await mySpecialist(user) : null;
       if (user.role === "specialist" && !sp) throw new HttpError(404, "Профіль спеціаліста не знайдено");
       let qb = sb.from("appointments").select("status,created_at,appointment_date,specialist_id,service_price_snapshot").limit(5000);
       if (user.role === "partner" || user.role === "specialist") {
