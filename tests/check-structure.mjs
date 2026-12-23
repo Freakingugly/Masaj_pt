@@ -666,7 +666,7 @@ assert.ok(apiSource.includes('case "POST /partner/team/specialists/invite"') && 
 assert.ok(apiSource.includes('if (member?.membership_source === "specialist_team") {') && !apiSource.includes('member?.membership_source === "specialist_team" && member.member_role === "member"'), "Unlinking a specialist revokes their invitation-derived partner membership even after promotion to manager");
 assert.ok(partnerModule.includes("data-specialist-form") && partnerModule.includes("accept-specialist-invite") && partnerModule.includes("decline-specialist-invite") && partnerModule.includes("remove-specialist"), "Partner UI exposes specialist invitations, consent decisions and removal actions");
 const renderedPartnerActions = new Set([...partnerModule.matchAll(/data-partner-action="([^"]+)"/g)].map(match => match[1]));
-const handledPartnerActions = new Set([...partnerModule.matchAll(/action\\s*===?\\s*['"]([^'"]+)['"]/g)].map(match => match[1]));
+const handledPartnerActions = new Set([...partnerModule.matchAll(/action\s*===?\s*['"]([^'"]+)['"]/g)].map(match => match[1]));
 for (const action of renderedPartnerActions) assert.ok(handledPartnerActions.has(action), `Partner action button "${action}" must have a wired handler`);
 const renderedTrainingActions = new Set([...partnerModule.matchAll(/data-training-action="([^"]+)"/g)].map(match => match[1]));
 for (const action of renderedTrainingActions) assert.ok(handledPartnerActions.has(action), `Training-center action button "${action}" must have a wired handler`);
