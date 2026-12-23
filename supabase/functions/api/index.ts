@@ -397,6 +397,18 @@ async function targetSpecialistId(user: Any, requested: unknown): Promise<string
   return requestedId;
 }
 
+async function targetPersonalServiceSpecialistId(user: Any, requested: unknown): Promise<string> {
+  if (user.role === "partner") {
+    const own = await mySpecialist(user);
+    if (!own) throw new HttpError(403, "Особисті послуги доступні лише у власному профілі спеціаліста. Послуги салону керуються окремо.");
+    if (requested != null && requested !== "" && uuid(requested) !== own.id)
+      throw new HttpError(403, "Власник або менеджер салону не може змінювати особистий прайс іншого спеціаліста");
+    return own.id;
+  }
+  return await targetSpecialistId(user, requested);
+}
+
+
 // ---------- router ----------
 async function route(method: string, path: string, c: { user: Any; body: Any; q: URLSearchParams }): Promise<Any> {
   const { user, body, q } = c;
@@ -2445,7 +2457,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
 
     case "GET /staff/services": {
       need(user, [...STAFF, "partner"]);
-      const sid = await targetSpecialistId(user, q.get("specialist_id"));
+      const sid = await targetPersonalServiceSpecialistId(user, q.get("specialist_id"));
       const { data, error } = await sb.from("specialist_services").select("service_id,is_active,custom_price,custom_duration_minutes,custom_title,custom_description,equipment_fee,equipment_fee_title,services(id,title,description,duration_minutes,price,is_active)")
         .eq("specialist_id",sid).order("created_at");
       if(error) throw dbError(error);
@@ -2457,7 +2469,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
     case "POST /staff/service": {
       need(user, [...STAFF, "partner"]);
-      const sid = await targetSpecialistId(user, body.specialist_id);
+      const sid = await targetPersonalServiceSpecialistId(user, body.specialist_id);
       const title = str(body.title,120,"Назва",true)!;
       const description = str(body.description,1000,"Опис");
       const duration = intIn(body.duration_minutes,5,480,"Тривалість");
@@ -2481,7 +2493,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
     case "POST /staff/service/update": {
       need(user, [...STAFF, "partner"]);
-      const sid=await targetSpecialistId(user,body.specialist_id), serviceId=uuid(body.service_id);
+      const sid=await targetPersonalServiceSpecialistId(user,body.specialist_id), serviceId=uuid(body.service_id);
       const patch:Any={};
       if(body.is_active!==undefined) patch.is_active=body.is_active===true;
       if(body.price!==undefined) { const p=Number(body.price); if(!Number.isFinite(p)||p<0||p>1000000) throw bad("Некоректна ціна"); patch.custom_price=p; }
@@ -2497,7 +2509,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
     case "POST /staff/service/delete": {
       need(user, [...STAFF, "partner"]);
-      const sid=await targetSpecialistId(user,body.specialist_id), serviceId=uuid(body.service_id);
+      const sid=await targetPersonalServiceSpecialistId(user,body.specialist_id), serviceId=uuid(body.service_id);
       const {data,error}=await sb.rpc("remove_specialist_service",{p_specialist_id:sid,p_service_id:serviceId});
       if(error) {
         if(error.code==="P0002") throw new HttpError(404,"Послугу спеціаліста не знайдено");

@@ -808,3 +808,7 @@ assert.ok(atomicTrainingEnrollmentMigration.includes("for update") && atomicTrai
 assert.ok(apiSource.includes('rpc("reserve_training_course_enrollment"'), "Enrollment requests use the atomic seat reservation function to prevent group overbooking");
 
 assert.ok(trainingCenterIndexMigration.includes("training_center_instructors_created_by_user_id_idx") && trainingCenterIndexMigration.includes("training_courses_created_by_user_id_idx"), "Training center creator foreign keys have supporting indexes");
+
+assert.ok(apiSource.includes("async function targetPersonalServiceSpecialistId(user: Any, requested: unknown)") && apiSource.includes('Власник або менеджер салону не може змінювати особистий прайс іншого спеціаліста'), "Partner owners and managers cannot change another team specialist's personal service catalog");
+assert.equal((apiSource.match(/targetPersonalServiceSpecialistId\(user,/g) || []).length, 4, "All personal service read, create, update and delete routes use the owner-only service authorization");
+assert.ok(specialistModule.includes("canEditSelectedPersonalServices") && specialistModule.includes("Послуги салону додаються окремо в партнерському кабінеті"), "Partner cabinet hides personal service editing while a team specialist is selected");
