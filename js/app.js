@@ -43,7 +43,7 @@ function main(){
 
 // ---------- my appointments ----------
 // ---------- staff cabinet ----------
-const isStaff=()=>S.me&&(['specialist','admin'].includes(S.me.user.role)||(S.me.user.role==='partner'&&(S.partnerTeamSpecialists||[]).length>0));
+const isStaff=()=>S.me&&(['specialist','admin'].includes(S.me.user.role)||(S.me.user.role==='partner'&&((S.partnerTeamSpecialists||[]).length>0||!!S.me.specialist_id)));
 /* ---------- admin panel ---------- */
 const {isAdmin,loadAdmin,adminTabs,specialistForm,serviceForm,viewAdminAppointments,viewAdminSpecialistServices,viewAdminSchedule,viewAdminAnalytics,viewAdminSupport,viewAdmin}=window.MasajAdminArea.createAdminArea({state:S,api,run,escapeHtml:esc,formatDate:fd,money,statusLabels:ST,rescheduleControls});
 const {viewSupport,legalFooter,viewLegal}=window.MasajInformationViews.createInformationViews({state:S,escapeHtml:esc,viewAdminSupport});
