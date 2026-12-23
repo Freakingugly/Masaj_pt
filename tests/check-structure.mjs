@@ -812,3 +812,7 @@ assert.ok(trainingCenterIndexMigration.includes("training_center_instructors_cre
 assert.ok(apiSource.includes("async function targetPersonalServiceSpecialistId(user: Any, requested: unknown)") && apiSource.includes('Власник або менеджер салону не може змінювати особистий прайс іншого спеціаліста'), "Partner owners and managers cannot change another team specialist's personal service catalog");
 assert.equal((apiSource.match(/targetPersonalServiceSpecialistId\(user,/g) || []).length, 4, "All personal service read, create, update and delete routes use the owner-only service authorization");
 assert.ok(specialistModule.includes("canEditSelectedPersonalServices") && specialistModule.includes("Послуги салону додаються окремо в партнерському кабінеті"), "Partner cabinet hides personal service editing while a team specialist is selected");
+
+assert.ok(css.includes("Partner cabinet: mobile-safe layout and resilient text wrapping") && css.includes(".partner-section-nav{") && css.includes("grid-template-columns:repeat(2,minmax(0,1fr))"), "Partner section navigation stays within the mobile viewport in a two-column grid");
+assert.ok(css.includes(".partner-member-actions{") && css.includes("grid-template-columns:repeat(2,minmax(0,1fr))") && css.includes("overflow-wrap:anywhere"), "Partner action buttons and long text wrap safely on narrow screens");
+assert.ok(css.includes(".partner-page *{box-sizing:border-box}") && css.includes("max-width:100%"), "Partner cabinet descendants cannot force horizontal overflow on mobile");
