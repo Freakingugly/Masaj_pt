@@ -1725,7 +1725,8 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         const { data: member, error: memberError } = await sb.from("partner_members").select("id,membership_source,member_role")
           .eq("partner_profile_id", profileId).eq("user_id", specialistOwner.user_id).maybeSingle();
         if (memberError) throw dbError(memberError);
-        if (member?.membership_source === "specialist_team" && member.member_role === "member") {
+        // Removing a specialist also revokes the membership originally granted by the team invitation, even if the owner later promoted that member to manager.
+        if (member?.membership_source === "specialist_team") {
           const { error: removeMembershipError } = await sb.from("partner_members").update({ status: "removed" }).eq("id", member.id);
           if (removeMembershipError) throw dbError(removeMembershipError);
         }
