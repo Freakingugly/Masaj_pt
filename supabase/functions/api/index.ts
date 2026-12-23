@@ -889,6 +889,10 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
           const { error } = await sb.from("partner_members").update({status:"active",member_role:"member",invited_by_user_id:user.id,accepted_at:new Date().toISOString()}).eq("id",existingMembership.id);
           if (error) throw dbError(error);
         }
+        // Promote patients so the assigned instructor can open the partner/training workspace.
+        // Existing specialist/admin roles are deliberately preserved.
+        const { error: instructorRoleError } = await sb.from("users").update({role:"partner"}).eq("id",targetUser.id).eq("role","patient");
+        if (instructorRoleError) throw dbError(instructorRoleError);
       }
       const inviteUrl = targetUser?.id ? null : "https://masaj-pt.pages.dev/#training_invite=" + token;
       if (targetUser?.id) {
@@ -929,6 +933,9 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         const { error: activateError } = await sb.from("partner_members").update({status:"active",member_role:"member",accepted_at:new Date().toISOString()}).eq("id",membership.id);
         if (activateError) throw dbError(activateError);
       }
+      // Promote patients so they can access the instructor cabinet; retain specialist/admin roles.
+      const { error: instructorRoleError } = await sb.from("users").update({role:"partner"}).eq("id",user.id).eq("role","patient");
+      if (instructorRoleError) throw dbError(instructorRoleError);
       return { ok:true, profile_id:instructor.partner_profile_id };
     }
 
