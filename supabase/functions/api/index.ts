@@ -307,7 +307,7 @@ async function chatAppointment(user: Any, id: string): Promise<Any> {
   const L = await loadAppointment(id);
   if (!L) throw new HttpError(404, "Запис не знайдено");
   const patientAccess = ["patient", "partner", "specialist"].includes(user.role) && L.a.patient_user_id === user.id;
-  const specialistAccess = user.role === "specialist" && L.specialist?.user_id === user.id;
+  const specialistAccess = ["specialist", "partner"].includes(user.role) && L.specialist?.user_id === user.id;
   const partnerManagerAccess = await canManagePartnerSpecialist(user, L.a.specialist_id);
   const adminAccess = user.role === "admin";
   if (!patientAccess && !specialistAccess && !partnerManagerAccess && !adminAccess) throw new HttpError(403, "Немає доступу до цього чату");
@@ -376,17 +376,16 @@ async function canManagePartnerSpecialist(user: Any, specialistId: string): Prom
   return ids.includes(specialistId);
 }
 async function targetSpecialistId(user: Any, requested: unknown): Promise<string> {
-  if (user.role === "specialist") {
-    const sp = await mySpecialist(user);
-    if (!sp) throw new HttpError(404, "Профіль спеціаліста не знайдено");
-    if (requested == null || requested === "") return sp.id;
+  if (["specialist", "partner"].includes(user.role)) {
+    const own = await mySpecialist(user);
+    if (user.role === "specialist" && !own) throw new HttpError(404, "Профіль спеціаліста не знайдено");
+    if ((requested == null || requested === "") && own) return own.id;
     const requestedId = uuid(requested);
-    if (sp.id === requestedId) return sp.id;
-    if (await canManagePartnerSpecialist(user, requestedId)) return requestedId;
+    if (own?.id === requestedId) return own.id;
+    if (user.role === "partner" && await canManagePartnerSpecialist(user, requestedId)) return requestedId;
     throw new HttpError(403, "Ви можете керувати лише власним профілем або спеціалістами своєї партнерської команди");
   }
   const requestedId = uuid(requested);
-  if (user.role === "partner" && await canManagePartnerSpecialist(user, requestedId)) return requestedId;
   need(user, ["admin"]);
   return requestedId;
 }
@@ -2313,7 +2312,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const past = q.get("when") === "past";
       let qb = sb.from("appointments").select("*");
       if (user.role === "specialist" || user.role === "partner") {
-        const own = user.role === "specialist" ? await mySpecialist(user) : null;
+        const own = ["specialist", "partner"].includes(user.role) ? await mySpecialist(user) : null;
         if (user.role === "specialist" && !own) throw new HttpError(404, "Профіль спеціаліста не знайдено");
         const managedIds = await partnerManagedSpecialistIds(user);
         const allowedIds = [...new Set([...(own ? [own.id] : []), ...managedIds])];
