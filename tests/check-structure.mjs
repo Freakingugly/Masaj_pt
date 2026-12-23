@@ -457,6 +457,9 @@ assert.ok(!patientApi.includes("MAX_PER_DAY") && !patientApi.includes("Лімі�
 assert.ok(apiSource.includes('eq("is_archived", false)') && apiSource.includes("visibleSpecialistIds.has(r.specialist_id)"), "Patient appointment list excludes archived specialists while preserving stored history");
 assert.ok(!patientApi.includes("const since = new Date(Date.now() - 86400000)"), "Appointment creation does not count requests over the last 24 hours");
 assert.ok(patientApi.includes('can_request_reschedule:'), "Reschedule request eligibility is calculated server-side");
+assert.ok(patientApi.includes('notification_type: "salon_appointment_new"') && patientApi.includes('member_role", ["owner", "manager"]') && patientApi.includes('dedupe_key: "salon-appointment-new:"'), "Salon owners and active managers receive deduplicated notifications for new salon bookings");
+assert.ok(patientApi.includes('recipients.delete(user.id)') && patientApi.includes('recipients.delete(String(L.specialistUser.id))'), "Salon booking notifications do not duplicate the patient or assigned specialist notification");
+
 assert.ok(patientApi.includes('can_request_reschedule: r.patient_user_id === user.id && ["pending", "confirmed"].includes(r.status) && minutesUntil(r.appointment_date, r.start_time) > CANCEL_MIN_HOURS * 60'), "Appointment owners may initiate rescheduling only when strictly more than two hours remain");
 assert.ok(patientApi.includes('r.patient_user_id !== user.id || minutesUntil(r.appointment_date, r.start_time) > CANCEL_MIN_HOURS * 60'), "Admin and moderator owners obey the strict cutoff; managers may propose for other users");
 assert.ok(patientApi.includes('if (patientAccess && minutesUntil(L.a.appointment_date, L.a.start_time) <= CANCEL_MIN_HOURS * 60)'), "Patients are restricted at exactly two hours and any time later");
