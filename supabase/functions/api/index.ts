@@ -1791,7 +1791,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "GET /me": {
-      const sp = STAFF.includes(user.role) ? await mySpecialist(user) : null;
+      const sp = [...STAFF, "partner"].includes(user.role) ? await mySpecialist(user) : null;
       return { user: { id: user.id, telegram_id: user.telegram_id, full_name: user.full_name, phone: user.phone, role: user.role, email: user.email ?? null }, specialist_id: sp?.id ?? null };
     }
 
