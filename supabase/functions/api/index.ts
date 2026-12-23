@@ -1724,6 +1724,24 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
           if (error) throw dbError(error);
         }
       }
+      const { data: teamManagers, error: managersError } = await sb.from("partner_members")
+        .select("user_id").eq("partner_profile_id", link.partner_profile_id).eq("status", "active").in("member_role", ["owner", "manager"]);
+      if (managersError) throw dbError(managersError);
+      const responseTitle = decision === "active" ? "Спеціаліст приєднався до команди" : "Спеціаліст відхилив запрошення";
+      const responseBody = decision === "active"
+        ? "«" + (specialist.display_name || "Спеціаліст") + "» підтвердив приєднання до команди «" + link.partner_profiles.display_name + "»."
+        : "«" + (specialist.display_name || "Спеціаліст") + "» відхилив запрошення до команди «" + link.partner_profiles.display_name + "».";
+      for (const manager of teamManagers ?? []) {
+        if (!manager.user_id) continue;
+        const noticeId = await createInAppNotification({
+          recipient_user_id: manager.user_id, notification_type: decision === "active" ? "partner_team_specialist_joined" : "partner_team_specialist_declined",
+          title: responseTitle, body: responseBody,
+          data: { team_link_id: linkId, partner_profile_id: link.partner_profile_id, specialist_id: specialist.id },
+          dedupe_key: "partner-team-specialist-response:" + linkId + ":" + decision + ":" + crypto.randomUUID(),
+        });
+        await sendTrackedTelegramNotification(noticeId, manager.user_id, responseBody,
+          { inline_keyboard: [[{ text: "Відкрити партнерський кабінет", web_app: { url: "https://masaj-pt.pages.dev/?open=partners" } }]] });
+      }
       await audit(user.telegram_id ?? null, decision === "active" ? "partner_team_specialist_joined" : "partner_team_specialist_declined", linkId, { partner_profile_id: link.partner_profile_id, specialist_id: specialist.id });
       return { ok: true, status: decision };
     }
