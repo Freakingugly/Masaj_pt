@@ -1772,7 +1772,18 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (access.member_role === "manager" && target.member_role !== "member") throw new HttpError(403, "Менеджер може видаляти лише звичайних учасників");
       const { error } = await sb.from("partner_members").update({ status: "removed" }).eq("id", target.id);
       if (error) throw dbError(error);
-      await audit(user.telegram_id ?? null, "partner_member_removed", target.id, { partner_profile_id: profileId });
+      // Removing a partner member must also unlink any active specialist profile they own.
+      // Otherwise the person disappears from access control but remains visible in the salon team/catalog.
+      const { data: targetSpecialist, error: targetSpecialistError } = await sb.from("specialists")
+        .select("id").eq("user_id", memberId).eq("is_archived", false).maybeSingle();
+      if (targetSpecialistError) throw dbError(targetSpecialistError);
+      if (targetSpecialist?.id) {
+        const { error: unlinkError } = await sb.from("partner_team_specialists")
+          .update({ status: "removed", responded_at: new Date().toISOString() })
+          .eq("partner_profile_id", profileId).eq("specialist_id", targetSpecialist.id).eq("status", "active");
+        if (unlinkError) throw dbError(unlinkError);
+      }
+      await audit(user.telegram_id ?? null, "partner_member_removed", target.id, { partner_profile_id: profileId, specialist_unlinked: !!targetSpecialist?.id });
       return { ok: true };
     }
 
