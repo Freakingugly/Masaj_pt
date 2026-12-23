@@ -501,7 +501,8 @@ assert.ok(apiShared.includes('if (actor.role === "admin") return true;') && !api
 
 assert.ok(js.includes("partner:[['book'") && navigationActionsModule.includes("book:['patient','partner','specialist','admin']") && navigationActionsModule.includes("mine:['patient','partner','specialist','admin']") && navigationActionsModule.includes("profile:['patient','partner']"), "Partners retain booking and appointment history navigation");
 assert.ok(js.includes("const isStaff=()=>S.me&&(['specialist','admin'].includes(S.me.user.role)||(S.me.user.role==='partner'&&(S.partnerTeamSpecialists||[]).length>0))") && partnerModule.includes("link.specialist.user_id===S.me?.user?.id") && informationModule.includes("S.me?.user?.role==='moderator'"), "Only a partner personally linked as a specialist receives the specialist cabinet; salon owners do not inherit staff access from their team");
-assert.ok(js.includes("else if(['partner','specialist'].includes(me.user.role)){await partnerArea.load();}"), "Partner team data is loaded on normal sign-in so eligible partner owners and managers see their specialist cabinet without first opening the Partners tab");
+assert.ok(js.includes("else if(['partner','specialist'].includes(me.user.role)){await partnerArea.load();}"), "Partner and specialist memberships load before first render so team invitations and linked specialist profiles are available");
+assert.ok(apiSource.includes('if (!["specialist", "partner"].includes(user.role)) return { invitations: [] };') && apiSource.includes('need(user, ["specialist", "partner"]);'), "Partner accounts with an existing specialist profile can view and respond to salon team invitations; the API still validates the specialist profile");
 
 console.log("Patient, specialist, admin, rescheduling, and resumable-upload regression checks passed.");
 
