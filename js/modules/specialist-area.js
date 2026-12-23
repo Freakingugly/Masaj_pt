@@ -2,6 +2,7 @@
   function createSpecialistArea({state,api,run,escapeHtml,formatDate,statusLabels,money,rescheduleControls}){
     const S=state,esc=escapeHtml,fd=formatDate,ST=statusLabels,$=selector=>document.querySelector(selector);
     const spId=()=>S.me.user.role==='specialist'&&!S.partnerTeamSpecialists?.length?'':(S.tsp?String(S.tsp):'');
+    const canEditSelectedPersonalServices=()=>S.me?.user?.role!=='partner'||(!!S.me?.specialist_id&&(!S.tsp||String(S.tsp)===String(S.me.specialist_id)));
     async function fetchStaffAppointments(){
       const [future,past]=await Promise.all([api('/staff/appointments'),api('/staff/appointments?when=past')]);
       return [...(future.appointments||[]),...(past.appointments||[])];
@@ -15,11 +16,12 @@
         S.sch=await api('/staff/schedule'+(spId()?'?specialist_id='+spId():''));
         S.scheduleDraft={};for(let d=0;d<7;d++)S.scheduleDraft[d]=S.sch.weekly.filter(x=>x.day_of_week===d).map(x=>({start_time:x.start_time.slice(0,5),end_time:x.end_time.slice(0,5)}));
       } else if(S.ct==='cal'){const suffix=spId()?'?specialist_id='+encodeURIComponent(spId()):'';const [calendar,schedule]=await Promise.all([api('/staff/appointments'+suffix),api('/staff/schedule'+suffix)]);S.staffCalendar=calendar.appointments;S.staffSchedule=schedule;}
-      else if(S.ct==='services')S.staffServices=(await api('/staff/services'+(spId()?'?specialist_id='+spId():''))).services;
+      else if(S.ct==='services'){if(!canEditSelectedPersonalServices()){S.staffServices=[];S.serviceForm=false;S.serviceEditId=null;}else S.staffServices=(await api('/staff/services'+(spId()?'?specialist_id='+spId():''))).services;}
     })}
     function viewCab(){
-      const tabs=`<div class="seg staff-tabs"><button class="${S.ct=='req'?'on':''}" data-a="ct" data-v="req">Заявки</button><button class="${S.ct=='cal'?'on':''}" data-a="ct" data-v="cal">Календар</button><button class="${S.ct=='sch'?'on':''}" data-a="ct" data-v="sch">Графік</button><button class="${S.ct=='services'?'on':''}" data-a="ct" data-v="services">Мої послуги</button>${(['specialist','partner'].includes(S.me.user.role)&&S.me.specialist_id)?'<button class="'+(S.ct==='profile'?'on':'')+'" data-a="ct" data-v="profile">Мій профіль</button><button class="'+(S.ct==='stats'?'on':'')+'" data-a="ct" data-v="stats">Статистика</button>':''}</div>`;
+      const tabs=`<div class="seg staff-tabs"><button class="${S.ct=='req'?'on':''}" data-a="ct" data-v="req">Заявки</button><button class="${S.ct=='cal'?'on':''}" data-a="ct" data-v="cal">Календар</button><button class="${S.ct=='sch'?'on':''}" data-a="ct" data-v="sch">Графік</button>${canEditSelectedPersonalServices()?'<button class="'+(S.ct==='services'?'on':'')+'" data-a="ct" data-v="services">Мої послуги</button>':''}${(['specialist','partner'].includes(S.me.user.role)&&S.me.specialist_id)?'<button class="'+(S.ct==='profile'?'on':'')+'" data-a="ct" data-v="profile">Мій профіль</button><button class="'+(S.ct==='stats'?'on':'')+'" data-a="ct" data-v="stats">Статистика</button>':''}</div>`;
       const role=S.me.user.role,team=S.partnerTeamSpecialists||[];
+      if(S.ct==='services'&&!canEditSelectedPersonalServices())return tabs+'<div class="empty">Особисті послуги доступні лише у власному профілі спеціаліста. Послуги салону додаються окремо в партнерському кабінеті.</div>';
       const selectorOptions=role==='partner'?[...(S.me.specialist_id&&!team.some(x=>x.id===S.me.specialist_id)?[{id:S.me.specialist_id,display_name:'Мій профіль'}]:[]),...team]:role==='specialist'&&team.length?[...(S.me.specialist_id&&!team.some(x=>x.id===S.me.specialist_id)?[{id:S.me.specialist_id,display_name:'Мій профіль'}]:[]),...team]:((S.cat&&S.cat.specialists)||[]);
       const showSelector=role==='partner'?selectorOptions.length>1:role==='specialist'?team.length>0:true;const sel=showSelector?`<label class="field-label">Спеціаліст команди</label><select data-a="tsp">${selectorOptions.map(p=>`<option value="${p.id}" ${p.id==S.tsp?'selected':''}>${esc(p.display_name)}${p.partner_name?' · '+esc(p.partner_name):''}</option>`).join('')}</select>`:'';
       if(S.ct==='profile'){
