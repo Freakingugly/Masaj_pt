@@ -7,7 +7,7 @@
       return [...(future.appointments||[]),...(past.appointments||[])];
     }
     function loadCab(){return run(async()=>{
-      if(S.me.user.role==='partner')S.tsp=S.tsp||S.me.specialist_id||S.partnerTeamSpecialists?.[0]?.id;else if(S.me.user.role==='specialist'&&S.partnerTeamSpecialists?.length)S.tsp=S.tsp||S.partnerTeamSpecialists[0].id;else if(S.me.user.role!=='specialist')S.tsp=S.tsp||S.cat.specialists[0]?.id;
+      if(['partner','specialist'].includes(S.me.user.role)){const allowedIds=[...(S.me.specialist_id?[S.me.specialist_id]:[]),...(S.partnerTeamSpecialists||[]).map(x=>x.id)];if(!allowedIds.includes(S.tsp))S.tsp=S.me.specialist_id||S.partnerTeamSpecialists?.[0]?.id||'';}else S.tsp=S.tsp||S.cat.specialists[0]?.id;
       if(S.ct==='req')S.reqs=await fetchStaffAppointments();
       else if(S.ct==='stats')S.staffStats=await api('/staff/stats');
       else if(S.ct==='profile')S.profile=(await api('/staff/profile')).profile;
