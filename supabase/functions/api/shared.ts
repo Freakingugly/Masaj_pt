@@ -202,7 +202,7 @@ export function staffKeyboard(id: string) {
 
 export function canManage(actor: Any, L: Any): boolean {
   if (actor.role === "admin") return true;
-  if (actor.role === "specialist") return L.specialist?.user_id === actor.id;
+  if (["specialist", "partner"].includes(actor.role)) return L.specialist?.user_id === actor.id;
   return false;
 }
 
