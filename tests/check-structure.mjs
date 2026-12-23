@@ -665,6 +665,12 @@ assert.ok(partnerTeamMigration.includes("partner_team_specialists") && partnerTe
 assert.ok(apiSource.includes('case "POST /partner/team/specialists/invite"') && apiSource.includes('case "POST /partner/team/specialists/respond"') && apiSource.includes('case "POST /partner/team/specialists/remove"') && apiSource.includes("canManagePartnerSpecialist"), "Specialist invitations, consent, removal and partner-only management checks are implemented server-side");
 assert.ok(apiSource.includes('if (member?.membership_source === "specialist_team") {') && !apiSource.includes('member?.membership_source === "specialist_team" && member.member_role === "member"'), "Unlinking a specialist revokes their invitation-derived partner membership even after promotion to manager");
 assert.ok(partnerModule.includes("data-specialist-form") && partnerModule.includes("accept-specialist-invite") && partnerModule.includes("decline-specialist-invite") && partnerModule.includes("remove-specialist"), "Partner UI exposes specialist invitations, consent decisions and removal actions");
+const renderedPartnerActions = new Set([...partnerModule.matchAll(/data-partner-action="([^"]+)"/g)].map(match => match[1]));
+const handledPartnerActions = new Set([...partnerModule.matchAll(/action\\s*===?\\s*['"]([^'"]+)['"]/g)].map(match => match[1]));
+for (const action of renderedPartnerActions) assert.ok(handledPartnerActions.has(action), `Partner action button "${action}" must have a wired handler`);
+const renderedTrainingActions = new Set([...partnerModule.matchAll(/data-training-action="([^"]+)"/g)].map(match => match[1]));
+for (const action of renderedTrainingActions) assert.ok(handledPartnerActions.has(action), `Training-center action button "${action}" must have a wired handler`);
+
 assert.ok(apiSource.includes('case "POST /partner/profile/update"') && partnerModule.includes("data-partner-profile-form"), "Partner owners can edit their own standardized profile without admin intervention");
 assert.ok(partnerModule.includes('name="region"') && partnerModule.includes('name="district"') && partnerModule.includes('name="settlement"') && partnerModule.includes("location_settings={base:"), "Salon and training center owners can save structured region, district and settlement details");
 assert.ok(partnerModule.includes('["salon_spa_studio","training_center"].includes(p.partner_type)'), "Location editor is restricted to salon and training center partner profiles");
