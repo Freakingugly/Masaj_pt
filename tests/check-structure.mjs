@@ -363,6 +363,11 @@ assert.ok(css.includes(".admin-tabs"), "Admin panel styles are present");
 assert.ok(css.includes(".hero"), "Booking UI styles are present");
 assert.ok(css.includes("prefers-reduced-motion"), "Reduced-motion support is present");
 
+assert.ok(apiSource.includes('if (own?.id === specialistId) return true;'), "Partner specialists retain appointment actions for their own linked specialist profile");
+assert.ok(apiSource.includes('user.role === "partner" && partnerAllowedIds.includes(r.specialist_id)'), "Partner owners and managers can request rescheduling for appointments in their own or managed team");
+assert.equal((apiSource.match(/managerAccess = user\.role === "admin" \|\| \(user\.role === "partner"/g) || []).length, 2, "Partner owners and managers can load slots and submit reschedule requests only for appointments they manage");
+assert.ok(apiSource.includes('const specialistAccess = ["specialist", "partner"].includes(user.role) && L.specialist?.user_id === user.id;'), "Partner specialists can manage their own appointment reschedule flow");
+
 console.log("Structure checks passed.");
 
 assert.ok(css.includes("max-width:1100px"), "Responsive layout rules: centered max width");

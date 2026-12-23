@@ -375,6 +375,10 @@ async function validateSalonSpecialists(profileId: string, ids: string[]): Promi
   if (valid.size !== ids.length) throw new HttpError(409, "Можна призначати послугу лише спеціалістам з активною згодою на участь у команді салону");
 }
 async function canManagePartnerSpecialist(user: Any, specialistId: string): Promise<boolean> {
+  if (user.role === "partner") {
+    const own = await mySpecialist(user);
+    if (own?.id === specialistId) return true;
+  }
   const ids = await partnerManagedSpecialistIds(user);
   return ids.includes(specialistId);
 }
@@ -2152,8 +2156,8 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const L = await loadAppointment(id);
       if (!L) throw new HttpError(404, "Запис не знайдено");
       const patientAccess = user.role !== "specialist" && L.a.patient_user_id === user.id;
-      const specialistAccess = user.role === "specialist" && L.specialist?.user_id === user.id;
-      const managerAccess = user.role === "admin" && !patientAccess;
+      const specialistAccess = ["specialist", "partner"].includes(user.role) && L.specialist?.user_id === user.id;
+      const managerAccess = user.role === "admin" || (user.role === "partner" && await canManagePartnerSpecialist(user, L.a.specialist_id));
       if (!patientAccess && !specialistAccess && !managerAccess) throw new HttpError(403, "Немає доступу до цього запису");
       if (!["pending", "confirmed"].includes(L.a.status)) throw bad("Цей запис уже не можна переносити");
       if (patientAccess && minutesUntil(L.a.appointment_date, L.a.start_time) <= CANCEL_MIN_HOURS * 60) throw bad("Пацієнт може запропонувати перенесення лише якщо до початку запису залишається більше ніж 2 години");
@@ -2179,8 +2183,8 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const L = await loadAppointment(id);
       if (!L) throw new HttpError(404, "Запис не знайдено");
       const patientAccess = user.role !== "specialist" && L.a.patient_user_id === user.id;
-      const specialistAccess = user.role === "specialist" && L.specialist?.user_id === user.id;
-      const managerAccess = user.role === "admin" && !patientAccess;
+      const specialistAccess = ["specialist", "partner"].includes(user.role) && L.specialist?.user_id === user.id;
+      const managerAccess = user.role === "admin" || (user.role === "partner" && await canManagePartnerSpecialist(user, L.a.specialist_id));
       if (!patientAccess && !specialistAccess && !managerAccess) throw new HttpError(403, "Немає доступу до цього запису");
       if (!["pending", "confirmed"].includes(L.a.status)) throw bad("Цей запис уже не можна переносити");
       if (patientAccess && minutesUntil(L.a.appointment_date, L.a.start_time) <= CANCEL_MIN_HOURS * 60) throw bad("Пацієнт може запропонувати перенесення лише якщо до початку запису залишається більше ніж 2 години");
@@ -2343,11 +2347,13 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const today = kyivNow().date;
       const past = q.get("when") === "past";
       let qb = sb.from("appointments").select("*");
+      let partnerAllowedIds: string[] = [];
       if (user.role === "specialist" || user.role === "partner") {
         const own = ["specialist", "partner"].includes(user.role) ? await mySpecialist(user) : null;
         if (user.role === "specialist" && !own) throw new HttpError(404, "Профіль спеціаліста не знайдено");
         const managedIds = await partnerManagedSpecialistIds(user);
         const allowedIds = [...new Set([...(own ? [own.id] : []), ...managedIds])];
+        if (user.role === "partner") partnerAllowedIds = allowedIds;
         if (!allowedIds.length) return { appointments: [] };
         qb = qb.in("specialist_id", allowedIds);
         if (q.get("specialist_id")) {
@@ -2389,7 +2395,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
           can_rate_patient: r.status === "completed" && !appointmentPatientReviewMap.has(r.id),
           rejection_reason: r.rejection_reason, service_title: r.service_title, specialist_name: r.specialist_name,
           chat_closed_at: r.chat_closed_at ?? null, has_review: reviewed.has(r.id), chat_unread: unread.get(r.id) ?? 0,
-          can_request_reschedule: (user.role === "specialist" || (user.role === "admin" && (r.patient_user_id !== user.id || minutesUntil(r.appointment_date, r.start_time) > CANCEL_MIN_HOURS * 60))) && ["pending", "confirmed"].includes(r.status) && r.reschedule_status !== "pending",
+          can_request_reschedule: (user.role === "specialist" || (user.role === "partner" && partnerAllowedIds.includes(r.specialist_id)) || (user.role === "admin" && (r.patient_user_id !== user.id || minutesUntil(r.appointment_date, r.start_time) > CANCEL_MIN_HOURS * 60))) && ["pending", "confirmed"].includes(r.status) && r.reschedule_status !== "pending",
           reschedule_request: ["pending", "confirmed"].includes(r.status) && r.reschedule_status ? {
             status: r.reschedule_status, requested_by: r.reschedule_requested_by,
             proposed_date: r.reschedule_proposed_date,
