@@ -42,7 +42,7 @@
       const teamResults=await Promise.allSettled(salonProfiles.map(x=>loadTeam(x.partner_profile_id)));
       teamResults.forEach((result,index)=>{if(result.status==='rejected')S.partnerLoadErrors['team:'+salonProfiles[index].partner_profile_id]=result.reason?.message||'Не вдалося завантажити команду';});
       // Only the signed-in user's own specialist profile unlocks the specialist cabinet.
-      S.partnerTeamSpecialists=teamResults.flatMap((result,index)=>(result.status==='fulfilled'?result.value.specialists||[]:[]).filter(link=>link.status==='active'&&link.specialist&&link.specialist.user_id===S.me?.user?.id).map(link=>({
+      S.partnerTeamSpecialists=teamResults.flatMap((result,index)=>(result.status==='fulfilled'?result.value.specialists||[]:[]).filter(link=>link.status==='active'&&link.specialist&&(['owner','manager'].includes(salonProfiles[index].member_role)||link.specialist.user_id===S.me?.user?.id)).map(link=>({
         id:link.specialist_id,specialist_id:link.specialist_id,partner_profile_id:salonProfiles[index].partner_profile_id,
         partner_name:partnerProfileOf(salonProfiles[index]).display_name||'Салон',
         display_name:link.specialist.display_name||link.specialist.user?.full_name||'Спеціаліст',
