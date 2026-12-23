@@ -2727,12 +2727,11 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       need(user, [...STAFF, "partner"]);
       const sp = ["specialist", "partner"].includes(user.role) ? await mySpecialist(user) : null;
       if (user.role === "specialist" && !sp) throw new HttpError(404, "Профіль спеціаліста не знайдено");
+      if (user.role === "partner" && !sp) return { by_status: {}, overdue_pending: 0, total: 0, earnings: 0, share_earnings: false, colleagues: [] };
       let qb = sb.from("appointments").select("status,created_at,appointment_date,specialist_id,service_price_snapshot").limit(5000);
       if (user.role === "partner" || user.role === "specialist") {
-        const managedIds = await partnerManagedSpecialistIds(user);
-        const allowedIds = [...new Set([...(sp ? [sp.id] : []), ...managedIds])];
-        if (!allowedIds.length) return { by_status: {}, overdue_pending: 0, total: 0, earnings: 0, share_earnings: false, colleagues: [] };
-        qb = qb.in("specialist_id", allowedIds);
+        // This screen is personal; never mix a manager's team earnings into their own statistics.
+        qb = qb.eq("specialist_id", sp.id);
       }
       const { data, error } = await qb;
       if (error) throw dbError(error);
