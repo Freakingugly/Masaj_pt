@@ -37,12 +37,14 @@
       const trainingProfiles=S.partnerProfiles.filter(x=>partnerProfileOf(x).partner_type==='training_center');
       const trainingResults=await Promise.allSettled(trainingProfiles.map(x=>api('/partner/training?profile_id='+encodeURIComponent(x.partner_profile_id))));
       trainingResults.forEach((result,index)=>{if(result.status==='fulfilled')S.partnerTraining[trainingProfiles[index].partner_profile_id]=result.value;else S.partnerLoadErrors['training:'+trainingProfiles[index].partner_profile_id]=result.reason?.message||'Не вдалося завантажити навчальний центр';});
-      const managedProfiles=S.partnerProfiles.filter(x=>['owner','manager'].includes(x.member_role)&&partnerProfileOf(x).partner_type==='salon_spa_studio');
-      const managedTeams=await Promise.allSettled(managedProfiles.map(x=>loadTeam(x.partner_profile_id)));
-      managedTeams.forEach((result,index)=>{if(result.status==='rejected')S.partnerLoadErrors['team:'+managedProfiles[index].partner_profile_id]=result.reason?.message||'Не вдалося завантажити команду';});
-      S.partnerTeamSpecialists=managedTeams.flatMap((result,index)=>(result.status==='fulfilled'?result.value.specialists||[]:[]).filter(link=>link.status==='active'&&link.specialist).map(link=>({
-        id:link.specialist_id,specialist_id:link.specialist_id,partner_profile_id:managedProfiles[index].partner_profile_id,
-        partner_name:partnerProfileOf(managedProfiles[index]).display_name||'Салон',
+      const salonProfiles=S.partnerProfiles.filter(x=>partnerProfileOf(x).partner_type==='salon_spa_studio');
+      const managedProfiles=salonProfiles.filter(x=>['owner','manager'].includes(x.member_role));
+      const teamResults=await Promise.allSettled(salonProfiles.map(x=>loadTeam(x.partner_profile_id)));
+      teamResults.forEach((result,index)=>{if(result.status==='rejected')S.partnerLoadErrors['team:'+salonProfiles[index].partner_profile_id]=result.reason?.message||'Не вдалося завантажити команду';});
+      // Only the signed-in user's own specialist profile unlocks the specialist cabinet.
+      S.partnerTeamSpecialists=teamResults.flatMap((result,index)=>(result.status==='fulfilled'?result.value.specialists||[]:[]).filter(link=>link.status==='active'&&link.specialist&&link.specialist.user_id===S.me?.user?.id).map(link=>({
+        id:link.specialist_id,specialist_id:link.specialist_id,partner_profile_id:salonProfiles[index].partner_profile_id,
+        partner_name:partnerProfileOf(salonProfiles[index]).display_name||'Салон',
         display_name:link.specialist.display_name||link.specialist.user?.full_name||'Спеціаліст',
         is_active:link.specialist.is_active
       })));
