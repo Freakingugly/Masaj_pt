@@ -1970,6 +1970,33 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         data: { appointment_id: created.id }, dedupe_key: "appointment-submitted:" + created.id,
       });
       await sendTrackedTelegramNotification(patientNoticeId, user.id, "🕓 " + patientBody);
+
+      if (body.salon_profile_id) {
+        const salonProfileId = uuid(body.salon_profile_id);
+        const [salonProfile, salonManagers] = await Promise.all([
+          sb.from("partner_profiles").select("id,owner_user_id,display_name").eq("id", salonProfileId).maybeSingle(),
+          sb.from("partner_members").select("user_id").eq("partner_profile_id", salonProfileId)
+            .eq("status", "active").in("member_role", ["owner", "manager"]),
+        ]);
+        if (salonProfile.error) console.error("salon booking owner lookup failed", salonProfile.error);
+        if (salonManagers.error) console.error("salon booking manager lookup failed", salonManagers.error);
+        const recipients = new Set<string>();
+        if (salonProfile.data?.owner_user_id) recipients.add(String(salonProfile.data.owner_user_id));
+        for (const member of salonManagers.data ?? []) recipients.add(String(member.user_id));
+        recipients.delete(user.id);
+        if (L?.specialistUser?.id) recipients.delete(String(L.specialistUser.id));
+        for (const recipientUserId of recipients) {
+          const salonName = salonProfile.data?.display_name || "вашого салону";
+          const salonBody = `Нова заявка до салону «${salonName}»: ${service.title}. ${fmtDate(date)} о ${start}. Майстер: ${L?.specialist?.display_name ?? "не вказаний"}.`;
+          const salonNoticeId = await createInAppNotification({
+            recipient_user_id: recipientUserId, notification_type: "salon_appointment_new",
+            title: "Нова заявка до салону", body: salonBody,
+            data: { appointment_id: created.id, partner_profile_id: salonProfileId },
+            dedupe_key: "salon-appointment-new:" + created.id + ":" + recipientUserId,
+          });
+          await sendTrackedTelegramNotification(salonNoticeId, recipientUserId, "🏢 " + salonBody);
+        }
+      }
       return { ok: true, id: created.id };
     }
 
