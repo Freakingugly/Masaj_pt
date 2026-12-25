@@ -343,6 +343,57 @@ async function partnerManagedSpecialistIds(user: Any): Promise<string[]> {
   if (linkError) throw dbError(linkError);
   return [...new Set((links ?? []).map((x: Any) => x.specialist_id))];
 }
+async function notifySalonTeamForAppointment(
+  appointment: Any,
+  notificationType: string,
+  title: string,
+  body: string,
+  dedupeKey: string,
+  excludedUserIds: Array<string | null | undefined> = [],
+): Promise<void> {
+  // Salon-owned services identify which salon the booking belongs to. Personal
+  // specialist services have no assignment and must not notify an unrelated salon.
+  const { data: assignments, error: assignmentError } = await sb.from("partner_salon_service_specialists")
+    .select("partner_profile_id").eq("specialist_id", appointment.specialist_id)
+    .eq("service_id", appointment.service_id).eq("is_active", true);
+  if (assignmentError) {
+    console.error("salon appointment assignment lookup failed", assignmentError);
+    return;
+  }
+  const profileIds = [...new Set((assignments ?? []).map((row: Any) => String(row.partner_profile_id)))];
+  if (!profileIds.length) return;
+  const [profilesResult, membersResult] = await Promise.all([
+    sb.from("partner_profiles").select("id,owner_user_id,display_name")
+      .in("id", profileIds).eq("partner_type", "salon_spa_studio").eq("status", "approved"),
+    sb.from("partner_members").select("partner_profile_id,user_id")
+      .in("partner_profile_id", profileIds).eq("status", "active").in("member_role", ["owner", "manager"]),
+  ]);
+  if (profilesResult.error || membersResult.error) {
+    console.error("salon appointment recipients lookup failed", profilesResult.error ?? membersResult.error);
+    return;
+  }
+  const excluded = new Set(excludedUserIds.filter(Boolean).map(String));
+  for (const profile of profilesResult.data ?? []) {
+    const recipients = new Set<string>();
+    if (profile.owner_user_id) recipients.add(String(profile.owner_user_id));
+    for (const member of membersResult.data ?? []) {
+      if (member.partner_profile_id === profile.id) recipients.add(String(member.user_id));
+    }
+    for (const recipientUserId of recipients) {
+      if (excluded.has(recipientUserId)) continue;
+      const salonName = profile.display_name || "вашого салону";
+      const salonBody = `Салон «${salonName}»: ${body}`;
+      const noticeId = await createInAppNotification({
+        recipient_user_id: recipientUserId, notification_type: notificationType,
+        title, body: salonBody,
+        data: { appointment_id: appointment.id, partner_profile_id: profile.id },
+        dedupe_key: dedupeKey + ":" + profile.id + ":" + recipientUserId,
+      });
+      await sendTrackedTelegramNotification(noticeId, recipientUserId, "🏢 " + salonBody);
+    }
+  }
+}
+
 async function requireSalonManager(user: Any, profileId: string): Promise<Any> {
   need(user, ["partner"]);
   const { data, error } = await sb.from("partner_members")
@@ -2304,6 +2355,14 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         dedupe_key: dedupeKey,
       });
       await sendTrackedTelegramNotification(notificationId, recipientId, "🔔 " + notificationBody);
+      if (patientAccess) {
+        await notifySalonTeamForAppointment(
+          L.a, "salon_appointment_reschedule_requested", "Запит на перенесення запису",
+          `Пацієнт пропонує перенести запис на ${fmtDate(date)} о ${start}.`,
+          "salon-appointment-reschedule-request:" + id + ":" + patch.reschedule_requested_at,
+          [user.id, L.specialist?.user_id],
+        );
+      }
       return { ok: true, status: "pending", notification_created: !!notificationId };
     }
 
@@ -2403,6 +2462,12 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         });
         await sendTrackedTelegramNotification(cancelNoticeId, L.specialistUser.id, "⚠️ " + cancelBody);
       }
+      await notifySalonTeamForAppointment(
+        L.a, "salon_appointment_cancelled", "Пацієнт скасував запис",
+        `Пацієнт скасував запис на ${fmtDate(L.a.appointment_date)} о ${hhmm(L.a.start_time)} · ${L.service?.title ?? "Послуга"}.`,
+        "salon-appointment-cancelled:" + id,
+        [user.id, L.specialist?.user_id],
+      );
       return { ok: true };
     }
 
