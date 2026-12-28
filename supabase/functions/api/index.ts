@@ -1391,7 +1391,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         .select("id,partner_profile_id,invited_by_user_id,invite_method,status,expires_at,created_at,partner_profiles(display_name,partner_type)")
         .eq("invite_method", "email").eq("target_email_normalized", email).eq("status", "pending").gt("expires_at", now));
       const phone = user.phone ? normalizePhone(String(user.phone)) : null;
-      if (phone) receivedQueries.push(sb.from("partner_invitations")
+      if (user.phone_verified_at && phone) receivedQueries.push(sb.from("partner_invitations")
         .select("id,partner_profile_id,invited_by_user_id,invite_method,status,expires_at,created_at,partner_profiles(display_name,partner_type)")
         .eq("invite_method", "phone").eq("target_phone_normalized", phone).eq("status", "pending").gt("expires_at", now));
       const receivedResults = await Promise.all(receivedQueries);
