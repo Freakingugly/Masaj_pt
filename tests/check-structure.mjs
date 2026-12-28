@@ -845,3 +845,8 @@ const staffDecisionSource = apiSource.slice(apiSource.indexOf('case "POST /staff
 assert.ok(staffDecisionSource.includes("notifySalonTeamForAppointment") && staffDecisionSource.includes("salon_appointment_confirmed") && staffDecisionSource.includes("salon_appointment_rejected"), "Salon owners and active managers receive tracked notifications when a team booking is confirmed or rejected");
 const rescheduleResponseSource = apiSource.slice(apiSource.indexOf('case "POST /appointments/reschedule-request/respond"'), apiSource.indexOf('case "POST /appointments/cancel"'));
 assert.ok(rescheduleResponseSource.includes("salon_appointment_reschedule_rejected") && rescheduleResponseSource.includes("salon_appointment_reschedule_accepted") && (rescheduleResponseSource.match(/notifySalonTeamForAppointment/g) || []).length === 2, "Salon owners and active managers receive tracked notifications when a reschedule request is accepted or rejected");
+
+const partnerTeamRoleAction = partnerModule.slice(partnerModule.indexOf("else if(action==='member-role')"), partnerModule.indexOf("else if(action==='copy-link')"));
+assert.ok(partnerTeamRoleAction.includes("await load();") && !partnerTeamRoleAction.includes("await loadTeam(profileId);"), "Changing or removing a salon team member refreshes the full partner team access list");
+const partnerSpecialistRemovalAction = partnerModule.slice(partnerModule.indexOf("else if(action==='remove-specialist')"), partnerModule.indexOf("else if(action==='accept')"));
+assert.ok(partnerSpecialistRemovalAction.includes("await load();") && !partnerSpecialistRemovalAction.includes("await loadTeam(profileId);"), "Unlinking a specialist refreshes the shared team selector and removes stale schedule access from the UI");
