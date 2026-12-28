@@ -477,7 +477,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const reviews = reviewsResult.data ?? [];
       const completed = (appointmentsResult.data ?? []).filter((a: Any) => a.status === "completed").length;
       const average = reviews.length ? Math.round(reviews.reduce((sum: number, r: Any) => sum + Number(r.rating), 0) / reviews.length * 10) / 10 : null;
-      return { profile: { full_name: account.data?.full_name ?? user.full_name, email: account.data?.email ?? null, phone: account.data?.phone ?? null, phone_verified_at: account.data?.phone_verified_at ?? null, registered_at: account.data?.created_at ?? null, rating_average: average, rating_count: reviews.length } };
+      return { profile: { full_name: account.data?.full_name ?? user.full_name, email: account.data?.email ?? null, phone: account.data?.phone ?? null, phone_verified_at: account.data?.phone_verified_at ?? null, registered_at: account.data?.created_at ?? null, completed_services: completed, rating_average: average, rating_count: reviews.length } };
     }
 
     case "GET /staff/patient-profile": {
