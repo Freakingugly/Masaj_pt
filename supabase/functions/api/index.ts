@@ -1958,6 +1958,9 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         sb.from("training_course_sessions").select("id,course_id,starts_at,ends_at,location,delivery_mode,capacity,status").eq("status","scheduled").gte("starts_at",new Date().toISOString()).order("starts_at"),
         sb.from("training_course_enrollments").select("id,course_id,session_id,status").in("status",["new","approved"]),
       ]);
+      for (const result of [sp, sv, ss, reviewRows, chargedRows, salonRows, teamRows, salonServiceRows, salonServiceSpecialistRows, brandRows, brandProductRows, centerRows, courseRows, instructorRows, sessionRows, enrollmentRows]) {
+        if (result.error) throw dbError(result.error);
+      }
       const activeSpecialistIds = new Set((sp.data ?? []).map((specialist: Any) => specialist.id));
       const activeLinks = (ss.data ?? []).filter((link: Any) => activeSpecialistIds.has(link.specialist_id));
       const linkedIds = new Set(activeLinks.map((link: Any) => link.service_id));
