@@ -878,3 +878,4 @@ for (const routeMatch of adminRouteCases) {
 }
 assert.deepEqual(moderatorAdminRoutes.sort(), ["/admin/partner-application/review", "/admin/partner-applications", "/admin/support", "/admin/support/reply"].sort(), "Moderators are limited to partner application review and support; all other admin endpoints remain admin-only");
 assert.ok(js.includes("moderator:[['moderation'") && !/moderator:\[[^\]]*\['admin'/.test(js), "Moderator navigation exposes moderation/support but never the administrator panel");
+assert.ok(js.includes("profile.status==='approved'") && navigationActionsModule.includes("profile.status==='approved'") && partnerModule.includes("Кабінет навчального центру стане доступним після схвалення"), "Training-center navigation and entry actions are shown only after partner profile approval");
