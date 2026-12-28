@@ -2399,6 +2399,12 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
           dedupe_key: "appointment-reschedule-rejected:" + id + ":" + (row.reschedule_requested_at || row.reschedule_proposed_date + ":" + row.reschedule_proposed_start_time),
         });
         await sendTrackedTelegramNotification(rejectedNoticeId, requesterId, "❌ " + rejectedBody);
+        await notifySalonTeamForAppointment(
+          row, "salon_appointment_reschedule_rejected", "Перенесення запису відхилено",
+          "Запит на перенесення запису відхилено. Поточний час запису не змінився.",
+          "salon-appointment-reschedule-rejected:" + id + ":" + (row.reschedule_requested_at || row.reschedule_proposed_date + ":" + row.reschedule_proposed_start_time),
+          [user.id, L.specialist?.user_id, requesterId],
+        );
         return { ok: true, status: "rejected", notification_created: !!rejectedNoticeId };
       }
       const date = row.reschedule_proposed_date;
@@ -2437,6 +2443,12 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         await sendTrackedTelegramNotification(noticeId, target.id, "✅ " + acceptedBody);
         return !!noticeId;
       }));
+      await notifySalonTeamForAppointment(
+        row, "salon_appointment_reschedule_accepted", "Перенесення запису погоджено",
+        "Новий час запису: " + fmtDate(date) + " о " + start + ".",
+        "salon-appointment-reschedule-accepted:" + id + ":" + (row.reschedule_requested_at || date + ":" + start),
+        [user.id, L.specialist?.user_id, row.patient_user_id],
+      );
       return { ok: true, status: "accepted", appointment: accepted, notifications_created: acceptedNotices.filter(Boolean).length };
     }
 
@@ -2566,6 +2578,16 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
           });
           await sendTrackedTelegramNotification(noticeId, loaded.patient.id, (decision === "confirm" ? "✅ " : "❌ ") + noticeBody);
         }
+        await notifySalonTeamForAppointment(
+          data,
+          decision === "confirm" ? "salon_appointment_confirmed" : "salon_appointment_rejected",
+          decision === "confirm" ? "Запис підтверджено" : "Запис відхилено",
+          decision === "confirm"
+            ? `Запис підтверджено на ${fmtDate(data.appointment_date)} о ${hhmm(data.start_time)}.`
+            : `Запис на ${fmtDate(data.appointment_date)} о ${hhmm(data.start_time)} відхилено.` + (reason ? ` Причина: ${reason}` : ""),
+          "salon-appointment-decision:" + appointmentId + ":" + status,
+          [user.id, loaded.specialist?.user_id, loaded.patient?.id],
+        );
         return { ok: true };
       }
       const res = await decideAppointment(user, appointmentId, decision, str(body.reason, 300, "Причина"));
