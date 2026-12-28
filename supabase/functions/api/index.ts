@@ -467,7 +467,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     case "GET /patient/profile": {
       need(user, ["patient", "partner"]);
       const [account, appointmentsResult, reviewsResult] = await Promise.all([
-        sb.from("users").select("full_name,email,phone,created_at").eq("id", user.id).maybeSingle(),
+        sb.from("users").select("full_name,email,phone,phone_verified_at,created_at").eq("id", user.id).maybeSingle(),
         sb.from("appointments").select("id,status").eq("patient_user_id", user.id),
         sb.from("patient_reviews").select("rating").eq("patient_user_id", user.id),
       ]);
@@ -477,7 +477,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const reviews = reviewsResult.data ?? [];
       const completed = (appointmentsResult.data ?? []).filter((a: Any) => a.status === "completed").length;
       const average = reviews.length ? Math.round(reviews.reduce((sum: number, r: Any) => sum + Number(r.rating), 0) / reviews.length * 10) / 10 : null;
-      return { profile: { full_name: account.data?.full_name ?? user.full_name, email: account.data?.email ?? null, phone: account.data?.phone ?? null, registered_at: account.data?.created_at ?? null, completed_services: completed, rating_average: average, rating_count: reviews.length } };
+      return { profile: { full_name: account.data?.full_name ?? user.full_name, email: account.data?.email ?? null, phone: account.data?.phone ?? null, phone_verified_at: account.data?.phone_verified_at ?? null, registered_at: account.data?.created_at ?? null, completed_services: completed, rating_average: average, rating_count: reviews.length } };
     }
 
     case "GET /staff/patient-profile": {
@@ -759,7 +759,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const inviteUrl = "https://masaj-pt.pages.dev/#partner_invite=" + token;
       let targetUser: Any = null;
       if (targetPhone) {
-        const { data, error: targetError } = await sb.from("users").select("id,telegram_id,phone").eq("phone", targetPhone).maybeSingle();
+        const { data, error: targetError } = await sb.from("users").select("id,telegram_id,phone").eq("phone", targetPhone).not("phone_verified_at", "is", null).maybeSingle();
         if (targetError) throw dbError(targetError);
         targetUser = data;
       } else {
@@ -932,7 +932,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const fullName = str(body.full_name,160,"Ім’я викладача",true)!;
       const phone = normalizePhone(str(body.phone,30,"Телефон викладача",true)!);
       if (!phone) throw bad("Вкажіть коректний номер телефону викладача");
-      const { data: targetUser, error: userError } = await sb.from("users").select("id,telegram_id").eq("phone",phone).maybeSingle();
+      const { data: targetUser, error: userError } = await sb.from("users").select("id,telegram_id").eq("phone",phone).not("phone_verified_at","is",null).maybeSingle();
       if (userError) throw dbError(userError);
       const tokenBytes = crypto.getRandomValues(new Uint8Array(24));
       const token = [...tokenBytes].map((b)=>b.toString(16).padStart(2,"0")).join("");
@@ -988,7 +988,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (error) throw dbError(error);
       if (!instructor || instructor.invite_status !== "pending" || !instructor.invite_expires_at || new Date(instructor.invite_expires_at).getTime() < Date.now()) throw new HttpError(404,"Запрошення викладача не знайдено або воно вже не діє");
       const phone = normalizePhone(user.phone || "");
-      if (!phone || phone !== instructor.phone_normalized) throw new HttpError(403,"Увійдіть у Masaj.pt та підтвердіть саме той номер телефону, на який надійшло запрошення");
+      if (!user.phone_verified_at || !phone || phone !== instructor.phone_normalized) throw new HttpError(403,"Увійдіть у Masaj.pt та підтвердіть саме той номер телефону, на який надійшло запрошення");
       const profile = Array.isArray(instructor.partner_profiles) ? instructor.partner_profiles[0] : instructor.partner_profiles;
       if (profile?.partner_type !== "training_center" || profile.status !== "approved") throw new HttpError(403,"Навчальний центр недоступний");
       const { data: claimedInvite, error: updateError } = await sb.from("training_center_instructors").update({user_id:user.id,invite_status:"accepted",invite_token_hash:null,invite_expires_at:null,updated_at:new Date().toISOString()}).eq("id",instructor.id).eq("invite_token_hash",hash).eq("invite_status","pending").select("id").maybeSingle();
@@ -1391,7 +1391,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         .select("id,partner_profile_id,invited_by_user_id,invite_method,status,expires_at,created_at,partner_profiles(display_name,partner_type)")
         .eq("invite_method", "email").eq("target_email_normalized", email).eq("status", "pending").gt("expires_at", now));
       const phone = user.phone ? normalizePhone(String(user.phone)) : null;
-      if (phone) receivedQueries.push(sb.from("partner_invitations")
+      if (user.phone_verified_at && phone) receivedQueries.push(sb.from("partner_invitations")
         .select("id,partner_profile_id,invited_by_user_id,invite_method,status,expires_at,created_at,partner_profiles(display_name,partner_type)")
         .eq("invite_method", "phone").eq("target_phone_normalized", phone).eq("status", "pending").gt("expires_at", now));
       const receivedResults = await Promise.all(receivedQueries);
@@ -1513,7 +1513,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         if (!target) throw bad("Вкажіть коректний номер телефону");
         if (user.phone && normalizePhone(String(user.phone)) === target) throw bad("Не можна запросити самого себе");
         values.target_phone_normalized = target;
-        const found = await sb.from("users").select("id,phone,telegram_id").not("phone", "is", null).limit(1000);
+        const found = await sb.from("users").select("id,phone,telegram_id").not("phone", "is", null).not("phone_verified_at", "is", null).limit(1000);
         if (found.error) throw dbError(found.error);
         targetUser = (found.data ?? []).find((row: Any) => normalizePhone(String(row.phone)) === target) ?? null;
       } else {
@@ -1595,7 +1595,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const invitationEmail = invitation.admin_target_email || invitation.target_email_normalized;
       if (invitationEmail && user.email && String(user.email).trim().toLowerCase() !== String(invitationEmail).trim().toLowerCase()) throw new HttpError(403, "Email вашого профілю не збігається з адресою запрошення. Відкрийте запрошення у правильному акаунті або зверніться до адміністратора.");
       if (invitation.invite_method === "email" && (!user.email_verified_at || String(user.email ?? "").trim().toLowerCase() !== invitation.target_email_normalized)) throw new HttpError(403, "Увійдіть в акаунт із підтвердженою поштою, на яку надіслано запрошення");
-      if (invitation.invite_method === "phone" && (!user.phone || normalizePhone(String(user.phone)) !== invitation.target_phone_normalized)) throw new HttpError(403, "Номер телефону профілю не збігається із запрошенням");
+      if (invitation.invite_method === "phone" && (!user.phone_verified_at || !user.phone || normalizePhone(String(user.phone)) !== invitation.target_phone_normalized)) throw new HttpError(403, "Номер телефону профілю не збігається із запрошенням");
       const { data: existing, error: existingError } = await sb.from("partner_members")
         .select("id,status").eq("partner_profile_id", invitation.partner_profile_id).eq("user_id", user.id).maybeSingle();
       if (existingError) throw dbError(existingError);
@@ -1681,7 +1681,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       } else {
         const phone = normalizePhone(target);
         if (!phone) throw bad("Вкажіть коректний номер телефону");
-        const { data: rows, error } = await sb.from("users").select("id,telegram_id,full_name,email,phone").not("phone", "is", null).limit(2000);
+        const { data: rows, error } = await sb.from("users").select("id,telegram_id,full_name,email,phone").not("phone", "is", null).not("phone_verified_at", "is", null).limit(2000);
         if (error) throw dbError(error);
         const found = (rows ?? []).find((x: Any) => normalizePhone(String(x.phone)) === phone);
         userQuery = Promise.resolve({ data: found ?? null, error: null });
@@ -1925,7 +1925,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
 
     case "GET /me": {
       const sp = [...STAFF, "partner"].includes(user.role) ? await mySpecialist(user) : null;
-      return { user: { id: user.id, telegram_id: user.telegram_id, full_name: user.full_name, phone: user.phone, role: user.role, email: user.email ?? null }, specialist_id: sp?.id ?? null };
+      return { user: { id: user.id, telegram_id: user.telegram_id, full_name: user.full_name, phone: user.phone, phone_verified_at: user.phone_verified_at ?? null, role: user.role, email: user.email ?? null }, specialist_id: sp?.id ?? null };
     }
 
     case "GET /catalog": {
@@ -2083,7 +2083,13 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         if (error.code === "23P01") throw new HttpError(409, "Цей час щойно забронював інший клієнт");
         throw dbError(error);
       }
-      await sb.from("users").update({ full_name: fullName, phone }).eq("id", user.id);
+      const accountUpdate: Any = { full_name: fullName };
+      if (phone !== normalizePhone(String(user.phone ?? ""))) {
+        accountUpdate.phone = phone;
+        accountUpdate.phone_verified_at = null;
+      }
+      const { error: accountUpdateError } = await sb.from("users").update(accountUpdate).eq("id", user.id);
+      if (accountUpdateError) throw dbError(accountUpdateError);
       await audit(user.telegram_id, "appointment_created", created.id, { date, start });
 
       const L = await loadAppointment(created.id);
@@ -2156,6 +2162,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
           service_title: L.service?.title ?? L.a.service_title_snapshot, specialist_name: L.specialist?.display_name,
           patient_name: L.a.patient_full_name, is_patient: L.a.patient_user_id === user.id,
           is_specialist: L.specialist?.user_id === user.id,
+          can_close: ["specialist", "partner"].includes(user.role) && (L.specialist?.user_id === user.id || (user.role === "partner" && await canManagePartnerSpecialist(user, L.a.specialist_id))),
           chat_closed_at: L.a.chat_closed_at ?? null, chat_delete_at: L.a.chat_delete_at ?? null,
           has_review: !!review },
         messages: (data ?? []).map((m: Any) => ({ ...m, sender_name: names.get(m.sender_user_id) ?? "Користувач", mine: m.sender_user_id === user.id })),
@@ -3650,7 +3657,7 @@ Deno.serve(async (req) => {
       const { data: emailOwner, error: emailError } = await sb.from("users").select("id").ilike("email", email).maybeSingle();
       if (emailError) throw dbError(emailError);
       if (emailOwner) throw new HttpError(409, "Профіль із цією поштою вже існує. Якщо ви раніше користувалися Masaj.pt через Telegram, відкрийте застосунок у Telegram та прив’яжіть підтверджену пошту в профілі — не створюйте другий профіль.");
-      const { data: phoneRows, error: phoneError } = await sb.from("users").select("id,phone").not("phone", "is", null).limit(5000);
+      const { data: phoneRows, error: phoneError } = await sb.from("users").select("id,phone").not("phone", "is", null).not("phone_verified_at", "is", null).limit(5000);
       if (phoneError) throw dbError(phoneError);
       if ((phoneRows ?? []).some((row: Any) => row.id && row.phone && normalizePhone(String(row.phone)) === phone)) {
         throw new HttpError(409, "Профіль із таким телефоном уже існує. Якщо це ваш Telegram-профіль, прив’яжіть до нього пошту в Telegram, щоб не створювати дублікат.");
