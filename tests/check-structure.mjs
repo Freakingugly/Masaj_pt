@@ -865,7 +865,7 @@ for (const routeMatch of adminRouteCases) {
   const nextRoute = apiSource.indexOf('case "', routeStart);
   const routeBody = apiSource.slice(routeStart, nextRoute < 0 ? apiSource.length : nextRoute);
   const guard = routeBody.match(/need\(user,\s*\[([^\]]+)\]\)/);
-  assert.ok(guard, \`Admin endpoint \${routeMatch[1]} must declare an explicit role guard\`);
+  assert.ok(guard, "Admin endpoint " + routeMatch[1] + " must declare an explicit role guard");
   if (guard[1].includes('"moderator"')) moderatorAdminRoutes.push(routeMatch[1]);
 }
 assert.deepEqual(moderatorAdminRoutes.sort(), ["/admin/partner-application/review", "/admin/partner-applications", "/admin/support", "/admin/support/reply"].sort(), "Moderators are limited to partner application review and support; all other admin endpoints remain admin-only");
