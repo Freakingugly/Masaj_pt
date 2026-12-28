@@ -467,7 +467,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     case "GET /patient/profile": {
       need(user, ["patient", "partner"]);
       const [account, appointmentsResult, reviewsResult] = await Promise.all([
-        sb.from("users").select("full_name,email,phone,created_at").eq("id", user.id).maybeSingle(),
+        sb.from("users").select("full_name,email,phone,phone_verified_at,created_at").eq("id", user.id).maybeSingle(),
         sb.from("appointments").select("id,status").eq("patient_user_id", user.id),
         sb.from("patient_reviews").select("rating").eq("patient_user_id", user.id),
       ]);
@@ -477,7 +477,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const reviews = reviewsResult.data ?? [];
       const completed = (appointmentsResult.data ?? []).filter((a: Any) => a.status === "completed").length;
       const average = reviews.length ? Math.round(reviews.reduce((sum: number, r: Any) => sum + Number(r.rating), 0) / reviews.length * 10) / 10 : null;
-      return { profile: { full_name: account.data?.full_name ?? user.full_name, email: account.data?.email ?? null, phone: account.data?.phone ?? null, registered_at: account.data?.created_at ?? null, completed_services: completed, rating_average: average, rating_count: reviews.length } };
+      return { profile: { full_name: account.data?.full_name ?? user.full_name, email: account.data?.email ?? null, phone: account.data?.phone ?? null, phone_verified_at: account.data?.phone_verified_at ?? null, registered_at: account.data?.created_at ?? null, rating_average: average, rating_count: reviews.length } };
     }
 
     case "GET /staff/patient-profile": {
@@ -1925,7 +1925,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
 
     case "GET /me": {
       const sp = [...STAFF, "partner"].includes(user.role) ? await mySpecialist(user) : null;
-      return { user: { id: user.id, telegram_id: user.telegram_id, full_name: user.full_name, phone: user.phone, role: user.role, email: user.email ?? null }, specialist_id: sp?.id ?? null };
+      return { user: { id: user.id, telegram_id: user.telegram_id, full_name: user.full_name, phone: user.phone, phone_verified_at: user.phone_verified_at ?? null, role: user.role, email: user.email ?? null }, specialist_id: sp?.id ?? null };
     }
 
     case "GET /catalog": {
@@ -2083,7 +2083,13 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         if (error.code === "23P01") throw new HttpError(409, "Цей час щойно забронював інший клієнт");
         throw dbError(error);
       }
-      await sb.from("users").update({ full_name: fullName, phone }).eq("id", user.id);
+      const accountUpdate: Any = { full_name: fullName };
+      if (phone !== normalizePhone(String(user.phone ?? ""))) {
+        accountUpdate.phone = phone;
+        accountUpdate.phone_verified_at = null;
+      }
+      const { error: accountUpdateError } = await sb.from("users").update(accountUpdate).eq("id", user.id);
+      if (accountUpdateError) throw dbError(accountUpdateError);
       await audit(user.telegram_id, "appointment_created", created.id, { date, start });
 
       const L = await loadAppointment(created.id);
