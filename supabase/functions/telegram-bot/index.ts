@@ -218,7 +218,7 @@ async function onMessage(msg: Any) {
     }
     if (state.state === "awaiting_phone_verification") {
       const { data: duplicatePhone, error: duplicateError } = await sb.from("users")
-        .select("id").eq("phone", phone).neq("id", user.id).limit(1).maybeSingle();
+        .select("id").eq("phone", phone).not("phone_verified_at", "is", null).neq("id", user.id).limit(1).maybeSingle();
       if (duplicateError) {
         console.error("phone verification duplicate lookup failed", duplicateError);
         await tg("sendMessage", { chat_id: from.id, text: "Не вдалося перевірити номер. Спробуйте ще раз трохи пізніше." });
