@@ -801,7 +801,7 @@ assert.ok(patientModule.includes("const phoneAction=p.phone_verified_at?'':S.me?
 
 
 assert.ok(html.includes('telegram-web-app.js" defer') && html.includes('supabase-js@2" defer') && html.includes('tus.min.js" defer'), "Third-party scripts are deferred so they do not block HTML parsing");
-assert.ok(html.includes('app.js?v=20261223.02'), "Optimized startup code uses a fresh cache version so browsers load the updated script");
+assert.ok(html.includes('app.js?v=20261228.02'), "Optimized startup code uses a fresh cache version so browsers load the updated script");
 
 assert.equal((fkIndexMigration.match(/create index if not exists/g) || []).length, 12, "All 12 foreign-key indexes reported missing by Supabase Performance Advisor are tracked in migration history");
 
