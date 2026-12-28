@@ -480,7 +480,7 @@ async function canManagePartnerAppointment(user: Any, appointment: Any): Promise
   }
   // Legacy appointments have no persisted salon ID; retain the old active-team
   // check rather than guessing which salon originally owned the booking.
-  return await canManagePartnerAppointment(user, appointment);
+  return await canManagePartnerSpecialist(user, appointment.specialist_id);
 }
 
 async function partnerAppointmentSpecialistIds(user: Any): Promise<string[]> {
@@ -2609,7 +2609,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         if (!allowedIds.length) return { appointments: [], has_more: false, next_offset: offset };
         qb = qb.in("specialist_id", allowedIds);
         if (q.get("specialist_id")) {
-          const requested = await targetSpecialistId(user, q.get("specialist_id"));
+          const requested = user.role === "partner" ? uuid(q.get("specialist_id")) : await targetSpecialistId(user, q.get("specialist_id"));
           if (!allowedIds.includes(requested)) throw new HttpError(403, "Немає доступу до цього спеціаліста");
           qb = qb.eq("specialist_id", requested);
         }
