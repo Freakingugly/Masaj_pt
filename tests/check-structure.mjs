@@ -797,7 +797,7 @@ assert.ok(partnerModule.includes("const accepted=await api('/partner/invitations
 
 assert.ok(js.includes('Підтвердити номер телефону') && js.includes('start=verifyphone') && js.includes('account-security-actions'), "Phone confirmation is shown beside the Telegram-linked account/security controls");
 assert.ok(js.includes('const phoneVerifiedAt=S.me?.user?.phone_verified_at') && js.includes('const phoneConfirmAction=phoneVerifiedAt?') && js.includes('const phoneConfirmButton=phoneVerifiedAt?'), "Account security phone confirmation actions are hidden only after the phone is verified");
-assert.ok(patientModule.includes("(p.phone_verified_at?'':'<div class=") && patientModule.includes("profile-contact-actions"), "Patient profile hides phone confirmation only after the phone is verified");
+assert.ok(patientModule.includes("const phoneAction=p.phone_verified_at?'':S.me?.user?.telegram_id?") && patientModule.includes("profile-contact-actions") && patientModule.includes("Для підтвердження номера потрібен Telegram"), "Patient profile only offers Telegram phone confirmation when a Telegram account is linked");
 
 
 assert.ok(html.includes('telegram-web-app.js" defer') && html.includes('supabase-js@2" defer') && html.includes('tus.min.js" defer'), "Third-party scripts are deferred so they do not block HTML parsing");
