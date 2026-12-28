@@ -1,15 +1,15 @@
 # Database migration history
 
-Audit date: 2026-12-16.
+Audit date: 2026-12-28.
 
 ## Reconciliation result
 
-- SQL migration files in `supabase/migrations/`: 25.
-- Rows returned by the Supabase migration history: 25.
-- Missing migration versions in the database: none.
+- SQL migration files in `supabase/migrations/`: 51 (including the salon appointment migration in the current release branch).
+- Rows returned by the Supabase migration history: 51.
+- Missing migration versions in the database: none after PR #120 is merged.
 - Database versions without a matching repository file: none.
-- Version/timestamp mismatches: none.
-- All 25 versions are aligned between GitHub and Supabase, including `20261216102946_api_rate_limits_and_antispam`.
+- Version/timestamp mismatches: none after PR #120 is merged.
+- The migration `20261228122825_persist_salon_on_appointments` is applied in production and is included in the current release branch; it adds `appointments.partner_profile_id` and updates the atomic booking RPC.
 
 Four historical rows have a different descriptive `name` value in Supabase than the current filename suffix:
 
