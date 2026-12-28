@@ -313,7 +313,7 @@ async function chatAppointment(user: Any, id: string): Promise<Any> {
   if (!L) throw new HttpError(404, "Запис не знайдено");
   const patientAccess = ["patient", "partner", "specialist"].includes(user.role) && L.a.patient_user_id === user.id;
   const specialistAccess = ["specialist", "partner"].includes(user.role) && L.specialist?.user_id === user.id;
-  const partnerManagerAccess = await canManagePartnerSpecialist(user, L.a.specialist_id);
+  const partnerManagerAccess = await canManagePartnerAppointment(user, L.a);
   const adminAccess = user.role === "admin";
   if (!patientAccess && !specialistAccess && !partnerManagerAccess && !adminAccess) throw new HttpError(403, "Немає доступу до цього чату");
   return L;
@@ -462,6 +462,52 @@ async function canManagePartnerSpecialist(user: Any, specialistId: string): Prom
   const ids = await partnerManagedSpecialistIds(user);
   return ids.includes(specialistId);
 }
+
+async function canManagePartnerAppointment(user: Any, appointment: Any): Promise<boolean> {
+  if (user.role !== "partner") return false;
+  const own = await mySpecialist(user);
+  if (own?.id === appointment.specialist_id) return true;
+  if (appointment.partner_profile_id) {
+    const [membership, profile] = await Promise.all([
+      sb.from("partner_members").select("id").eq("partner_profile_id", appointment.partner_profile_id)
+        .eq("user_id", user.id).eq("status", "active").in("member_role", ["owner", "manager"]).maybeSingle(),
+      sb.from("partner_profiles").select("id").eq("id", appointment.partner_profile_id)
+        .eq("partner_type", "salon_spa_studio").eq("status", "approved").maybeSingle(),
+    ]);
+    if (membership.error) throw dbError(membership.error);
+    if (profile.error) throw dbError(profile.error);
+    if (membership.data && profile.data) return true;
+  }
+  // Legacy appointments have no persisted salon ID; retain the old active-team
+  // check rather than guessing which salon originally owned the booking.
+  return await canManagePartnerSpecialist(user, appointment.specialist_id);
+}
+
+async function partnerAppointmentSpecialistIds(user: Any): Promise<string[]> {
+  if (user.role !== "partner") return [];
+  const activeTeamIds = await partnerManagedSpecialistIds(user);
+  const { data: memberships, error: membershipError } = await sb.from("partner_members")
+    .select("partner_profile_id").eq("user_id", user.id).eq("status", "active").in("member_role", ["owner", "manager"]);
+  if (membershipError) throw dbError(membershipError);
+  const profileIds = [...new Set((memberships ?? []).map((row: Any) => row.partner_profile_id))];
+  if (!profileIds.length) return activeTeamIds;
+  const { data: profiles, error: profileError } = await sb.from("partner_profiles").select("id")
+    .in("id", profileIds).eq("partner_type", "salon_spa_studio").eq("status", "approved");
+  if (profileError) throw dbError(profileError);
+  const approvedIds = (profiles ?? []).map((row: Any) => row.id);
+  if (!approvedIds.length) return activeTeamIds;
+  const specialistIds = new Set<string>(activeTeamIds);
+  const pageSize = 500;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data: appointments, error: appointmentsError } = await sb.from("appointments").select("specialist_id")
+      .in("partner_profile_id", approvedIds).range(offset, offset + pageSize - 1);
+    if (appointmentsError) throw dbError(appointmentsError);
+    for (const appointment of appointments ?? []) specialistIds.add(appointment.specialist_id);
+    if (!appointments || appointments.length < pageSize) break;
+  }
+  return [...specialistIds];
+}
+
 async function targetSpecialistId(user: Any, requested: unknown): Promise<string> {
   if (["specialist", "partner"].includes(user.role)) {
     const own = await mySpecialist(user);
@@ -513,14 +559,14 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       need(user, [...STAFF, "partner"]);
       const appointmentId = uuid(q.get("appointment_id"));
       const { data: appointment, error: appointmentError } = await sb.from("appointments")
-        .select("id,patient_user_id,patient_full_name,specialist_id").eq("id", appointmentId).maybeSingle();
+        .select("id,patient_user_id,patient_full_name,specialist_id,partner_profile_id").eq("id", appointmentId).maybeSingle();
       if (appointmentError) throw dbError(appointmentError);
       if (!appointment) throw new HttpError(404, "Запис не знайдено");
       if (user.role === "specialist") {
         const specialist = await mySpecialist(user);
-        if ((!specialist || specialist.id !== appointment.specialist_id) && !(await canManagePartnerSpecialist(user, appointment.specialist_id)))
+        if ((!specialist || specialist.id !== appointment.specialist_id) && !(await canManagePartnerAppointment(user, appointment)))
           throw new HttpError(403, "Немає доступу до профілю цього пацієнта");
-      } else if (user.role === "partner" && !(await canManagePartnerSpecialist(user, appointment.specialist_id))) {
+      } else if (user.role === "partner" && !(await canManagePartnerAppointment(user, appointment))) {
         throw new HttpError(403, "Цей пацієнт не належить до записів вашої партнерської команди");
       }
       if (!appointment.patient_user_id) throw new HttpError(404, "Для цього запису немає прив’язаного профілю пацієнта");
@@ -2200,7 +2246,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
           service_title: L.service?.title ?? L.a.service_title_snapshot, specialist_name: L.specialist?.display_name,
           patient_name: L.a.patient_full_name, is_patient: L.a.patient_user_id === user.id,
           is_specialist: L.specialist?.user_id === user.id,
-          can_close: ["specialist", "partner"].includes(user.role) && (L.specialist?.user_id === user.id || (user.role === "partner" && await canManagePartnerSpecialist(user, L.a.specialist_id))),
+          can_close: ["specialist", "partner"].includes(user.role) && (L.specialist?.user_id === user.id || (user.role === "partner" && await canManagePartnerAppointment(user, L.a))),
           chat_closed_at: L.a.chat_closed_at ?? null, chat_delete_at: L.a.chat_delete_at ?? null,
           has_review: !!review },
         messages: (data ?? []).map((m: Any) => ({ ...m, sender_name: names.get(m.sender_user_id) ?? "Користувач", mine: m.sender_user_id === user.id })),
@@ -2212,7 +2258,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const L = await chatAppointment(user, appointmentId);
       const ownsAsPatient = L.a.patient_user_id === user.id && ["patient","partner","specialist","admin"].includes(user.role);
       const ownsAsSpecialist = L.specialist?.user_id === user.id && ["specialist","partner","admin"].includes(user.role);
-      const managesPartnerTeam = user.role === "partner" && await canManagePartnerSpecialist(user, L.a.specialist_id);
+      const managesPartnerTeam = user.role === "partner" && await canManagePartnerAppointment(user, L.a);
       if (!ownsAsPatient && !ownsAsSpecialist && !managesPartnerTeam) {
         throw new HttpError(403, "Немає доступу до цього чату");
       }
@@ -2336,7 +2382,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (!L) throw new HttpError(404, "Запис не знайдено");
       const patientAccess = user.role !== "specialist" && L.a.patient_user_id === user.id;
       const specialistAccess = ["specialist", "partner"].includes(user.role) && L.specialist?.user_id === user.id;
-      const managerAccess = user.role === "admin" || (user.role === "partner" && await canManagePartnerSpecialist(user, L.a.specialist_id));
+      const managerAccess = user.role === "admin" || (user.role === "partner" && await canManagePartnerAppointment(user, L.a));
       if (!patientAccess && !specialistAccess && !managerAccess) throw new HttpError(403, "Немає доступу до цього запису");
       if (!["pending", "confirmed"].includes(L.a.status)) throw bad("Цей запис уже не можна переносити");
       if (patientAccess && minutesUntil(L.a.appointment_date, L.a.start_time) <= CANCEL_MIN_HOURS * 60) throw bad("Пацієнт може запропонувати перенесення лише якщо до початку запису залишається більше ніж 2 години");
@@ -2363,7 +2409,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (!L) throw new HttpError(404, "Запис не знайдено");
       const patientAccess = user.role !== "specialist" && L.a.patient_user_id === user.id;
       const specialistAccess = ["specialist", "partner"].includes(user.role) && L.specialist?.user_id === user.id;
-      const managerAccess = user.role === "admin" || (user.role === "partner" && await canManagePartnerSpecialist(user, L.a.specialist_id));
+      const managerAccess = user.role === "admin" || (user.role === "partner" && await canManagePartnerAppointment(user, L.a));
       if (!patientAccess && !specialistAccess && !managerAccess) throw new HttpError(403, "Немає доступу до цього запису");
       if (!["pending", "confirmed"].includes(L.a.status)) throw bad("Цей запис уже не можна переносити");
       if (patientAccess && minutesUntil(L.a.appointment_date, L.a.start_time) <= CANCEL_MIN_HOURS * 60) throw bad("Пацієнт може запропонувати перенесення лише якщо до початку запису залишається більше ніж 2 години");
@@ -2440,7 +2486,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (!L) throw new HttpError(404, "Запис не знайдено");
       const patientAccess = user.role !== "specialist" && row.patient_user_id === user.id;
       const specialistAccess = ["specialist", "partner"].includes(user.role) && L.specialist?.user_id === user.id;
-      const managerAccess = user.role === "partner" && await canManagePartnerSpecialist(user, row.specialist_id);
+      const managerAccess = user.role === "partner" && await canManagePartnerAppointment(user, row);
       if (!patientAccess && !specialistAccess && !managerAccess) throw new HttpError(403, "Немає доступу до цього запиту");
       const managerRespondingForSpecialist = managerAccess
         && row.reschedule_requested_by === "patient"
@@ -2563,13 +2609,13 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (user.role === "specialist" || user.role === "partner") {
         const own = ["specialist", "partner"].includes(user.role) ? await mySpecialist(user) : null;
         if (user.role === "specialist" && !own) throw new HttpError(404, "Профіль спеціаліста не знайдено");
-        const managedIds = await partnerManagedSpecialistIds(user);
+        const managedIds = await partnerAppointmentSpecialistIds(user);
         const allowedIds = [...new Set([...(own ? [own.id] : []), ...managedIds])];
         if (user.role === "partner") partnerAllowedIds = allowedIds;
         if (!allowedIds.length) return { appointments: [], has_more: false, next_offset: offset };
         qb = qb.in("specialist_id", allowedIds);
         if (q.get("specialist_id")) {
-          const requested = await targetSpecialistId(user, q.get("specialist_id"));
+          const requested = user.role === "partner" ? uuid(q.get("specialist_id")) : await targetSpecialistId(user, q.get("specialist_id"));
           if (!allowedIds.includes(requested)) throw new HttpError(403, "Немає доступу до цього спеціаліста");
           qb = qb.eq("specialist_id", requested);
         }
@@ -2627,7 +2673,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const appointmentId = uuid(body.id);
       const loaded = await loadAppointment(appointmentId);
       if (!loaded) throw new HttpError(404, "Заявку не знайдено");
-      if (await canManagePartnerSpecialist(user, loaded.a.specialist_id)) {
+      if (await canManagePartnerAppointment(user, loaded.a)) {
         if (loaded.a.status !== "pending") throw new HttpError(409, "Заявку вже оброблено");
         const status = decision === "confirm" ? "confirmed" : "rejected";
         const reason = str(body.reason, 300, "Причина");
@@ -3024,10 +3070,10 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (!L) throw new HttpError(404, "Запис не знайдено");
       if (user.role === "specialist") {
         const sp = await mySpecialist(user);
-        if ((!sp || L.a.specialist_id !== sp.id) && !(await canManagePartnerSpecialist(user, L.a.specialist_id)))
+        if ((!sp || L.a.specialist_id !== sp.id) && !(await canManagePartnerAppointment(user, L.a)))
           throw new HttpError(403, "Це не ваш запис і не спеціаліст вашої партнерської команди");
       } else if (user.role === "partner") {
-        if (!(await canManagePartnerSpecialist(user, L.a.specialist_id))) throw new HttpError(403, "Цей спеціаліст не належить до вашої команди");
+        if (!(await canManagePartnerAppointment(user, L.a))) throw new HttpError(403, "Цей спеціаліст не належить до вашої команди");
       } else if (user.role !== "admin") {
         throw new HttpError(403, "Недостатньо прав для зміни статусу");
       }
@@ -3066,15 +3112,15 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const appointmentId = uuid(body.appointment_id);
       const rating = intIn(body.rating, 1, 5, "Оцінка");
       const comment = str(body.comment, 1000, "Коментар");
-      const { data: appointment, error: appointmentError } = await sb.from("appointments").select("id,patient_user_id,specialist_id,status").eq("id", appointmentId).maybeSingle();
+      const { data: appointment, error: appointmentError } = await sb.from("appointments").select("id,patient_user_id,specialist_id,status,partner_profile_id").eq("id", appointmentId).maybeSingle();
       if (appointmentError) throw dbError(appointmentError);
       if (!appointment) throw new HttpError(404, "Запис не знайдено");
       if (appointment.status !== "completed") throw bad("Оцінити пацієнта можна лише після завершеної послуги");
       if (user.role === "specialist") {
         const specialist = await mySpecialist(user);
-        if ((!specialist || specialist.id !== appointment.specialist_id) && !(await canManagePartnerSpecialist(user, appointment.specialist_id)))
+        if ((!specialist || specialist.id !== appointment.specialist_id) && !(await canManagePartnerAppointment(user, appointment)))
           throw new HttpError(403, "Немає доступу до цього запису");
-      } else if (user.role === "partner" && !(await canManagePartnerSpecialist(user, appointment.specialist_id))) {
+      } else if (user.role === "partner" && !(await canManagePartnerAppointment(user, appointment))) {
         throw new HttpError(403, "Цей запис не належить до спеціалістів вашої партнерської команди");
       }
       const { data, error } = await sb.from("patient_reviews").insert({appointment_id:appointment.id,patient_user_id:appointment.patient_user_id,specialist_id:appointment.specialist_id,rating,comment}).select("id,rating,comment,created_at").single();
