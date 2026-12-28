@@ -27,6 +27,7 @@ const eventsModule = await readFile(new URL("../js/modules/events.js", import.me
 const apiSource = await readFile(new URL("../supabase/functions/api/index.ts", import.meta.url), "utf8");
 const fkIndexMigration = await readFile(new URL("../supabase/migrations/20261221083642_add_missing_foreign_key_indexes.sql", import.meta.url), "utf8");
 const phoneVerificationMigration = await readFile(new URL("../supabase/migrations/20261228074833_track_verified_phone_status.sql", import.meta.url), "utf8");
+const salonAppointmentMigration = await readFile(new URL("../supabase/migrations/20261228092600_persist_salon_on_appointments.sql", import.meta.url), "utf8");
 const trainingCenterMigration = await readFile(new URL("../supabase/migrations/20261221094004_training_center_courses.sql", import.meta.url), "utf8");
 const trainingInstructorInviteMigration = await readFile(new URL("../supabase/migrations/20261221094037_training_center_instructor_invites.sql", import.meta.url), "utf8");
 const atomicTrainingEnrollmentMigration = await readFile(new URL("../supabase/migrations/20261221095210_atomic_training_course_enrollment.sql", import.meta.url), "utf8");
@@ -897,6 +898,11 @@ assert.ok(bookingPairLoader.includes("for (const result of [sp, sv])") && bookin
 const appointmentCreateApi = apiSource.slice(apiSource.indexOf('case "POST /appointments":'), apiSource.indexOf('case "GET /chat":'));
 assert.ok(appointmentCreateApi.includes("pendingCountError") && appointmentCreateApi.includes("if (pendingCountError) throw dbError(pendingCountError)"), "Booking creation fails closed when the pending-appointment limit cannot be checked");
 assert.ok(appointmentCreateApi.includes("appointment created but patient profile update failed") && !appointmentCreateApi.includes("if (accountUpdateError) throw dbError(accountUpdateError)"), "A secondary profile update failure cannot report a committed booking as failed and prompt duplicate retries");
+const salonNotificationHelper = apiSource.slice(apiSource.indexOf("async function notifySalonTeamForAppointment"), apiSource.indexOf("async function requireApprovedTrainingCenter"));
+assert.ok(appointmentCreateApi.includes("p_partner_profile_id: body.salon_profile_id ? uuid(body.salon_profile_id) : null"), "Salon booking creation passes the selected salon profile into the atomic appointment RPC");
+assert.ok(salonNotificationHelper.includes("appointment.partner_profile_id") && salonNotificationHelper.includes("legacy salon appointment assignment lookup failed"), "Salon notifications use the appointment's persisted salon identity and retain a guarded fallback for legacy bookings");
+assert.ok(salonAppointmentMigration.includes("add column if not exists partner_profile_id uuid") && salonAppointmentMigration.includes("p_partner_profile_id uuid default null") && salonAppointmentMigration.includes("grant execute") && salonAppointmentMigration.includes("to service_role"), "Salon appointment migration persists the salon, extends the atomic booking RPC and keeps execution restricted to service_role");
+
 const salonServiceOverridesApi = apiSource.slice(apiSource.indexOf('case "POST /partner/salon/service":'), apiSource.indexOf('case "GET /partner/invitations":'));
 assert.ok(salonServiceOverridesApi.includes("specialistOverrides") && salonServiceOverridesApi.includes("custom_price: specialistOverrides.get(specialistId)?.custom_price ?? null") && salonServiceOverridesApi.includes("custom_duration_minutes: specialistOverrides.get(specialistId)?.custom_duration_minutes ?? null") && salonServiceOverridesApi.includes("if (!ids.includes(specialistId))"), "Salon service API validates and stores per-specialist price and duration without allowing overrides for unassigned specialists");
 
