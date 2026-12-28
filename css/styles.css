@@ -1312,3 +1312,9 @@ label{font-weight:700}
  .partner-member-actions{grid-template-columns:minmax(0,1fr)}
  .partner-overview-stats{grid-template-columns:minmax(0,1fr)}
 }
+
+.partner-salon-specialist-option{display:grid;gap:7px;flex:1 1 100%;min-width:0}
+.partner-salon-specialist-check{display:flex;align-items:center;gap:8px;min-width:0}
+.partner-salon-specialist-overrides{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding-left:24px}
+.partner-salon-specialist-overrides input{width:100%;min-width:0;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--text);padding:7px 8px;font:inherit;font-size:12px}
+@media(max-width:560px){.partner-salon-specialist-overrides{grid-template-columns:1fr}}

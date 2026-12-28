@@ -1290,6 +1290,17 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const ids = [...new Set((Array.isArray(body.specialist_ids) ? body.specialist_ids : []).map((value: unknown) => uuid(value)))];
       if (ids.length > 50) throw bad("До однієї послуги можна призначити не більше 50 спеціалістів");
       await validateSalonSpecialists(profileId, ids);
+      const specialistOverrides = new Map<string, { custom_price: number | null; custom_duration_minutes: number | null }>();
+      for (const override of Array.isArray(body.specialist_overrides) ? body.specialist_overrides : []) {
+        const specialistId = uuid(override?.specialist_id);
+        if (!ids.includes(specialistId)) throw bad("Індивідуальні налаштування можна задати лише призначеним спеціалістам");
+        const rawPrice = override?.custom_price;
+        const customPrice = rawPrice == null || rawPrice === "" ? null : Number(rawPrice);
+        if (customPrice !== null && (!Number.isFinite(customPrice) || customPrice < 0 || customPrice > 1000000)) throw bad("Некоректна індивідуальна ціна");
+        const rawDuration = override?.custom_duration_minutes;
+        const customDuration = rawDuration == null || rawDuration === "" ? null : intIn(rawDuration, 5, 480, "Індивідуальна тривалість");
+        specialistOverrides.set(specialistId, { custom_price: customPrice, custom_duration_minutes: customDuration });
+      }
       const serviceId = body.service_id ? uuid(body.service_id) : null;
       if (!serviceId) {
         const { data: service, error: serviceError } = await sb.from("services")
@@ -1304,6 +1315,8 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         if (ids.length) {
           const { error: assignmentError } = await sb.from("partner_salon_service_specialists").insert(ids.map((specialistId: string) => ({
             partner_profile_id: profileId, service_id: service.id, specialist_id: specialistId, is_active: true,
+            custom_price: specialistOverrides.get(specialistId)?.custom_price ?? null,
+            custom_duration_minutes: specialistOverrides.get(specialistId)?.custom_duration_minutes ?? null,
           })));
           if (assignmentError) {
             await sb.from("partner_salon_services").delete().eq("partner_profile_id", profileId).eq("service_id", service.id);
@@ -1329,6 +1342,8 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         if (ids.length) {
           const { error: upsertError } = await sb.from("partner_salon_service_specialists").upsert(ids.map((specialistId: string) => ({
             partner_profile_id: profileId, service_id: serviceId, specialist_id: specialistId, is_active: true,
+            custom_price: specialistOverrides.get(specialistId)?.custom_price ?? null,
+            custom_duration_minutes: specialistOverrides.get(specialistId)?.custom_duration_minutes ?? null,
           })), { onConflict: "partner_profile_id,service_id,specialist_id" });
           if (upsertError) throw dbError(upsertError);
         }
