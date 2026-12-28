@@ -448,6 +448,11 @@ assert.ok(bookingViewsModule.includes('specialist-massages') && bookingViewsModu
 assert.ok(apiSource.includes('GET /chat') && apiSource.includes('POST /chat/send'), "Appointment chat API supports reading and sending messages");
 assert.ok(apiSource.includes('case "POST /chat/delete"') && apiSource.includes('const ownsAsPatient = L.a.patient_user_id === user.id && ["patient","partner","specialist","admin"].includes(user.role);') && apiSource.includes('const ownsAsSpecialist = L.specialist?.user_id === user.id && ["specialist","partner","admin"].includes(user.role);') && apiSource.includes('const managesPartnerTeam = user.role === "partner" && await canManagePartnerSpecialist(user, L.a.specialist_id);') && apiSource.includes("if (!ownsAsPatient && !ownsAsSpecialist && !managesPartnerTeam)"), "Admin can delete rejected chat only when acting as the appointment owner");
 assert.ok(apiSource.includes('chatAppointment') && apiSource.includes('appointment_messages') && apiSource.includes('unreadChatCounts'), "Appointment chat is private to booking participants and tracks unread messages");
+const chatReadApi = apiSource.slice(apiSource.indexOf('case "GET /chat":'), apiSource.indexOf('case "POST /chat/delete":'));
+const chatSendApi = apiSource.slice(apiSource.indexOf('case "POST /chat/send":'), apiSource.indexOf('case "GET /appointments/mine":'));
+assert.ok(chatReadApi.includes('u.role === "partner" ? "Представник салону"') && chatReadApi.includes('u.role === "admin" ? "Адміністратор"'), "Chat history labels partner and admin senders correctly when their names are unavailable");
+assert.ok(chatSendApi.includes('user.role === "partner" ? "Представник салону"'), "A salon manager's own chat message is not mislabeled as a specialist message");
+
 assert.ok(patientModule.includes("function viewChat()") && actionsModule.includes("chat-open") && actionsModule.includes("chat-send"), "Patients and specialists can open and use the appointment chat");
 assert.ok(patientModule.includes("Чат зі спеціалістом") && patientModule.includes("Чат із пацієнтом") && patientModule.includes("startChatPolling"), "Chat is available in both patient and specialist booking views with live refresh");
 
