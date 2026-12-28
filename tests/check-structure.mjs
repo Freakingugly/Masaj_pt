@@ -795,8 +795,8 @@ assert.ok(partnerModule.includes('звичайне реферальне поси
 assert.ok(partnerModule.includes("const accepted=await api('/partner/invitations/accept'") && partnerModule.includes("accepted.became_owner?"), "Accept invitation action correctly reports owner transfer versus team membership");
 
 assert.ok(js.includes('Підтвердити номер телефону') && js.includes('start=verifyphone') && js.includes('account-security-actions'), "Phone confirmation is shown beside the Telegram-linked account/security controls");
-assert.ok(js.includes('const phoneVerifiedAt=S.me?.user?.phone_verified_at') && js.includes('const phoneConfirmAction=phoneVerifiedAt?') && js.includes('const phoneConfirmButton=phoneVerifiedAt?'), "Account security phone confirmation actions are hidden once the profile has a saved phone");
-assert.ok(patientModule.includes("(p.phone?'':'<div class=") && patientModule.includes("profile-contact-actions"), "Patient profile hides phone confirmation once a phone is saved");
+assert.ok(js.includes('const phoneVerifiedAt=S.me?.user?.phone_verified_at') && js.includes('const phoneConfirmAction=phoneVerifiedAt?') && js.includes('const phoneConfirmButton=phoneVerifiedAt?'), "Account security phone confirmation actions are hidden only after the phone is verified");
+assert.ok(patientModule.includes("(p.phone_verified_at?'':'<div class=") && patientModule.includes("profile-contact-actions"), "Patient profile hides phone confirmation only after the phone is verified");
 
 
 assert.ok(html.includes('telegram-web-app.js" defer') && html.includes('supabase-js@2" defer') && html.includes('tus.min.js" defer'), "Third-party scripts are deferred so they do not block HTML parsing");
