@@ -199,6 +199,7 @@ async function loadAvailability(specialistId: string, from: string, to: string):
       .eq("specialist_id", specialistId).gte("appointment_date", from).lte("appointment_date", to)
       .in("status", ["pending", "confirmed"]),
   ]);
+  for (const result of [sch, ovr, ovrBlocks, apps]) if (result.error) throw dbError(result.error);
   return { sch: sch.data ?? [], ovr: ovr.data ?? [], ovrBlocks: ovrBlocks.data ?? [], apps: apps.data ?? [] };
 }
 
@@ -236,6 +237,7 @@ async function loadPair(user: Any, specialistId: unknown, serviceId: unknown, sa
     sb.from("specialists").select("*").eq("id", specialistUuid).eq("is_active", true).maybeSingle(),
     sb.from("services").select("*").eq("id", serviceUuid).maybeSingle(),
   ]);
+  for (const result of [sp, sv]) if (result.error) throw dbError(result.error);
   if (!sp.data || !sv.data) throw new HttpError(404, "Спеціаліста або послугу не знайдено");
   if (salonProfileId) {
     const profileId = uuid(salonProfileId);
@@ -2082,8 +2084,9 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const comment = str(body.comment, 500, "Побажання");
       const { specialist, service } = await loadPair(user, body.specialist_id, body.service_id, body.salon_profile_id);
 
-      const { count: pend } = await sb.from("appointments").select("id", { count: "exact", head: true })
+      const { count: pend, error: pendingCountError } = await sb.from("appointments").select("id", { count: "exact", head: true })
         .eq("patient_user_id", user.id).eq("status", "pending");
+      if (pendingCountError) throw dbError(pendingCountError);
       if ((pend ?? 0) >= MAX_PENDING) throw new HttpError(429, `Можна мати не більше ${MAX_PENDING} заявок, що очікують підтвердження`);
       const data = await loadAvailability(specialist.id, date, date);
       const free = slotsFor(date, data, specialist.slot_step_minutes || 30, service.duration_minutes);
@@ -2108,7 +2111,9 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         accountUpdate.phone_verified_at = null;
       }
       const { error: accountUpdateError } = await sb.from("users").update(accountUpdate).eq("id", user.id);
-      if (accountUpdateError) throw dbError(accountUpdateError);
+      // The appointment is already committed. A secondary profile update must not turn
+      // a successful booking into an apparent failure that users may retry and duplicate.
+      if (accountUpdateError) console.error("appointment created but patient profile update failed", { appointment_id: created.id, error: accountUpdateError });
       await audit(user.telegram_id, "appointment_created", created.id, { date, start });
 
       const L = await loadAppointment(created.id);
