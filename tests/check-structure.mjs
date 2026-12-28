@@ -862,6 +862,9 @@ const rescheduleResponseSource = apiSource.slice(apiSource.indexOf('case "POST /
 assert.ok(rescheduleResponseSource.includes("salon_appointment_reschedule_rejected") && rescheduleResponseSource.includes("salon_appointment_reschedule_accepted") && (rescheduleResponseSource.match(/notifySalonTeamForAppointment/g) || []).length === 2, "Salon owners and active managers receive tracked notifications when a reschedule request is accepted or rejected");
 assert.ok(rescheduleResponseSource.includes('user.role === "partner" && await canManagePartnerSpecialist(user, row.specialist_id)') && rescheduleResponseSource.includes('row.reschedule_requested_by === "patient"') && rescheduleResponseSource.includes('row.reschedule_recipient_user_id === L.specialist?.user_id'), "Approved salon owners and managers may respond on behalf of the specialist only to patient-originated reschedule requests");
 assert.ok(rescheduleResponseSource.includes('p_actor_user_id: row.reschedule_recipient_user_id') && rescheduleResponseSource.includes('.eq("reschedule_recipient_user_id", row.reschedule_recipient_user_id)'), "Manager reschedule responses preserve the original recipient guard in the atomic RPC and conditional rejection update");
+const staffAppointmentsApi = apiSource.slice(apiSource.indexOf('case "GET /staff/appointments":'), apiSource.indexOf('case "GET /staff/schedule":'));
+assert.ok(staffAppointmentsApi.includes('user.role === "partner" && r.reschedule_requested_by === "patient" && partnerAllowedIds.includes(r.specialist_id)'), "Partner owners and managers see patient-originated reschedule requests for specialists they manage");
+
 
 
 const approvedPartnerProfileGuard = apiSource.slice(apiSource.indexOf("async function requireApprovedPartnerProfile"), apiSource.indexOf("async function requireSalonManager"));
