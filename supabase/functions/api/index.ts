@@ -496,10 +496,16 @@ async function partnerAppointmentSpecialistIds(user: Any): Promise<string[]> {
   if (profileError) throw dbError(profileError);
   const approvedIds = (profiles ?? []).map((row: Any) => row.id);
   if (!approvedIds.length) return activeTeamIds;
-  const { data: appointments, error: appointmentsError } = await sb.from("appointments").select("specialist_id")
-    .in("partner_profile_id", approvedIds);
-  if (appointmentsError) throw dbError(appointmentsError);
-  return [...new Set([...activeTeamIds, ...(appointments ?? []).map((row: Any) => row.specialist_id)])];
+  const specialistIds = new Set<string>(activeTeamIds);
+  const pageSize = 500;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data: appointments, error: appointmentsError } = await sb.from("appointments").select("specialist_id")
+      .in("partner_profile_id", approvedIds).range(offset, offset + pageSize - 1);
+    if (appointmentsError) throw dbError(appointmentsError);
+    for (const appointment of appointments ?? []) specialistIds.add(appointment.specialist_id);
+    if (!appointments || appointments.length < pageSize) break;
+  }
+  return [...specialistIds];
 }
 
 async function targetSpecialistId(user: Any, requested: unknown): Promise<string> {
