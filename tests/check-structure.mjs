@@ -674,8 +674,8 @@ assert.ok(partnerModule.includes("team.my_role==='owner'?'<button") && partnerMo
 assert.ok(partnerModule.includes("teamEnabled=profile.partner_type==='salon_spa_studio'") && partnerModule.includes("реферальну програму"), "Partner cabinet renders team management only for salon, SPA and studio profiles while keeping referral access");
 assert.ok(partnerModule.includes("masaj_partner_invite_pending") && partnerModule.includes("localStorage.removeItem('masaj_partner_invite_pending')"), "Partner invitation token survives browser email confirmation and is cleared after acceptance");
 assert.ok(partnerModule.includes("accepted.became_owner?'Ви стали власником партнерського профілю.'") && partnerModule.includes("Вас запросили до партнерства"), "Admin ownership invitations show correct partner wording and ownership success state");
-assert.ok(apiSource.includes('partnerProfile.partner_type !== "salon_spa_studio"') && apiSource.includes('roleProfile?.partner_type !== "salon_spa_studio"') && apiSource.includes('removeProfile?.partner_type !== "salon_spa_studio"'), "Server rejects team invitations, role changes and member removal for partner categories without teams");
-assert.ok(apiSource.includes('const teamEnabled = partnerProfile?.partner_type === "salon_spa_studio"') && apiSource.includes('teamEnabled && ["owner", "manager"].includes(access.member_role)'), "Non-salon partner profiles do not expose team member or invitation data through the team endpoint");
+assert.ok(apiSource.includes('expectedType && data.partner_type !== expectedType') && apiSource.includes('await requireApprovedPartnerProfile(profileId, "salon_spa_studio")') && apiSource.includes('await requireApprovedPartnerProfile(invitation.partner_profile_id, "salon_spa_studio")'), "Server restricts salon team invitations, role changes and member removal to approved salon profiles");
+assert.ok(apiSource.includes('const teamEnabled = partnerProfile.partner_type === "salon_spa_studio"') && apiSource.includes('teamEnabled && ["owner", "manager"].includes(access.member_role)'), "Non-salon partner profiles do not expose team member or invitation data through the team endpoint");
 const partnerTeamMigration = await readFile(new URL("../supabase/migrations/20261218170000_partner_specialist_team_consent.sql", import.meta.url), "utf8");
 assert.ok(partnerTeamMigration.includes("partner_team_specialists") && partnerTeamMigration.includes("status in ('pending','active','declined','removed')") && partnerTeamMigration.includes("enable row level security") && partnerTeamMigration.includes("revoke all"), "Specialist team links require explicit consent and are protected by RLS");
 assert.ok(apiSource.includes('case "POST /partner/team/specialists/invite"') && apiSource.includes('case "POST /partner/team/specialists/respond"') && apiSource.includes('case "POST /partner/team/specialists/remove"') && apiSource.includes("canManagePartnerSpecialist"), "Specialist invitations, consent, removal and partner-only management checks are implemented server-side");
@@ -711,7 +711,7 @@ assert.ok(apiSource.includes('const canManageTeam = ["owner", "manager"].include
 
 
 
-assert.ok(apiSource.includes('inviteProfile?.partner_type !== "salon_spa_studio"') && apiSource.includes('!invitation.admin_target_email && invitation.partner_profiles?.partner_type !== "salon_spa_studio"'), "Only salon team invitations can add members; administrator-created future-owner invitations remain valid for every partner category");
+assert.ok(apiSource.includes('await requireApprovedPartnerProfile(profileId, "salon_spa_studio")') && apiSource.includes('!invitation.admin_target_email && invitation.partner_profiles?.partner_type !== "salon_spa_studio"'), "Only approved salon team invitations can add members; administrator-created future-owner invitations remain valid for every partner category");
 assert.ok(apiModule.includes("X-Referral-Click-Id") && referralModule.includes("/referral/click") && html.includes("modules/referral.js"), "Referral click attribution is preserved from landing page through authenticated API calls");
 assert.ok(apiSource.includes('access.member_role !== "owner"') && apiSource.includes("Менеджер може видаляти лише звичайних учасників") && apiSource.includes("Запрошувати учасників можуть лише власник або менеджер"), "Server enforces owner-only role changes and manager limits for team actions");
 assert.ok(partnerModule.includes("team.my_role==='owner'?'<button") && partnerModule.includes("team.my_role==='owner'?'Власник може оновити") && partnerModule.includes("Менеджер може копіювати"), "Owner and manager referral buttons are shown according to their permissions");
@@ -860,6 +860,27 @@ assert.ok(staffDecisionSource.includes("notifySalonTeamForAppointment") && staff
 const rescheduleResponseSource = apiSource.slice(apiSource.indexOf('case "POST /appointments/reschedule-request/respond"'), apiSource.indexOf('case "POST /appointments/cancel"'));
 assert.ok(rescheduleResponseSource.includes("salon_appointment_reschedule_rejected") && rescheduleResponseSource.includes("salon_appointment_reschedule_accepted") && (rescheduleResponseSource.match(/notifySalonTeamForAppointment/g) || []).length === 2, "Salon owners and active managers receive tracked notifications when a reschedule request is accepted or rejected");
 
+const approvedPartnerProfileGuard = apiSource.slice(apiSource.indexOf("async function requireApprovedPartnerProfile"), apiSource.indexOf("async function requireSalonManager"));
+assert.ok(approvedPartnerProfileGuard.includes('data.status !== "approved"') && approvedPartnerProfileGuard.includes("expectedType"), "Partner management uses a shared server-side approved-profile guard");
+const salonManagerGuard = apiSource.slice(apiSource.indexOf("async function requireSalonManager"), apiSource.indexOf("async function requireBrandManager"));
+const brandManagerGuard = apiSource.slice(apiSource.indexOf("async function requireBrandManager"), apiSource.indexOf("async function validateSalonSpecialists"));
+assert.ok(salonManagerGuard.includes('profile?.status !== "approved"'), "Salon service management is restricted to approved salons");
+assert.ok(brandManagerGuard.includes('profile?.status !== "approved"'), "Brand catalog management is restricted to approved brands");
+for (const route of [
+  'case "GET /partner/team":',
+  'case "POST /partner/invitations":',
+  'case "POST /partner/invitations/revoke":',
+  'case "POST /partner/team/specialists/cancel-invite":',
+  'case "POST /partner/team/specialists/remove":',
+  'case "POST /partner/team/role":',
+  'case "POST /partner/team/remove":',
+  'case "POST /partner/referrals/rotate":',
+]) {
+  const routeStart = apiSource.indexOf(route);
+  const nextRoute = apiSource.indexOf('case "', routeStart + route.length);
+  const routeBody = apiSource.slice(routeStart, nextRoute < 0 ? apiSource.length : nextRoute);
+  assert.ok(routeBody.includes("requireApprovedPartnerProfile"), route + " must reject unapproved or suspended partner profiles");
+}
 const partnerTeamRoleAction = partnerModule.slice(partnerModule.indexOf("else if(action==='member-role')"), partnerModule.indexOf("else if(action==='copy-link')"));
 assert.ok(partnerTeamRoleAction.includes("await load();") && !partnerTeamRoleAction.includes("await loadTeam(profileId);"), "Changing or removing a salon team member refreshes the full partner team access list");
 const partnerSpecialistRemovalAction = partnerModule.slice(partnerModule.indexOf("else if(action==='remove-specialist')"), partnerModule.indexOf("else if(action==='accept')"));

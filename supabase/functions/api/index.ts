@@ -402,6 +402,17 @@ async function requireApprovedTrainingCenter(profileId: string): Promise<Any> {
   return data;
 }
 
+async function requireApprovedPartnerProfile(profileId: string, expectedType?: string): Promise<Any> {
+  const { data, error } = await sb.from("partner_profiles")
+    .select("id,partner_type,status").eq("id", profileId).maybeSingle();
+  if (error) throw dbError(error);
+  if (!data || data.status !== "approved" || (expectedType && data.partner_type !== expectedType))
+    throw new HttpError(403, expectedType === "salon_spa_studio"
+      ? "Ця дія доступна лише схваленому салону, SPA або студії"
+      : "Партнерський профіль має бути схвалений для виконання цієї дії");
+  return data;
+}
+
 async function requireSalonManager(user: Any, profileId: string): Promise<Any> {
   need(user, ["partner"]);
   const { data, error } = await sb.from("partner_members")
@@ -409,8 +420,8 @@ async function requireSalonManager(user: Any, profileId: string): Promise<Any> {
     .eq("partner_profile_id", profileId).eq("user_id", user.id).eq("status", "active").maybeSingle();
   if (error) throw dbError(error);
   const profile = (data as Any)?.partner_profiles;
-  if (!data || !["owner", "manager"].includes(data.member_role) || profile?.partner_type !== "salon_spa_studio")
-    throw new HttpError(403, "Керувати послугами салону можуть лише власник або менеджер цього салону");
+  if (!data || !["owner", "manager"].includes(data.member_role) || profile?.partner_type !== "salon_spa_studio" || profile?.status !== "approved")
+    throw new HttpError(403, "Керувати послугами можуть лише власник або менеджер схваленого салону");
   return { ...data, profile };
 }
 async function requireBrandManager(user: Any, profileId: string): Promise<Any> {
@@ -420,8 +431,8 @@ async function requireBrandManager(user: Any, profileId: string): Promise<Any> {
     .eq("partner_profile_id", profileId).eq("user_id", user.id).eq("status", "active").maybeSingle();
   if (error) throw dbError(error);
   const profile = (data as Any)?.partner_profiles;
-  if (!data || !["owner", "manager"].includes(data.member_role) || profile?.partner_type !== "brand_supplier")
-    throw new HttpError(403, "Керувати каталогом можуть лише власник або менеджер цього бренду");
+  if (!data || !["owner", "manager"].includes(data.member_role) || profile?.partner_type !== "brand_supplier" || profile?.status !== "approved")
+    throw new HttpError(403, "Керувати каталогом можуть лише власник або менеджер схваленого бренду");
   return { ...data, profile };
 }
 async function validateSalonSpecialists(profileId: string, ids: string[]): Promise<void> {
@@ -1425,13 +1436,12 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
 
     case "GET /partner/team": {
       const profileId = uuid(q.get("profile_id"));
+      const partnerProfile = await requireApprovedPartnerProfile(profileId);
       const { data: access, error: accessError } = await sb.from("partner_members")
         .select("member_role,status").eq("partner_profile_id", profileId).eq("user_id", user.id).eq("status", "active").maybeSingle();
       if (accessError) throw dbError(accessError);
       if (!access) throw new HttpError(403, "Немає доступу до цієї партнерської команди");
-      const { data: partnerProfile, error: partnerProfileError } = await sb.from("partner_profiles").select("partner_type").eq("id", profileId).maybeSingle();
-      if (partnerProfileError) throw dbError(partnerProfileError);
-      const teamEnabled = partnerProfile?.partner_type === "salon_spa_studio";
+      const teamEnabled = partnerProfile.partner_type === "salon_spa_studio";
       const { data: members, error: membersError } = teamEnabled ? await sb.from("partner_members")
         .select("user_id,member_role,status,accepted_at,created_at,users!partner_members_user_id_fkey(full_name,username)")
         .eq("partner_profile_id", profileId).eq("status", "active").order("created_at", { ascending: true }) : { data: [], error: null };
@@ -1490,9 +1500,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
 
     case "POST /partner/invitations": {
       const profileId = uuid(body.profile_id);
-      const { data: partnerProfile, error: partnerProfileError } = await sb.from("partner_profiles").select("partner_type").eq("id", profileId).maybeSingle();
-      if (partnerProfileError) throw dbError(partnerProfileError);
-      if (!partnerProfile || partnerProfile.partner_type !== "salon_spa_studio") throw new HttpError(403, "Керування командою та запрошення учасників доступні лише салонам, SPA та студіям");
+      await requireApprovedPartnerProfile(profileId, "salon_spa_studio");
       const { data: access, error: accessError } = await sb.from("partner_members")
         .select("member_role,status").eq("partner_profile_id", profileId).eq("user_id", user.id).eq("status", "active").maybeSingle();
       if (accessError) throw dbError(accessError);
@@ -1650,9 +1658,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         .select("id,partner_profile_id,status").eq("id", invitationId).maybeSingle();
       if (loadError) throw dbError(loadError);
       if (!invitation) throw new HttpError(404, "Запрошення не знайдено");
-      const { data: inviteProfile, error: inviteProfileError } = await sb.from("partner_profiles").select("partner_type").eq("id", invitation.partner_profile_id).maybeSingle();
-      if (inviteProfileError) throw dbError(inviteProfileError);
-      if (inviteProfile?.partner_type !== "salon_spa_studio") throw new HttpError(403, "Керування запрошеннями команди доступне лише салонам, SPA та студіям");
+      await requireApprovedPartnerProfile(invitation.partner_profile_id, "salon_spa_studio");
       const { data: access, error: accessError } = await sb.from("partner_members")
         .select("member_role,status").eq("partner_profile_id", invitation.partner_profile_id).eq("user_id", user.id).eq("status", "active").maybeSingle();
       if (accessError) throw dbError(accessError);
@@ -1736,6 +1742,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
 
     case "POST /partner/team/specialists/cancel-invite": {
       const profileId = uuid(body.profile_id), linkId = uuid(body.id);
+      await requireApprovedPartnerProfile(profileId, "salon_spa_studio");
       const { data: access, error: accessError } = await sb.from("partner_members")
         .select("member_role,status").eq("partner_profile_id", profileId).eq("user_id", user.id).eq("status", "active").maybeSingle();
       if (accessError) throw dbError(accessError);
@@ -1825,6 +1832,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
 
     case "POST /partner/team/specialists/remove": {
       const profileId = uuid(body.profile_id), specialistId = uuid(body.specialist_id);
+      await requireApprovedPartnerProfile(profileId, "salon_spa_studio");
       const { data: access, error: accessError } = await sb.from("partner_members")
         .select("member_role,status").eq("partner_profile_id", profileId).eq("user_id", user.id).eq("status", "active").maybeSingle();
       if (accessError) throw dbError(accessError);
@@ -1854,9 +1862,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
 
     case "POST /partner/team/role": {
       const profileId = uuid(body.profile_id), memberId = uuid(body.user_id);
-      const { data: roleProfile, error: roleProfileError } = await sb.from("partner_profiles").select("partner_type").eq("id", profileId).maybeSingle();
-      if (roleProfileError) throw dbError(roleProfileError);
-      if (roleProfile?.partner_type !== "salon_spa_studio") throw new HttpError(403, "Керування ролями команди доступне лише салонам, SPA та студіям");
+      await requireApprovedPartnerProfile(profileId, "salon_spa_studio");
       const role = str(body.member_role, 20, "Роль", true)!;
       if (!["manager", "member"].includes(role)) throw bad("Некоректна роль учасника");
       const { data: owner, error: ownerError } = await sb.from("partner_members")
@@ -1875,9 +1881,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
 
     case "POST /partner/team/remove": {
       const profileId = uuid(body.profile_id), memberId = uuid(body.user_id);
-      const { data: removeProfile, error: removeProfileError } = await sb.from("partner_profiles").select("partner_type").eq("id", profileId).maybeSingle();
-      if (removeProfileError) throw dbError(removeProfileError);
-      if (removeProfile?.partner_type !== "salon_spa_studio") throw new HttpError(403, "Керування командою доступне лише салонам, SPA та студіям");
+      await requireApprovedPartnerProfile(profileId, "salon_spa_studio");
       const { data: access, error: accessError } = await sb.from("partner_members")
         .select("member_role,status").eq("partner_profile_id", profileId).eq("user_id", user.id).eq("status", "active").maybeSingle();
       if (accessError) throw dbError(accessError);
@@ -1906,10 +1910,11 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
 
     case "POST /partner/referrals/rotate": {
       const profileId = uuid(body.profile_id);
+      await requireApprovedPartnerProfile(profileId);
       const { data: access, error: accessError } = await sb.from("partner_members").select("member_role,status")
         .eq("partner_profile_id", profileId).eq("user_id", user.id).eq("status", "active").maybeSingle();
       if (accessError) throw dbError(accessError);
-      if (!access || access.member_role !== "owner") throw new HttpError(403, "Змінювати реферальне посилання може лише власник");
+      if (!access || access.member_role !== "owner") throw new HttpError(403, "Змінювати реферальне посилання може лише власник схваленого профілю");
       const { error: deactivateError } = await sb.from("partner_referral_codes").update({ is_active: false }).eq("partner_profile_id", profileId).eq("is_active", true);
       if (deactivateError) throw dbError(deactivateError);
       const { data: code, error } = await sb.from("partner_referral_codes").insert({ partner_profile_id: profileId, code: newReferralCode(), created_by_user_id: user.id }).select("code").single();
