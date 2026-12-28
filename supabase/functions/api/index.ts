@@ -2524,6 +2524,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       need(user, [...STAFF, "partner"]);
       const today = kyivNow().date;
       const past = q.get("when") === "past";
+      const offset = Math.max(0, Math.min(1000000, Number.parseInt(q.get("offset") ?? "0", 10) || 0));
       let qb = sb.from("appointments").select("*");
       let partnerAllowedIds: string[] = [];
       if (user.role === "specialist" || user.role === "partner") {
@@ -2532,7 +2533,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         const managedIds = await partnerManagedSpecialistIds(user);
         const allowedIds = [...new Set([...(own ? [own.id] : []), ...managedIds])];
         if (user.role === "partner") partnerAllowedIds = allowedIds;
-        if (!allowedIds.length) return { appointments: [] };
+        if (!allowedIds.length) return { appointments: [], has_more: false, next_offset: offset };
         qb = qb.in("specialist_id", allowedIds);
         if (q.get("specialist_id")) {
           const requested = await targetSpecialistId(user, q.get("specialist_id"));
@@ -2546,7 +2547,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const st = q.get("status");
       if (st && ["pending", "confirmed", "rejected", "cancelled"].includes(st)) qb = qb.eq("status", st);
       qb = past ? qb.lt("appointment_date", today) : qb.gte("appointment_date", today);
-      const { data, error } = await qb.order("appointment_date", { ascending: !past }).order("start_time", { ascending: !past }).limit(200);
+      const { data, error } = await qb.order("appointment_date", { ascending: !past }).order("start_time", { ascending: !past }).range(offset, offset + 199);
       if (error) throw dbError(error);
       const rows = await enrich(data ?? []);
       const unread = await unreadChatCounts(rows.map((r) => r.id), user.id);
@@ -2563,6 +2564,8 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       }
       const appointmentPatientReviewMap = new Map((patientReviewsResult.data ?? []).map((r: Any) => [r.appointment_id,r]));
       return {
+        has_more: (data ?? []).length === 200,
+        next_offset: offset + (data ?? []).length,
         appointments: rows.map((r) => ({
           id: r.id, status: r.status, date: r.appointment_date, start_time: hhmm(r.start_time), end_time: hhmm(r.end_time),
           patient_user_id: r.patient_user_id,

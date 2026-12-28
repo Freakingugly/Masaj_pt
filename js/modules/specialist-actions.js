@@ -10,7 +10,16 @@
         return true;
       }
       if (a==='staff-more') {
-        {S.staffPage=(S.staffPage||10)+10;render()}
+        if(d.v==='fetch'){
+          run(async()=>{
+            const future=S.staffFutureHasMore?await api('/staff/appointments?offset='+Number(S.staffFutureNextOffset||0)):{appointments:[],has_more:false,next_offset:S.staffFutureNextOffset||0};
+            const past=S.staffPastHasMore?await api('/staff/appointments?when=past&offset='+Number(S.staffPastNextOffset||0)):{appointments:[],has_more:false,next_offset:S.staffPastNextOffset||0};
+            S.reqs=[...(S.reqs||[]),...(future.appointments||[]),...(past.appointments||[])];
+            S.staffFutureHasMore=future.has_more===true;S.staffPastHasMore=past.has_more===true;
+            S.staffFutureNextOffset=Number(future.next_offset)||S.staffFutureNextOffset||0;S.staffPastNextOffset=Number(past.next_offset)||S.staffPastNextOffset||0;
+            S.staffPage=(S.staffPage||10)+10;
+          });
+        }else{S.staffPage=(S.staffPage||10)+10;render()}
         return true;
       }
       if (a==='staff-filter'&&['planned','completed','rejected','cancelled','transferred','all'].includes(d.v)) {
