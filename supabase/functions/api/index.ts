@@ -2192,7 +2192,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         ? await sb.from("users").select("id,full_name,role").in("id", userIds)
         : { data: [], error: null };
       if (senderError) throw dbError(senderError);
-      const names = new Map((senders ?? []).map((u: Any) => [u.id, u.full_name || (u.role === "specialist" ? "Спеціаліст" : "Пацієнт")]));
+      const names = new Map((senders ?? []).map((u: Any) => [u.id, u.full_name || (u.role === "specialist" ? "Спеціаліст" : u.role === "partner" ? "Представник салону" : u.role === "admin" ? "Адміністратор" : "Пацієнт")]));
       const { data: review } = await sb.from("specialist_reviews").select("id")
         .eq("appointment_id", appointmentId).maybeSingle();
       return {
@@ -2286,7 +2286,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         await sendTrackedTelegramNotification(chatNoticeId, recipientUserId, "💬 " + chatBody);
       }
       await audit(user.telegram_id, "appointment_chat_message_sent", appointmentId, { message_length: message.length });
-      return { message: { ...data, sender_name: user.full_name || (patientSending ? "Пацієнт" : "Спеціаліст"), mine: true } };
+      return { message: { ...data, sender_name: user.full_name || (patientSending ? "Пацієнт" : user.role === "partner" ? "Представник салону" : "Спеціаліст"), mine: true } };
     }
 
     case "GET /appointments/mine": {
