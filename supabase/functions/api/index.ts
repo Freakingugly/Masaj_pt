@@ -3112,7 +3112,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const appointmentId = uuid(body.appointment_id);
       const rating = intIn(body.rating, 1, 5, "Оцінка");
       const comment = str(body.comment, 1000, "Коментар");
-      const { data: appointment, error: appointmentError } = await sb.from("appointments").select("id,patient_user_id,specialist_id,status").eq("id", appointmentId).maybeSingle();
+      const { data: appointment, error: appointmentError } = await sb.from("appointments").select("id,patient_user_id,specialist_id,status,partner_profile_id").eq("id", appointmentId).maybeSingle();
       if (appointmentError) throw dbError(appointmentError);
       if (!appointment) throw new HttpError(404, "Запис не знайдено");
       if (appointment.status !== "completed") throw bad("Оцінити пацієнта можна лише після завершеної послуги");
