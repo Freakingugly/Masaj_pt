@@ -2162,6 +2162,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
           service_title: L.service?.title ?? L.a.service_title_snapshot, specialist_name: L.specialist?.display_name,
           patient_name: L.a.patient_full_name, is_patient: L.a.patient_user_id === user.id,
           is_specialist: L.specialist?.user_id === user.id,
+          can_close: ["specialist", "partner"].includes(user.role) && (L.specialist?.user_id === user.id || (user.role === "partner" && await canManagePartnerSpecialist(user, L.a.specialist_id))),
           chat_closed_at: L.a.chat_closed_at ?? null, chat_delete_at: L.a.chat_delete_at ?? null,
           has_review: !!review },
         messages: (data ?? []).map((m: Any) => ({ ...m, sender_name: names.get(m.sender_user_id) ?? "Користувач", mine: m.sender_user_id === user.id })),
