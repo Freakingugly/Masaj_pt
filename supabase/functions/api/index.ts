@@ -2440,15 +2440,21 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (!L) throw new HttpError(404, "Запис не знайдено");
       const patientAccess = user.role !== "specialist" && row.patient_user_id === user.id;
       const specialistAccess = ["specialist", "partner"].includes(user.role) && L.specialist?.user_id === user.id;
-      if (!patientAccess && !specialistAccess) throw new HttpError(403, "Немає доступу до цього запиту");
-      if (row.reschedule_status !== "pending" || row.reschedule_recipient_user_id !== user.id) throw new HttpError(409, "Цей запит уже оброблено або він адресований іншому користувачу");
+      const managerAccess = user.role === "partner" && await canManagePartnerSpecialist(user, row.specialist_id);
+      if (!patientAccess && !specialistAccess && !managerAccess) throw new HttpError(403, "Немає доступу до цього запиту");
+      const managerRespondingForSpecialist = managerAccess
+        && row.reschedule_requested_by === "patient"
+        && row.reschedule_recipient_user_id === L.specialist?.user_id;
+      const isActualRecipient = row.reschedule_recipient_user_id === user.id;
+      if (row.reschedule_status !== "pending" || (!isActualRecipient && !managerRespondingForSpecialist))
+        throw new HttpError(409, "Цей запит уже оброблено або він адресований іншому користувачу");
       if (!["pending", "confirmed"].includes(row.status)) throw bad("Запис уже не можна переносити");
       
       if (row.appointment_date !== row.reschedule_original_date || hhmm(row.start_time) !== hhmm(row.reschedule_original_start_time)) throw new HttpError(409, "Початковий запис уже змінився");
       if (decision === "reject") {
         const { data: rejected, error } = await sb.from("appointments").update({
           reschedule_status: "rejected", reschedule_responded_at: new Date().toISOString(),
-        }).eq("id", id).eq("reschedule_status", "pending").eq("reschedule_recipient_user_id", user.id).select("id").maybeSingle();
+        }).eq("id", id).eq("reschedule_status", "pending").eq("reschedule_recipient_user_id", row.reschedule_recipient_user_id).select("id").maybeSingle();
         if (error) throw dbError(error);
         if (!rejected) throw new HttpError(409, "Запит уже оброблено");
         await audit(user.telegram_id, "appointment_reschedule_rejected", id, { proposed_date: row.reschedule_proposed_date, proposed_time: hhmm(row.reschedule_proposed_start_time) });
@@ -2482,7 +2488,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const free = slotsFor(date, availability, specialist.slot_step_minutes || 30, duration);
       if (!free.includes(start)) throw new HttpError(409, "Запропонований час уже недоступний. Попросіть надіслати нову пропозицію");
       const { data: accepted, error: acceptError } = await sb.rpc("accept_appointment_reschedule_request", {
-        p_appointment_id: id, p_actor_user_id: user.id,
+        p_appointment_id: id, p_actor_user_id: row.reschedule_recipient_user_id,
       });
       if (acceptError) {
         if (acceptError.code === "23P01") throw new HttpError(409, "Цей час щойно зайняв інший клієнт");
