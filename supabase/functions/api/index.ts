@@ -2547,7 +2547,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const st = q.get("status");
       if (st && ["pending", "confirmed", "rejected", "cancelled"].includes(st)) qb = qb.eq("status", st);
       qb = past ? qb.lt("appointment_date", today) : qb.gte("appointment_date", today);
-      const { data, error } = await qb.order("appointment_date", { ascending: !past }).order("start_time", { ascending: !past }).range(offset, offset + 199);
+      const { data, error } = await qb.order("appointment_date", { ascending: !past }).order("start_time", { ascending: !past }).order("id", { ascending: true }).range(offset, offset + 199);
       if (error) throw dbError(error);
       const rows = await enrich(data ?? []);
       const unread = await unreadChatCounts(rows.map((r) => r.id), user.id);
