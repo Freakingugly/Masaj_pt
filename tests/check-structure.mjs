@@ -860,6 +860,27 @@ assert.ok(staffDecisionSource.includes("notifySalonTeamForAppointment") && staff
 const rescheduleResponseSource = apiSource.slice(apiSource.indexOf('case "POST /appointments/reschedule-request/respond"'), apiSource.indexOf('case "POST /appointments/cancel"'));
 assert.ok(rescheduleResponseSource.includes("salon_appointment_reschedule_rejected") && rescheduleResponseSource.includes("salon_appointment_reschedule_accepted") && (rescheduleResponseSource.match(/notifySalonTeamForAppointment/g) || []).length === 2, "Salon owners and active managers receive tracked notifications when a reschedule request is accepted or rejected");
 
+const approvedPartnerProfileGuard = apiSource.slice(apiSource.indexOf("async function requireApprovedPartnerProfile"), apiSource.indexOf("async function requireSalonManager"));
+assert.ok(approvedPartnerProfileGuard.includes('data.status !== "approved"') && approvedPartnerProfileGuard.includes("expectedType"), "Partner management uses a shared server-side approved-profile guard");
+const salonManagerGuard = apiSource.slice(apiSource.indexOf("async function requireSalonManager"), apiSource.indexOf("async function requireBrandManager"));
+const brandManagerGuard = apiSource.slice(apiSource.indexOf("async function requireBrandManager"), apiSource.indexOf("async function validateSalonSpecialists"));
+assert.ok(salonManagerGuard.includes('profile?.status !== "approved"'), "Salon service management is restricted to approved salons");
+assert.ok(brandManagerGuard.includes('profile?.status !== "approved"'), "Brand catalog management is restricted to approved brands");
+for (const route of [
+  'case "GET /partner/team":',
+  'case "POST /partner/invitations":',
+  'case "POST /partner/invitations/revoke":',
+  'case "POST /partner/team/specialists/cancel-invite":',
+  'case "POST /partner/team/specialists/remove":',
+  'case "POST /partner/team/role":',
+  'case "POST /partner/team/remove":',
+  'case "POST /partner/referrals/rotate":',
+]) {
+  const routeStart = apiSource.indexOf(route);
+  const nextRoute = apiSource.indexOf('case "', routeStart + route.length);
+  const routeBody = apiSource.slice(routeStart, nextRoute < 0 ? apiSource.length : nextRoute);
+  assert.ok(routeBody.includes("requireApprovedPartnerProfile"), route + " must reject unapproved or suspended partner profiles");
+}
 const partnerTeamRoleAction = partnerModule.slice(partnerModule.indexOf("else if(action==='member-role')"), partnerModule.indexOf("else if(action==='copy-link')"));
 assert.ok(partnerTeamRoleAction.includes("await load();") && !partnerTeamRoleAction.includes("await loadTeam(profileId);"), "Changing or removing a salon team member refreshes the full partner team access list");
 const partnerSpecialistRemovalAction = partnerModule.slice(partnerModule.indexOf("else if(action==='remove-specialist')"), partnerModule.indexOf("else if(action==='accept')"));
