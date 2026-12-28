@@ -394,6 +394,14 @@ async function notifySalonTeamForAppointment(
   }
 }
 
+async function requireApprovedTrainingCenter(profileId: string): Promise<Any> {
+  const { data, error } = await sb.from("partner_profiles").select("id,partner_type,status").eq("id", profileId).maybeSingle();
+  if (error) throw dbError(error);
+  if (!data || data.partner_type !== "training_center" || data.status !== "approved")
+    throw new HttpError(403, "Ця дія доступна лише схваленому навчальному центру");
+  return data;
+}
+
 async function requireSalonManager(user: Any, profileId: string): Promise<Any> {
   need(user, ["partner"]);
   const { data, error } = await sb.from("partner_members")
@@ -908,6 +916,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const { data: course, error: courseError } = await sb.from("training_courses").select("id,partner_profile_id").eq("id",courseId).maybeSingle();
       if (courseError) throw dbError(courseError);
       if (!course) throw new HttpError(404,"Курс не знайдено");
+      await requireApprovedTrainingCenter(course.partner_profile_id);
       const { data: access, error: accessError } = await sb.from("partner_members").select("member_role,status").eq("partner_profile_id",course.partner_profile_id).eq("user_id",user.id).eq("status","active").maybeSingle();
       if (accessError) throw dbError(accessError);
       if (!access || !["owner","manager"].includes(access.member_role)) throw new HttpError(403,"Змінювати статус курсу може лише власник або менеджер");
@@ -1017,6 +1026,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const { data: course, error: courseError } = await sb.from("training_courses").select("id").eq("id",courseId).eq("partner_profile_id",profileId).maybeSingle();
       if (courseError) throw dbError(courseError);
       if (!course) throw new HttpError(404,"Курс не знайдено");
+      await requireApprovedTrainingCenter(profileId);
       const startsDate = new Date(String(body.starts_at ?? "")), endsDate = new Date(String(body.ends_at ?? ""));
       if (!Number.isFinite(startsDate.getTime()) || !Number.isFinite(endsDate.getTime()) || endsDate <= startsDate) throw bad("Перевірте дати та час групи");
       const startsAt = startsDate.toISOString(), endsAt = endsDate.toISOString();
@@ -1050,6 +1060,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const { data: course, error: courseError } = await sb.from("training_courses").select("id,partner_profile_id,instructor_id").eq("id",enrollment.course_id).maybeSingle();
       if (courseError) throw dbError(courseError);
       if (!course) throw new HttpError(404,"Курс не знайдено");
+      await requireApprovedTrainingCenter(course.partner_profile_id);
       const { data: access, error: accessError } = await sb.from("partner_members").select("member_role,status").eq("partner_profile_id",course.partner_profile_id).eq("user_id",user.id).eq("status","active").maybeSingle();
       if (accessError) throw dbError(accessError);
       const { data: instructor, error: instructorError } = await sb.from("training_center_instructors").select("id").eq("id",course.instructor_id).eq("user_id",user.id).eq("is_active",true).maybeSingle();
