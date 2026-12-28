@@ -15,7 +15,7 @@
       if (a==='more') { S.moreMenuOpen=!S.moreMenuOpen;render();return true; }
       if (a=='tab' && d.v==='training') {
         S.moreMenuOpen=false;
-        run(async()=>{await root.MasajPartnerAreaInstance.load();const allowed=(S.partnerProfiles||[]).some(x=>{const p=x.partner_profiles;return (Array.isArray(p)?p[0]:p)?.partner_type==='training_center';});if(!allowed){say('Для цього акаунта немає активного доступу до навчального центру.');S.tab='partners';}else S.tab='training';render();});
+        run(async()=>{await root.MasajPartnerAreaInstance.load();const allowed=(S.partnerProfiles||[]).some(x=>{const p=x.partner_profiles,profile=Array.isArray(p)?p[0]:p;return profile?.partner_type==='training_center'&&profile.status==='approved';});if(!allowed){say('Для цього акаунта немає активного доступу до навчального центру.');S.tab='partners';}else S.tab='training';render();});
         return true;
       }
       if (a=='tab') {
