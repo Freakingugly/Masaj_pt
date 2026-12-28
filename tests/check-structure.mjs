@@ -506,6 +506,7 @@ assert.ok(specialistModule.includes("past=k<todayKey") && specialistModule.inclu
 assert.ok(bookingViewsModule.includes("past=k<todayKey") && bookingViewsModule.includes("!past&&S.days.includes(k)") && navigationActionsModule.includes("Минулі дати недоступні для запису"), "Past dates are disabled in patient booking UI and guarded on selection");
 assert.ok(apiSource.includes("if (date < now.date || date > addDays(now.date, MAX_DAYS)) return [];"), "API never returns bookable slots for past dates");
 assert.ok(apiSource.includes('case "POST /staff/schedule"'), "Specialist schedule update endpoint is present");
+assert.ok(apiSource.includes("for (const result of [w, o, ob]) if (result.error) throw dbError(result.error)") && apiSource.includes("if (overrideDeleteError) throw dbError(overrideDeleteError)") && apiSource.includes("if (intervalDeleteError) throw dbError(intervalDeleteError)") && apiSource.includes("if (appointmentCountError) throw dbError(appointmentCountError)"), "Schedule reads, override deletion and affected-appointment counts surface database errors instead of silently reporting success");
 assert.ok(apiSource.includes('case "POST /staff/profile/upload/sign"'), "Specialist direct upload signing endpoint is present");
 assert.ok(apiSource.includes('case "POST /staff/profile/upload/complete"'), "Specialist direct upload finalization endpoint is present");
 assert.ok(eventsModule.includes("window.tus.Upload") && eventsModule.includes("upload/resumable"), "Profile media uses resumable direct Storage uploads");
