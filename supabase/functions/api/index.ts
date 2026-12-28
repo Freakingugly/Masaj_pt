@@ -759,7 +759,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const inviteUrl = "https://masaj-pt.pages.dev/#partner_invite=" + token;
       let targetUser: Any = null;
       if (targetPhone) {
-        const { data, error: targetError } = await sb.from("users").select("id,telegram_id,phone").eq("phone", targetPhone).maybeSingle();
+        const { data, error: targetError } = await sb.from("users").select("id,telegram_id,phone").eq("phone", targetPhone).not("phone_verified_at", "is", null).maybeSingle();
         if (targetError) throw dbError(targetError);
         targetUser = data;
       } else {
@@ -932,7 +932,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const fullName = str(body.full_name,160,"Ім’я викладача",true)!;
       const phone = normalizePhone(str(body.phone,30,"Телефон викладача",true)!);
       if (!phone) throw bad("Вкажіть коректний номер телефону викладача");
-      const { data: targetUser, error: userError } = await sb.from("users").select("id,telegram_id").eq("phone",phone).maybeSingle();
+      const { data: targetUser, error: userError } = await sb.from("users").select("id,telegram_id").eq("phone",phone).not("phone_verified_at","is",null).maybeSingle();
       if (userError) throw dbError(userError);
       const tokenBytes = crypto.getRandomValues(new Uint8Array(24));
       const token = [...tokenBytes].map((b)=>b.toString(16).padStart(2,"0")).join("");
@@ -988,7 +988,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       if (error) throw dbError(error);
       if (!instructor || instructor.invite_status !== "pending" || !instructor.invite_expires_at || new Date(instructor.invite_expires_at).getTime() < Date.now()) throw new HttpError(404,"Запрошення викладача не знайдено або воно вже не діє");
       const phone = normalizePhone(user.phone || "");
-      if (!phone || phone !== instructor.phone_normalized) throw new HttpError(403,"Увійдіть у Masaj.pt та підтвердіть саме той номер телефону, на який надійшло запрошення");
+      if (!user.phone_verified_at || !phone || phone !== instructor.phone_normalized) throw new HttpError(403,"Увійдіть у Masaj.pt та підтвердіть саме той номер телефону, на який надійшло запрошення");
       const profile = Array.isArray(instructor.partner_profiles) ? instructor.partner_profiles[0] : instructor.partner_profiles;
       if (profile?.partner_type !== "training_center" || profile.status !== "approved") throw new HttpError(403,"Навчальний центр недоступний");
       const { data: claimedInvite, error: updateError } = await sb.from("training_center_instructors").update({user_id:user.id,invite_status:"accepted",invite_token_hash:null,invite_expires_at:null,updated_at:new Date().toISOString()}).eq("id",instructor.id).eq("invite_token_hash",hash).eq("invite_status","pending").select("id").maybeSingle();
@@ -1513,7 +1513,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         if (!target) throw bad("Вкажіть коректний номер телефону");
         if (user.phone && normalizePhone(String(user.phone)) === target) throw bad("Не можна запросити самого себе");
         values.target_phone_normalized = target;
-        const found = await sb.from("users").select("id,phone,telegram_id").not("phone", "is", null).limit(1000);
+        const found = await sb.from("users").select("id,phone,telegram_id").not("phone", "is", null).not("phone_verified_at", "is", null).limit(1000);
         if (found.error) throw dbError(found.error);
         targetUser = (found.data ?? []).find((row: Any) => normalizePhone(String(row.phone)) === target) ?? null;
       } else {
@@ -1595,7 +1595,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const invitationEmail = invitation.admin_target_email || invitation.target_email_normalized;
       if (invitationEmail && user.email && String(user.email).trim().toLowerCase() !== String(invitationEmail).trim().toLowerCase()) throw new HttpError(403, "Email вашого профілю не збігається з адресою запрошення. Відкрийте запрошення у правильному акаунті або зверніться до адміністратора.");
       if (invitation.invite_method === "email" && (!user.email_verified_at || String(user.email ?? "").trim().toLowerCase() !== invitation.target_email_normalized)) throw new HttpError(403, "Увійдіть в акаунт із підтвердженою поштою, на яку надіслано запрошення");
-      if (invitation.invite_method === "phone" && (!user.phone || normalizePhone(String(user.phone)) !== invitation.target_phone_normalized)) throw new HttpError(403, "Номер телефону профілю не збігається із запрошенням");
+      if (invitation.invite_method === "phone" && (!user.phone_verified_at || !user.phone || normalizePhone(String(user.phone)) !== invitation.target_phone_normalized)) throw new HttpError(403, "Номер телефону профілю не збігається із запрошенням");
       const { data: existing, error: existingError } = await sb.from("partner_members")
         .select("id,status").eq("partner_profile_id", invitation.partner_profile_id).eq("user_id", user.id).maybeSingle();
       if (existingError) throw dbError(existingError);
@@ -1681,7 +1681,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       } else {
         const phone = normalizePhone(target);
         if (!phone) throw bad("Вкажіть коректний номер телефону");
-        const { data: rows, error } = await sb.from("users").select("id,telegram_id,full_name,email,phone").not("phone", "is", null).limit(2000);
+        const { data: rows, error } = await sb.from("users").select("id,telegram_id,full_name,email,phone").not("phone", "is", null).not("phone_verified_at", "is", null).limit(2000);
         if (error) throw dbError(error);
         const found = (rows ?? []).find((x: Any) => normalizePhone(String(x.phone)) === phone);
         userQuery = Promise.resolve({ data: found ?? null, error: null });
@@ -3657,7 +3657,7 @@ Deno.serve(async (req) => {
       const { data: emailOwner, error: emailError } = await sb.from("users").select("id").ilike("email", email).maybeSingle();
       if (emailError) throw dbError(emailError);
       if (emailOwner) throw new HttpError(409, "Профіль із цією поштою вже існує. Якщо ви раніше користувалися Masaj.pt через Telegram, відкрийте застосунок у Telegram та прив’яжіть підтверджену пошту в профілі — не створюйте другий профіль.");
-      const { data: phoneRows, error: phoneError } = await sb.from("users").select("id,phone").not("phone", "is", null).limit(5000);
+      const { data: phoneRows, error: phoneError } = await sb.from("users").select("id,phone").not("phone", "is", null).not("phone_verified_at", "is", null).limit(5000);
       if (phoneError) throw dbError(phoneError);
       if ((phoneRows ?? []).some((row: Any) => row.id && row.phone && normalizePhone(String(row.phone)) === phone)) {
         throw new HttpError(409, "Профіль із таким телефоном уже існує. Якщо це ваш Telegram-профіль, прив’яжіть до нього пошту в Telegram, щоб не створювати дублікат.");
