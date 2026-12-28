@@ -2708,6 +2708,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         sb.from("schedule_override_intervals").select("id,override_date,start_time,end_time")
           .eq("specialist_id", sid).gte("override_date", kyivNow().date).order("override_date").order("start_time"),
       ]);
+      for (const result of [w, o, ob]) if (result.error) throw dbError(result.error);
       return { specialist_id: sid, weekly: w.data ?? [], overrides: (o.data ?? []).map((x: Any) => ({
         ...x, intervals: (ob.data ?? []).filter((b: Any) => b.override_date === x.override_date)
       })) };
@@ -2791,8 +2792,9 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         p_intervals: normalizedIntervals,
       });
       if (error) throw dbError(error);
-      const { count } = await sb.from("appointments").select("id", { count: "exact", head: true })
+      const { count, error: appointmentCountError } = await sb.from("appointments").select("id", { count: "exact", head: true })
         .eq("specialist_id", sid).eq("appointment_date", body.date).in("status", ["pending", "confirmed"]);
+      if (appointmentCountError) throw dbError(appointmentCountError);
       await audit(user.telegram_id, "schedule_override_set", sid, { date: body.date, dayOff, intervals: intervals.length });
       return { ok: true, existing_active_appointments: count ?? 0 };
     }
@@ -2801,8 +2803,10 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       need(user, [...STAFF, "partner"]);
       const sid = await targetSpecialistId(user, body.specialist_id);
       if (!isDate(body.date)) throw bad("Некоректна дата");
-      await sb.from("schedule_overrides").delete().eq("specialist_id", sid).eq("override_date", body.date);
-      await sb.from("schedule_override_intervals").delete().eq("specialist_id", sid).eq("override_date", body.date);
+      const { error: overrideDeleteError } = await sb.from("schedule_overrides").delete().eq("specialist_id", sid).eq("override_date", body.date);
+      if (overrideDeleteError) throw dbError(overrideDeleteError);
+      const { error: intervalDeleteError } = await sb.from("schedule_override_intervals").delete().eq("specialist_id", sid).eq("override_date", body.date);
+      if (intervalDeleteError) throw dbError(intervalDeleteError);
       await audit(user.telegram_id, "schedule_override_deleted", sid, { date: body.date });
       return { ok: true };
     }
