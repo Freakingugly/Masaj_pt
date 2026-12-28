@@ -361,12 +361,15 @@ async function notifySalonTeamForAppointment(
   if (!profileIds.length) {
     const { data: assignments, error: assignmentError } = await sb.from("partner_salon_service_specialists")
       .select("partner_profile_id").eq("specialist_id", appointment.specialist_id)
-      .eq("service_id", appointment.service_id);
+      .eq("service_id", appointment.service_id).eq("is_active", true);
     if (assignmentError) {
       console.error("legacy salon appointment assignment lookup failed", assignmentError);
       return;
     }
     profileIds = [...new Set((assignments ?? []).map((row: Any) => String(row.partner_profile_id)))];
+    // Old bookings have no stored salon ID. Never broadcast to multiple salons
+    // when current assignments cannot identify the original booking context.
+    if (profileIds.length !== 1) return;
   }
   if (!profileIds.length) return;
   const [profilesResult, membersResult] = await Promise.all([
