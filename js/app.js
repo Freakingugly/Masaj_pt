@@ -138,7 +138,7 @@ function render(){
   };
   let navItems=(allNav[role]||allNav.patient).filter(([key])=>key!=='cab'||role!=='partner'||isStaff());
   if(role==='partner'&&isStaff()&&!navItems.some(([key])=>key==='cab'))navItems.push(['cab','Кабінет спеціаліста','Кабінет','▦']);
-  if((S.partnerProfiles||[]).some(x=>{const p=x.partner_profiles;return (Array.isArray(p)?p[0]:p)?.partner_type==='training_center';}))navItems.push(['training','Кабінет навчального центру','Навчання','▤']);
+  if((S.partnerProfiles||[]).some(x=>{const p=x.partner_profiles,profile=Array.isArray(p)?p[0]:p;return profile?.partner_type==='training_center'&&profile.status==='approved';}))navItems.push(['training','Кабінет навчального центру','Навчання','▤']);
   const primary=navItems.filter(([key])=>['book','mine','partners','notifications','cab','admin','moderation'].includes(key)).slice(0,4);
   const moreItems=navItems.filter(([key])=>!primary.some(item=>item[0]===key));
   const moreActive=moreItems.some(([key])=>S.tab===key);
