@@ -353,16 +353,24 @@ async function notifySalonTeamForAppointment(
   dedupeKey: string,
   excludedUserIds: Array<string | null | undefined> = [],
 ): Promise<void> {
-  // Salon-owned services identify which salon the booking belongs to. Personal
-  // specialist services have no assignment and must not notify an unrelated salon.
-  const { data: assignments, error: assignmentError } = await sb.from("partner_salon_service_specialists")
-    .select("partner_profile_id").eq("specialist_id", appointment.specialist_id)
-    .eq("service_id", appointment.service_id).eq("is_active", true);
-  if (assignmentError) {
-    console.error("salon appointment assignment lookup failed", assignmentError);
-    return;
+  // New appointments carry an immutable salon reference. Only legacy rows need
+  // a best-effort lookup through historical service assignments.
+  let profileIds: string[] = appointment.partner_profile_id
+    ? [String(appointment.partner_profile_id)]
+    : [];
+  if (!profileIds.length) {
+    const { data: assignments, error: assignmentError } = await sb.from("partner_salon_service_specialists")
+      .select("partner_profile_id").eq("specialist_id", appointment.specialist_id)
+      .eq("service_id", appointment.service_id).eq("is_active", true);
+    if (assignmentError) {
+      console.error("legacy salon appointment assignment lookup failed", assignmentError);
+      return;
+    }
+    profileIds = [...new Set((assignments ?? []).map((row: Any) => String(row.partner_profile_id)))];
+    // Old bookings have no stored salon ID. Never broadcast to multiple salons
+    // when current assignments cannot identify the original booking context.
+    if (profileIds.length !== 1) return;
   }
-  const profileIds = [...new Set((assignments ?? []).map((row: Any) => String(row.partner_profile_id)))];
   if (!profileIds.length) return;
   const [profilesResult, membersResult] = await Promise.all([
     sb.from("partner_profiles").select("id,owner_user_id,display_name")
@@ -2105,6 +2113,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         p_service_title: service.title, p_service_price: service.price,
         p_service_duration: service.duration_minutes, p_equipment_fee: service.equipment_fee || 0,
         p_equipment_fee_title: service.equipment_fee_title || "Індивідуальний інвентар",
+        p_partner_profile_id: body.salon_profile_id ? uuid(body.salon_profile_id) : null,
       }).single();
       if (error) {
         if (error.code === "23P01") throw new HttpError(409, "Цей час щойно забронював інший клієнт");

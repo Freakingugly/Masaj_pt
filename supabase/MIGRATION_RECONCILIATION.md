@@ -1,12 +1,12 @@
 # Supabase production reconciliation
 
-**Last verified:** 2026-12-16.
+**Last verified:** 2026-12-28.
 
 This file records the production state checked against Supabase, rather than an earlier planned rollout.
 
 ## Production migration history
 
-Supabase currently reports **24 applied migrations**:
+Supabase currently reports **51 applied migrations**. The current release branch includes the latest migration `20261228122825_persist_salon_on_appointments.sql`; this section below retains the earlier baseline list for historical reference:
 
 | Version | Recorded name |
 |---|---|
