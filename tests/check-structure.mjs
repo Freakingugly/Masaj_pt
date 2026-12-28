@@ -883,6 +883,9 @@ for (const route of [
 }
 const partnerTeamRoleAction = partnerModule.slice(partnerModule.indexOf("else if(action==='member-role')"), partnerModule.indexOf("else if(action==='copy-link')"));
 assert.ok(partnerTeamRoleAction.includes("await load();") && !partnerTeamRoleAction.includes("await loadTeam(profileId);"), "Changing or removing a salon team member refreshes the full partner team access list");
+const specialistRemovalApi = apiSource.slice(apiSource.indexOf('case "POST /partner/team/specialists/remove":'), apiSource.indexOf('case "POST /partner/team/role":'));
+assert.ok(specialistRemovalApi.includes('access.member_role === "manager" && (!member || member.member_role !== "member")') && specialistRemovalApi.indexOf("memberError") < specialistRemovalApi.indexOf('update({ status: "removed"'), "Managers can unlink only ordinary team-member specialists and cannot remove an owner or another manager");
+assert.ok(partnerModule.includes("const teamMember=(team.members||[]).find(member=>member.user_id===u.id)") && partnerModule.includes("team.my_role==='manager'&&teamMember?.member_role==='member'"), "Partner cabinet hides the specialist unlink action from managers for owners, managers and unknown-role profiles");
 const partnerSpecialistRemovalAction = partnerModule.slice(partnerModule.indexOf("else if(action==='remove-specialist')"), partnerModule.indexOf("else if(action==='accept')"));
 assert.ok(partnerSpecialistRemovalAction.includes("await load();") && !partnerSpecialistRemovalAction.includes("await loadTeam(profileId);"), "Unlinking a specialist refreshes the shared team selector and removes stale schedule access from the UI");
 

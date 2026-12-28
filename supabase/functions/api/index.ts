@@ -1839,24 +1839,29 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
         .select("member_role,status").eq("partner_profile_id", profileId).eq("user_id", user.id).eq("status", "active").maybeSingle();
       if (accessError) throw dbError(accessError);
       if (!access || !["owner", "manager"].includes(access.member_role)) throw new HttpError(403, "Від’єднати спеціаліста може лише власник або менеджер");
+      const { data: specialistOwner, error: specialistOwnerError } = await sb.from("specialists")
+        .select("user_id").eq("id", specialistId).maybeSingle();
+      if (specialistOwnerError) throw dbError(specialistOwnerError);
+      let member: Any = null;
+      if (specialistOwner?.user_id) {
+        const { data, error: memberError } = await sb.from("partner_members").select("id,membership_source,member_role")
+          .eq("partner_profile_id", profileId).eq("user_id", specialistOwner.user_id).maybeSingle();
+        if (memberError) throw dbError(memberError);
+        member = data;
+      }
+      if (access.member_role === "manager" && (!member || member.member_role !== "member"))
+        throw new HttpError(403, "Менеджер може від’єднувати лише спеціалістів зі звичайною роллю учасника");
       const { data: link, error: linkError } = await sb.from("partner_team_specialists")
         .select("id").eq("partner_profile_id", profileId).eq("specialist_id", specialistId).eq("status", "active").maybeSingle();
       if (linkError) throw dbError(linkError);
       if (!link) throw new HttpError(404, "Спеціаліста не знайдено у цій команді");
       const { error } = await sb.from("partner_team_specialists").update({ status: "removed", responded_at: new Date().toISOString() }).eq("id", link.id);
       if (error) throw dbError(error);
-      const { data: specialistOwner, error: specialistOwnerError } = await sb.from("specialists")
-        .select("user_id").eq("id", specialistId).maybeSingle();
-      if (specialistOwnerError) throw dbError(specialistOwnerError);
-      if (specialistOwner?.user_id) {
-        const { data: member, error: memberError } = await sb.from("partner_members").select("id,membership_source,member_role")
-          .eq("partner_profile_id", profileId).eq("user_id", specialistOwner.user_id).maybeSingle();
-        if (memberError) throw dbError(memberError);
-        // Removing a specialist also revokes the membership originally granted by the team invitation, even if the owner later promoted that member to manager.
-        if (member?.membership_source === "specialist_team") {
-          const { error: removeMembershipError } = await sb.from("partner_members").update({ status: "removed" }).eq("id", member.id);
-          if (removeMembershipError) throw dbError(removeMembershipError);
-        }
+      // Removing a specialist also revokes the membership originally granted by the team invitation.
+      // The manager guard above prevents removing another manager's membership.
+      if (member?.membership_source === "specialist_team") {
+        const { error: removeMembershipError } = await sb.from("partner_members").update({ status: "removed" }).eq("id", member.id);
+        if (removeMembershipError) throw dbError(removeMembershipError);
       }
       await audit(user.telegram_id ?? null, "partner_team_specialist_removed", link.id, { partner_profile_id: profileId, specialist_id: specialistId });
       return { ok: true };
