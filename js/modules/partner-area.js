@@ -104,7 +104,9 @@
       const pendingSpecialists=(team.specialists||[]).filter(x=>x.status==='pending');
       html+=linked.length?linked.map(link=>{
         const sp=link.specialist||{},u=sp.user||{},name=sp.display_name||u.full_name||u.username||'Спеціаліст';
-        return '<div class="partner-member-row"><div><b>'+esc(name)+'</b><small>'+esc(u.phone||u.email||'Контакти приховано')+' · '+(sp.is_active?'Активний профіль':'Неактивний профіль')+'</small></div><div class="partner-member-actions">'+(['owner','manager'].includes(team.my_role)?'<button class="chip danger" type="button" data-partner-action="remove-specialist" data-profile="'+esc(id)+'" data-specialist="'+esc(link.specialist_id)+'">Від’єднати</button>':'')+'</div></div>';
+        const teamMember=(team.members||[]).find(member=>member.user_id===u.id);
+        const canRemoveSpecialist=team.my_role==='owner'||(team.my_role==='manager'&&teamMember?.member_role==='member');
+        return '<div class="partner-member-row"><div><b>'+esc(name)+'</b><small>'+esc(u.phone||u.email||'Контакти приховано')+' · '+(sp.is_active?'Активний профіль':'Неактивний профіль')+'</small></div><div class="partner-member-actions">'+(canRemoveSpecialist?'<button class="chip danger" type="button" data-partner-action="remove-specialist" data-profile="'+esc(id)+'" data-specialist="'+esc(link.specialist_id)+'">Від’єднати</button>':'')+'</div></div>';
       }).join(''):'<p class="muted">Поки немає спеціалістів, які підтвердили приєднання.</p>';
       if(pendingSpecialists.length)html+='<h4>Очікують згоди спеціаліста</h4>'+pendingSpecialists.map(link=>'<div class="partner-invite-row"><span>'+esc(link.specialist?.display_name||'Спеціаліст')+'<small>Запрошення надіслано · '+fd(link.created_at)+'</small></span><div class="partner-member-actions"><span class="muted">Очікує</span><button class="chip danger" type="button" data-partner-action="cancel-specialist-invite" data-profile="'+esc(id)+'" data-id="'+esc(link.id)+'">Скасувати запрошення</button></div></div>').join('');
       html+='</div>';
