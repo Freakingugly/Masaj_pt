@@ -3087,12 +3087,26 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const id=uuid(body.id), status=str(body.status,20,"Статус",true)!;
       if(!["open","in_progress","resolved","closed"].includes(status))throw bad("Некоректний статус звернення");
       const reply=str(body.admin_reply,5000,"Відповідь");
+      const {data:previous,error:previousError}=await sb.from("support_tickets").select("user_id,subject,admin_reply").eq("id",id).maybeSingle();
+      if(previousError)throw dbError(previousError);
+      if(!previous)throw new HttpError(404,"Звернення не знайдено");
       const now=new Date().toISOString();
       const {data,error}=await sb.from("support_tickets").update({status,updated_at:now,admin_reply:reply||null,replied_by:reply?user.id:null,replied_at:reply?now:null}).eq("id",id).select("*").maybeSingle();
       if(error)throw dbError(error);
       if(!data)throw new HttpError(404,"Звернення не знайдено");
-      await audit(user.telegram_id,"support_ticket_updated",id,{status,has_reply:!!reply});
-      return {ticket:data};
+      let notificationCreated=false;
+      if(reply&&reply!==previous.admin_reply){
+        const supportBody="Ми відповіли на ваше звернення «"+previous.subject+"». Перегляньте відповідь у розділі «Допомога».";
+        const noticeId=await createInAppNotification({
+          recipient_user_id:previous.user_id,notification_type:"support_ticket_reply",
+          title:"Відповідь технічної підтримки",body:supportBody,
+          data:{ticket_id:id},dedupe_key:"support-ticket-reply:"+id+":"+now,
+        });
+        await sendTrackedTelegramNotification(noticeId,previous.user_id,"💬 "+supportBody);
+        notificationCreated=!!noticeId;
+      }
+      await audit(user.telegram_id,"support_ticket_updated",id,{status,has_reply:!!reply,notification_created:notificationCreated});
+      return {ticket:data,notification_created:notificationCreated};
     }
 
     // ----- admin -----
