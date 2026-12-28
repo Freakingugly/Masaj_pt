@@ -2252,8 +2252,9 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
     }
 
     case "GET /appointments/mine": {
+      const offset = Math.max(0, Math.min(1000000, Number.parseInt(q.get("offset") ?? "0", 10) || 0));
       const { data, error } = await sb.from("appointments").select("id,status,rejection_reason,chat_closed_at,appointment_date,start_time,service_id,specialist_id,service_title_snapshot,service_price_snapshot,comment,reschedule_status,reschedule_requested_by,reschedule_proposed_date,reschedule_proposed_start_time,reschedule_recipient_user_id").eq("patient_user_id", user.id)
-        .order("appointment_date", { ascending: false }).order("start_time", { ascending: false }).limit(50);
+        .order("appointment_date", { ascending: false }).order("start_time", { ascending: false }).range(offset, offset + 49);
       if (error) throw dbError(error);
       const specialistIds = [...new Set((data ?? []).map((r: Any) => r.specialist_id))];
       let visibleSpecialistIds = new Set<string>();
@@ -2267,6 +2268,8 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
       const { data: reviews } = await sb.from("specialist_reviews").select("appointment_id,rating,comment").eq("patient_user_id", user.id);
       const reviewMap = new Map((reviews ?? []).map((r: Any) => [r.appointment_id,r]));
       return {
+        has_more: (data ?? []).length === 50,
+        next_offset: offset + (data ?? []).length,
         appointments: rows.map((r) => ({
           id: r.id, status: r.status, rejection_reason: r.rejection_reason,
           chat_closed_at: r.chat_closed_at ?? null,

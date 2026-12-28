@@ -6,7 +6,9 @@
     function handle(a,d,el){
       if(!handled.has(a))return false;
       if (a==='mine-more') {
-        {S.minePage=(S.minePage||10)+10;render()}
+        if(d.v==='fetch'){
+          run(async()=>{const offset=Number(S.mineNextOffset)||0;const result=await api('/appointments/mine?offset='+offset);S.mine=[...(S.mine||[]),...(result.appointments||[])];S.mineHasMore=result.has_more===true;S.mineNextOffset=Number(result.next_offset)||offset+(result.appointments||[]).length;S.minePage=(S.minePage||10)+10;});
+        }else{S.minePage=(S.minePage||10)+10;render()}
         return true;
       }
       if (a==='mine-filter'&&['planned','completed','rejected','cancelled','transferred','all'].includes(d.v)) {

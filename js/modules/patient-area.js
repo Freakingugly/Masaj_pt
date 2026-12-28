@@ -33,7 +33,7 @@
       },4000);
     }
     
-    function loadMine(){return run(async()=>{S.mine=(await api('/appointments/mine')).appointments})}
+    function loadMine(){return run(async()=>{const result=await api('/appointments/mine?offset=0');S.mine=result.appointments||[];S.mineHasMore=result.has_more===true;S.mineNextOffset=Number(result.next_offset)||S.mine.length;S.minePage=10})}
     function rescheduleControls(a){
       const r=a.reschedule_request;
       if(r?.status==='pending'){
@@ -98,7 +98,7 @@
       const cards=visible.map(a=>`<div class="card col"><div class="top"><b>${esc(a.service_title)}</b><span class="st ${a.status}">${ST[a.status]}</span></div><small>${esc(a.specialist_name)} · ${fd(a.date)} о ${a.start_time}</small>${isTransferred(a)?'<small class="hint">↪ Час запису було перенесено</small>':''}${a.rejection_reason?`<small>Причина: ${esc(a.rejection_reason)}</small>`:''}${a.review?`<div class="review-done"><b>Ваша оцінка: ${'★'.repeat(a.review.rating)}${'☆'.repeat(5-a.review.rating)}</b>${a.review.comment?`<small>${esc(a.review.comment)}</small>`:''}</div>`:a.can_review?`<div class="review-form"><b>Оцініть візит</b><select id="review-rating-${a.id}"><option value="5">★★★★★ — Чудово</option><option value="4">★★★★☆ — Добре</option><option value="3">★★★☆☆ — Нормально</option><option value="2">★★☆☆☆ — Незадовільно</option><option value="1">★☆☆☆☆ — Погано</option></select><textarea id="review-comment-${a.id}" rows="2" maxlength="1000" placeholder="Ваш відгук (необов’язково)"></textarea><button class="btn" data-a="review-submit" data-id="${a.id}">Надіслати відгук</button></div>`:''}<button class="btn chat-open-btn" data-a="chat-open" data-id="${a.id}">${a.chat_closed_at?'🔒 Чат завершено':'💬 Чат зі спеціалістом'} ${a.chat_unread?`<span class="chat-unread">${a.chat_unread}</span>`:''}</button>${rescheduleControls(a)}${a.status==='rejected'&&!a.chat_closed_at?`<button class="btn r" data-a="chat-delete-rejected" data-id="${a.id}">🗑 Видалити чат зараз</button>`:''}${a.can_cancel?`<button class="btn g" data-a="cancel" data-id="${a.id}">Скасувати запис</button>`:''}</div>`).join('');
       const filterOptions=[['planned','Заплановані'],['completed','Завершені'],['rejected','Відхилені'],['cancelled','Скасовані'],['transferred','Перенесені'],['all','Усі']];
       const tools='<div class="mine-filters" role="group" aria-label="Фільтр моїх записів">'+filterOptions.map(([value,label])=>'<button type="button" class="mine-filter-btn '+(S.mineFilter===value?'on':'')+'" data-a="mine-filter" data-v="'+value+'" aria-pressed="'+(S.mineFilter===value?'true':'false')+'">'+label+'</button>').join('')+'</div>';
-      return '<h3>Мої записи</h3>'+tools+'<small class="hint">Показано '+visible.length+' із '+filtered.length+'</small>'+(cards||'<div class="empty">Записів у цій категорії немає.</div>')+(visible.length<filtered.length?'<button class="btn g" data-a="mine-more">Показати ще</button>':'');
+      return '<h3>Мої записи</h3>'+tools+'<small class="hint">Показано '+visible.length+' із '+filtered.length+'</small>'+(cards||'<div class="empty">Записів у цій категорії немає.</div>')+(visible.length<filtered.length?'<button class="btn g" data-a="mine-more" data-v="visible">Показати ще</button>':(S.mineHasMore?'<button class="btn g" data-a="mine-more" data-v="fetch">Завантажити наступні записи</button>':''));
     }
     return Object.freeze({chatMessagesHtml,viewChat,openChat,stopChatPolling,startChatPolling,loadMine,loadPatientProfile,viewPatientProfile,rescheduleControls,openRescheduleRequestModal,viewMine});
   }
