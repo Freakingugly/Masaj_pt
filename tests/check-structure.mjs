@@ -788,14 +788,14 @@ assert.ok(telegramBotSource.includes('["awaiting_phone_verification", "awaiting_
 assert.ok(telegramBotSource.includes('command: "partner"') && telegramBotSource.includes('text?.startsWith("/partner")') && telegramBotSource.includes('MINI_APP_URL + "?open=partners"'), "Telegram bot exposes a partner command that opens the partner section directly");
 assert.ok(telegramBotSource.includes('command: "help"') && telegramBotSource.includes('text?.startsWith("/help")') && telegramBotSource.includes('setMyCommands'), "Telegram bot publishes a discoverable command menu and help instructions");
 
-assert.ok(telegramBotSource.includes('startParam === "verifyphone"') && telegramBotSource.includes('awaiting_phone_verification') && telegramBotSource.includes('users").update({ phone })'), "Telegram bot can verify and save the user's own phone into their Masaj profile");
+assert.ok(telegramBotSource.includes('startParam === "verifyphone"') && telegramBotSource.includes('awaiting_phone_verification') && telegramBotSource.includes('users").update({ phone, phone_verified_at: new Date().toISOString() })'), "Telegram bot can verify and save the user's own phone into their Masaj profile");
 assert.ok(telegramBotSource.includes('Number(contact.user_id) !== Number(from.id)') && telegramBotSource.includes('raw.replace(/\\D/g') && telegramBotSource.includes('/^0\\d{9}$/'), "Phone confirmation accepts only the account owner's Telegram contact and normalizes phone numbers");
 assert.ok(partnerModule.includes('id="partner-manual-invite-form"') && partnerModule.includes('id="partner-manual-invite-url"') && partnerModule.includes('partnerclaim_') && partnerModule.includes('partner_invite='), "Partner tab exposes a manual invitation-link field for owner claims and team invitations");
 assert.ok(partnerModule.includes('звичайне реферальне посилання') || partnerModule.includes('звичайне рекламне посилання') || partnerModule.includes('Звичайне посилання з ?ref='), "Partner tab explains that public referral tracking links do not grant partner ownership");
 assert.ok(partnerModule.includes("const accepted=await api('/partner/invitations/accept'") && partnerModule.includes("accepted.became_owner?"), "Accept invitation action correctly reports owner transfer versus team membership");
 
 assert.ok(js.includes('Підтвердити номер телефону') && js.includes('start=verifyphone') && js.includes('account-security-actions'), "Phone confirmation is shown beside the Telegram-linked account/security controls");
-assert.ok(js.includes('const linkedPhone=S.me?.user?.phone') && js.includes('const phoneConfirmAction=linkedPhone?') && js.includes('const phoneConfirmButton=linkedPhone?'), "Account security phone confirmation actions are hidden once the profile has a saved phone");
+assert.ok(js.includes('const phoneVerifiedAt=S.me?.user?.phone_verified_at') && js.includes('const phoneConfirmAction=phoneVerifiedAt?') && js.includes('const phoneConfirmButton=phoneVerifiedAt?'), "Account security phone confirmation actions are hidden once the profile has a saved phone");
 assert.ok(patientModule.includes("(p.phone?'':'<div class=") && patientModule.includes("profile-contact-actions"), "Patient profile hides phone confirmation once a phone is saved");
 
 
