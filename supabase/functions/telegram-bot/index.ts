@@ -228,7 +228,7 @@ async function onMessage(msg: Any) {
         await tg("sendMessage", { chat_id: from.id, text: "Цей номер уже прив’язаний до іншого профілю Masaj.pt. Якщо це ваш старий акаунт, зверніться до підтримки, щоб об’єднати профілі." });
         return;
       }
-      const { error: updateError } = await sb.from("users").update({ phone }).eq("id", user.id);
+      const { error: updateError } = await sb.from("users").update({ phone, phone_verified_at: new Date().toISOString() }).eq("id", user.id);
       if (updateError) {
         console.error("phone verification update failed", updateError);
         await tg("sendMessage", { chat_id: from.id, text: "Не вдалося зберегти номер у профілі. Спробуйте ще раз." });
@@ -255,7 +255,7 @@ async function onMessage(msg: Any) {
       await tg("sendMessage", { chat_id: from.id, text: "Цей номер не збігається з номером, на який створено партнерське запрошення. Надішліть правильний контакт або попросіть адміністратора перевірити номер." });
       return;
     }
-    const { error: phoneError } = await sb.from("users").update({ phone }).eq("id", user.id);
+    const { error: phoneError } = await sb.from("users").update({ phone, phone_verified_at: new Date().toISOString() }).eq("id", user.id);
     if (phoneError) {
       console.error("partner claim phone update failed", phoneError);
       await tg("sendMessage", {
