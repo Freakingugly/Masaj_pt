@@ -6,7 +6,7 @@ This file records the production state checked against Supabase, rather than an 
 
 ## Production migration history
 
-Supabase currently reports **51 applied migrations**. The current release branch includes the latest migration `20261228122825_persist_salon_on_appointments.sql`; this section below retains the earlier baseline list for historical reference:
+Supabase currently reports **51 applied migrations**, matching the 51 SQL files in the repository by migration name. Sixteen historical filename timestamp prefixes differ from their production version identifiers; none are missing or extra by descriptive name. The exact mapping is recorded in `docs/database-migrations.md`. The latest migration `20261228122825_persist_salon_on_appointments.sql` matches exactly. The table below is the original 24-migration baseline snapshot, retained for historical reference rather than a complete current listing:
 
 | Version | Recorded name |
 |---|---|
