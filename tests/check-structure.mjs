@@ -857,3 +857,16 @@ assert.ok(salonServiceOverridesApi.includes("specialistOverrides") && salonServi
 
 const supportReplyApi = apiSource.slice(apiSource.indexOf('case "POST /admin/support/reply":'), apiSource.indexOf('// ----- admin -----'));
 assert.ok(supportReplyApi.includes('notification_type:"support_ticket_reply"') && supportReplyApi.includes('recipient_user_id:previous.user_id') && supportReplyApi.includes('sendTrackedTelegramNotification(noticeId,previous.user_id') && supportReplyApi.includes('reply!==previous.admin_reply'), "Admin and moderator support replies notify the ticket author in-app and through tracked Telegram delivery without resending unchanged replies");
+
+const adminRouteCases = [...apiSource.matchAll(/case "(?:GET|POST|PUT|PATCH|DELETE) (\/admin\/[^"]+)": \{/g)];
+const moderatorAdminRoutes = [];
+for (const routeMatch of adminRouteCases) {
+  const routeStart = routeMatch.index + routeMatch[0].length;
+  const nextRoute = apiSource.indexOf('case "', routeStart);
+  const routeBody = apiSource.slice(routeStart, nextRoute < 0 ? apiSource.length : nextRoute);
+  const guard = routeBody.match(/need\(user,\s*\[([^\]]+)\]\)/);
+  assert.ok(guard, "Admin endpoint " + routeMatch[1] + " must declare an explicit role guard");
+  if (guard[1].includes('"moderator"')) moderatorAdminRoutes.push(routeMatch[1]);
+}
+assert.deepEqual(moderatorAdminRoutes.sort(), ["/admin/partner-application/review", "/admin/partner-applications", "/admin/support", "/admin/support/reply"].sort(), "Moderators are limited to partner application review and support; all other admin endpoints remain admin-only");
+assert.ok(js.includes("moderator:[['moderation'") && !/moderator:\[[^\]]*\['admin'/.test(js), "Moderator navigation exposes moderation/support but never the administrator panel");
