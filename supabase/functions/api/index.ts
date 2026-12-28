@@ -2614,7 +2614,7 @@ async function route(method: string, path: string, c: { user: Any; body: Any; q:
             status: r.reschedule_status, requested_by: r.reschedule_requested_by,
             proposed_date: r.reschedule_proposed_date,
             proposed_start_time: r.reschedule_proposed_start_time ? hhmm(r.reschedule_proposed_start_time) : null,
-            is_recipient: r.reschedule_recipient_user_id === user.id,
+            is_recipient: r.reschedule_recipient_user_id === user.id || (user.role === "partner" && r.reschedule_requested_by === "patient" && partnerAllowedIds.includes(r.specialist_id)),
           } : null,
         })),
       };
