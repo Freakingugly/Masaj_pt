@@ -711,7 +711,7 @@ assert.ok(apiSource.includes('const canManageTeam = ["owner", "manager"].include
 
 
 
-assert.ok(apiSource.includes('inviteProfile?.partner_type !== "salon_spa_studio"') && apiSource.includes('!invitation.admin_target_email && invitation.partner_profiles?.partner_type !== "salon_spa_studio"'), "Only salon team invitations can add members; administrator-created future-owner invitations remain valid for every partner category");
+assert.ok(apiSource.includes('await requireApprovedPartnerProfile(profileId, "salon_spa_studio")') && apiSource.includes('!invitation.admin_target_email && invitation.partner_profiles?.partner_type !== "salon_spa_studio"'), "Only approved salon team invitations can add members; administrator-created future-owner invitations remain valid for every partner category");
 assert.ok(apiModule.includes("X-Referral-Click-Id") && referralModule.includes("/referral/click") && html.includes("modules/referral.js"), "Referral click attribution is preserved from landing page through authenticated API calls");
 assert.ok(apiSource.includes('access.member_role !== "owner"') && apiSource.includes("Менеджер може видаляти лише звичайних учасників") && apiSource.includes("Запрошувати учасників можуть лише власник або менеджер"), "Server enforces owner-only role changes and manager limits for team actions");
 assert.ok(partnerModule.includes("team.my_role==='owner'?'<button") && partnerModule.includes("team.my_role==='owner'?'Власник може оновити") && partnerModule.includes("Менеджер може копіювати"), "Owner and manager referral buttons are shown according to their permissions");
